@@ -5,7 +5,7 @@ import { z } from 'zod'
  * entre ambientes; las variables VITE_* solo dan valores de respaldo.
  */
 const ConfigSchema = z.object({
-  apiMode: z.enum(['mock', 'http', 'cinepolis']),
+  apiMode: z.enum(['mock', 'cinepolis']),
   apiBaseUrl: z.string().min(1),
   hubUrl: z.string().min(1),
   environmentName: z.string(),
@@ -26,7 +26,7 @@ export type AppConfig = z.infer<typeof ConfigSchema>
 const defaults: AppConfig = {
   apiMode: import.meta.env.VITE_API_MODE ?? 'mock',
   apiBaseUrl: import.meta.env.VITE_API_BASE_URL ?? '/api/v1',
-  hubUrl: import.meta.env.VITE_HUB_URL ?? '/hubs/seats',
+  hubUrl: import.meta.env.VITE_HUB_URL ?? '/hubs/sala',
   environmentName: 'local',
   supportEmail: null,
   features: { realtimeSeats: true, onlinePayments: true, accounts: true },

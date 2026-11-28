@@ -19,7 +19,7 @@ function setup(withRegister: boolean) {
     signOut: vi.fn(),
     ...(withRegister ? { register: vi.fn().mockResolvedValue(customer) } : {})
   }
-  const services = { mode: 'http', account, checkout: { listMyPurchases: vi.fn().mockResolvedValue([]) } } as unknown as Services
+  const services = { mode: 'cinepolis', account, checkout: { listMyPurchases: vi.fn().mockResolvedValue([]) } } as unknown as Services
   const config = { apiMode: 'cinepolis', features: { realtimeSeats: true, onlinePayments: true, accounts: true } } as AppConfig
   const view = render(
     <ConfigContext value={config}>

@@ -1,5 +1,7 @@
 # Contexto del proyecto Cinépolis Remake
 
+> **Documento histórico.** Describe el borrador antes de conectarse a la API del equipo. Desde la fase 1 de la refactorización el frontend ya no tiene el modo `http`, `adapters/http` ni el contrato propuesto: usa `src/adapters/cinepolis` y un simulador de esa misma API (`src/mocks`). Ver `../../docs/integracion-frontend-borrador.md`.
+
 Resumen de todo el trabajo hecho hasta el 23 de noviembre de 2026, para continuar en otro chat o con otro agente de IA. Léelo completo antes de tocar código: incluye reglas de trabajo, decisiones ya tomadas (no volver a discutirlas) y errores que no deben repetirse.
 
 ---

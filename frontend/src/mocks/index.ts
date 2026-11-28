@@ -1,11 +1,11 @@
 /**
- * Backend simulado: un `fetch` que atiende el contrato REST y un canal que imita SignalR.
- * Solo se carga en modo "mock"; con la API real este módulo no se descarga.
+ * Transporte simulado para `createCinepolisAdapters`: un `fetch` y una conexión al hub que atienden en el navegador
+ * el mismo contrato que `backend/Cinepolis.API`. Solo se descarga en modo "mock".
  */
-import type { SeatChannelPort } from '@/domain/ports'
-import { toSeatEvent } from '@/adapters/http/mappers'
-import { deliver, onSeatEvent, sessionId, withLock } from './store'
-import { handle, sweepNow } from './server'
+import { HubConnectionState } from '@microsoft/signalr'
+import type { Transport } from '@/adapters/cinepolis/adapters'
+import type { HubLike } from '@/adapters/cinepolis/hub'
+import { atender, barrer, credencial, escuchar, liberar, liberarConexion, seleccionar } from './server'
 
 export interface MockOptions {
   baseUrl: string
@@ -13,93 +13,99 @@ export interface MockOptions {
   failureRate: number
 }
 
-function wait(ms: number, signal?: AbortSignal | null) {
+function esperar(ms: number, signal?: AbortSignal | null) {
   return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) return reject(new DOMException('Cancelado', 'AbortError'))
+    const cancelar = () => reject(new DOMException('Cancelado', 'AbortError'))
+    if (signal?.aborted) return cancelar()
     const timer = setTimeout(resolve, ms)
-    signal?.addEventListener('abort', () => {
-      clearTimeout(timer)
-      reject(new DOMException('Cancelado', 'AbortError'))
-    }, { once: true })
+    signal?.addEventListener('abort', () => { clearTimeout(timer); cancelar() }, { once: true })
   })
 }
 
-export function createMockBackend(options: MockOptions) {
+export function createMockTransport(options: MockOptions): Transport {
   const base = new URL(options.baseUrl, globalThis.location?.origin ?? 'http://localhost')
+  const prefix = base.pathname.replace(/\/$/, '')
+  const latencia = () => {
+    const [min, max] = options.latencyMs
+    return min + Math.random() * Math.max(0, max - min)
+  }
 
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, base)
+    await esperar(latencia(), init?.signal)
     const headers = new Headers(init?.headers)
-    const [min, max] = options.latencyMs
-    await wait(min + Math.random() * Math.max(0, max - min), init?.signal)
-
-    if (options.failureRate > 0 && Math.random() < options.failureRate) {
-      return json(503, { code: 'SERVICE_UNAVAILABLE', title: 'Falla simulada', status: 503 })
-    }
-
-    const { response, events } = await withLock(() => handle({
-      method: (init?.method ?? 'GET').toUpperCase(),
-      path: url.pathname.slice(base.pathname.replace(/\/$/, '').length) || '/',
-      query: url.searchParams,
-      body: typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : undefined,
-      sid: sessionId(),
-      csrf: headers.get('X-CSRF-Token'),
-      idempotencyKey: headers.get('Idempotency-Key')
-    }))
-    deliver(events)
-    return json(response.status, response.body)
-  }
-
-  return { fetchImpl, seatChannel: createMockSeatChannel() }
-}
-
-function json(status: number, body: unknown): Response {
-  if (status === 204) return new Response(null, { status })
-  const problem = status >= 400 ? body as Record<string, unknown> : null
-  const headers: Record<string, string> = {
-    'Content-Type': problem ? 'application/problem+json' : 'application/json',
-    'X-Correlation-Id': crypto.randomUUID().replaceAll('-', '')
-  }
-  if (problem && typeof problem.retryAfter === 'number') headers['Retry-After'] = String(problem.retryAfter)
-  return new Response(JSON.stringify(body), { status, headers })
-}
-
-/** Imita el hub: entrega eventos entre pestañas, vence apartados y simula reconexiones de red. */
-function createMockSeatChannel(): SeatChannelPort {
-  let subscribers = 0
-  let sweeper: ReturnType<typeof setInterval> | null = null
-
-  return {
-    async subscribe(screeningId, handlers) {
-      handlers.onStatus('connecting')
-      await wait(150)
-      const stop = onSeatEvent(payload => {
-        if (payload.screeningId === screeningId) handlers.onEvent(toSeatEvent(payload))
+    const reply = options.failureRate > 0 && Math.random() < options.failureRate
+      ? { status: 503, body: { status: 503, title: 'Falla simulada.' } }
+      : atender({
+        method: (init?.method ?? 'GET').toUpperCase(),
+        path: url.pathname.slice(prefix.length) || '/',
+        query: url.searchParams,
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : undefined,
+        token: headers.get('Authorization')?.replace(/^Bearer /, '') ?? null
       })
-      const offline = () => handlers.onStatus('reconnecting')
-      const online = () => {
-        handlers.onStatus('connected')
-        handlers.onReconnected()
-      }
-      window.addEventListener('offline', offline)
-      window.addEventListener('online', online)
-      subscribers++
-      sweeper ??= setInterval(() => {
-        void withLock(sweepNow).then(deliver)
-      }, 3000)
-      handlers.onStatus('connected')
-
-      return () => {
-        stop()
-        window.removeEventListener('offline', offline)
-        window.removeEventListener('online', online)
-        subscribers--
-        if (!subscribers && sweeper) {
-          clearInterval(sweeper)
-          sweeper = null
-        }
-        return Promise.resolve()
-      }
-    }
+    const type = reply.status >= 400 ? 'application/problem+json' : 'application/json'
+    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), { status: reply.status, headers: { 'Content-Type': type } })
   }
+
+  return { mode: 'mock', baseUrl: options.baseUrl, fetchImpl, connect: () => createFakeHub(latencia) }
+}
+
+let barrendero: ReturnType<typeof setInterval> | null = null
+let abiertas = 0
+
+/** Conexión falsa a `SalaHub`: mismos métodos, mismo evento y apartados ligados a su `connectionId`. */
+function createFakeHub(latencia: () => number): HubLike {
+  const grupos = new Set<number>()
+  const handlers = new Map<string, (...args: unknown[]) => void>()
+  const alCerrar: (() => void)[] = []
+  let dejarDeEscuchar: (() => void) | null = null
+
+  const hub = {
+    state: HubConnectionState.Disconnected,
+    connectionId: null as string | null,
+
+    async start() {
+      await esperar(latencia())
+      hub.connectionId = crypto.randomUUID()
+      hub.state = HubConnectionState.Connected
+      dejarDeEscuchar = escuchar(grupos, cambio => handlers.get('asientoactualizado')?.(cambio))
+      abiertas++
+      barrendero ??= setInterval(barrer, 3000)
+    },
+
+    stop() {
+      if (hub.state !== HubConnectionState.Connected) return Promise.resolve()
+      liberarConexion(hub.connectionId!)
+      dejarDeEscuchar?.()
+      grupos.clear()
+      hub.state = HubConnectionState.Disconnected
+      if (--abiertas === 0 && barrendero) {
+        clearInterval(barrendero)
+        barrendero = null
+      }
+      alCerrar.forEach(callback => callback())
+      return Promise.resolve()
+    },
+
+    async invoke(method: string, ...args: unknown[]): Promise<unknown> {
+      await esperar(latencia() / 3)
+      const conexion = hub.connectionId!
+      const [funcionId, asientoId] = args as [number, number]
+      switch (method) {
+        case 'UnirseAFuncion': grupos.add(funcionId); return undefined
+        case 'DejarFuncion': grupos.delete(funcionId); return undefined
+        case 'SeleccionarAsiento': return seleccionar(funcionId, asientoId, conexion)
+        case 'LiberarAsiento': return liberar(funcionId, asientoId, conexion)
+        case 'ObtenerTokenReserva': return credencial(conexion)
+        default: throw new Error(`Método desconocido del hub: ${method}`)
+      }
+    },
+
+    // SignalR compara los nombres de evento sin distinguir mayúsculas.
+    on(name: string, handler: (...args: unknown[]) => void) { handlers.set(name.toLowerCase(), handler) },
+    onreconnecting() { /* El simulador no pierde la conexión. */ },
+    onreconnected() { /* El simulador no pierde la conexión. */ },
+    onclose(callback: () => void) { alCerrar.push(callback) }
+  }
+  return hub as unknown as HubLike
 }

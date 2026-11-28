@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatMoney, sumCents } from './money'
 import { addDays, dateInZone, formatTime, isIsoDate, parseInstant, zonedInstant } from './datetime'
 import { completeTicketCode, TICKET_CODE_PATTERN } from './text'
-import { QR_SIZE, qrMatrix } from './qr'
+import { qrMatrix } from './qr'
 
 // Espacio no separable que usa Intl en algunos formatos.
 const plain = (text: string) => text.replace(/\s/g, ' ')
@@ -65,16 +65,21 @@ describe('folio', () => {
 describe('QR', () => {
   it('genera una matriz cuadrada con los patrones de posición', () => {
     const matrix = qrMatrix('CPA1:0123456789ABCDEFGHJKMNPQRS')
-    expect(matrix).toHaveLength(QR_SIZE)
-    expect(matrix.every(row => row.length === QR_SIZE)).toBe(true)
+    const size = matrix.length
+    expect(matrix.every(row => row.length === size)).toBe(true)
     // Esquinas: cuadro de 7×7 con borde oscuro y anillo claro.
-    for (const [r, c] of [[0, 0], [0, QR_SIZE - 7], [QR_SIZE - 7, 0]] as const) {
+    for (const [r, c] of [[0, 0], [0, size - 7], [size - 7, 0]] as const) {
       expect(matrix[r]![c]).toBe(true)
       expect(matrix[r + 1]![c + 1]).toBe(false)
       expect(matrix[r + 3]![c + 3]).toBe(true)
     }
   })
-  it('rechaza textos que no caben', () => {
-    expect(() => qrMatrix('x'.repeat(200))).toThrow()
+  it('crece de versión para el QR largo de la API', () => {
+    const short = qrMatrix('CPA1:WEB-1').length
+    const long = qrMatrix(`CPA1:${'A'.repeat(155)}`).length
+    expect(long).toBeGreaterThan(short)
+  })
+  it('rechaza textos que exceden la capacidad de un QR', () => {
+    expect(() => qrMatrix('x'.repeat(4000))).toThrow()
   })
 })

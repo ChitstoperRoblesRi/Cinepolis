@@ -34,6 +34,18 @@ interface HoldRecord extends Hold {
   connectionId: string
 }
 
+/** Lo que este cliente usa de `HubConnection`. El simulador entrega una conexión falsa con la misma forma. */
+export type HubLike = Pick<HubConnection, 'state' | 'connectionId' | 'start' | 'stop' | 'invoke' | 'on' | 'onreconnecting' | 'onreconnected' | 'onclose'>
+
+/** Conexión real al hub, con reconexión automática. */
+export function connectTo(hubUrl: string): () => HubLike {
+  return () => new HubConnectionBuilder()
+    .withUrl(hubUrl)
+    .withAutomaticReconnect(retryForever)
+    .configureLogging(LogLevel.Warning)
+    .build()
+}
+
 export interface SalaHubClient {
   seatChannel: SeatChannelPort
   /** Versión local del estado de una función. Se toma antes de pedir la foto para no perder eventos en vuelo. */
@@ -47,8 +59,8 @@ export interface SalaHubClient {
   reservationToken(holdId: string): Promise<string>
 }
 
-export function createSalaHubClient(hubUrl: string): SalaHubClient {
-  let connection: HubConnection | null = null
+export function createSalaHubClient(connect: () => HubLike): SalaHubClient {
+  let connection: HubLike | null = null
   let starting: Promise<void> | null = null
   const subscriptions = new Map<string, Set<Handlers>>()
   const versions = new Map<string, number>()
@@ -56,12 +68,8 @@ export function createSalaHubClient(hubUrl: string): SalaHubClient {
 
   const broadcast = (status: ChannelStatus) => subscriptions.forEach(set => set.forEach(handler => handler.onStatus(status)))
 
-  function build(): HubConnection {
-    const hub = new HubConnectionBuilder()
-      .withUrl(hubUrl)
-      .withAutomaticReconnect(retryForever)
-      .configureLogging(LogLevel.Warning)
-      .build()
+  function build(): HubLike {
+    const hub = connect()
 
     hub.on('AsientoActualizado', (payload: CambioEstadoAsiento) => {
       if (typeof payload?.funcionId !== 'number' || typeof payload.asientoId !== 'number' || typeof payload.estado !== 'string') return
@@ -83,7 +91,7 @@ export function createSalaHubClient(hubUrl: string): SalaHubClient {
     return hub
   }
 
-  async function ensureStarted(): Promise<HubConnection> {
+  async function ensureStarted(): Promise<HubLike> {
     connection ??= build()
     const hub = connection
     if (hub.state === HubConnectionState.Connected) return hub
@@ -125,7 +133,7 @@ export function createSalaHubClient(hubUrl: string): SalaHubClient {
   }
 
   /** Aparta los asientos uno por uno. Si alguno ya no está libre, libera los que sí tomó y reporta cuáles fallaron. */
-  async function take(hub: HubConnection, screeningId: string, seatIds: string[]): Promise<void> {
+  async function take(hub: HubLike, screeningId: string, seatIds: string[]): Promise<void> {
     const taken: string[] = []
     const conflicts: string[] = []
     for (const seatId of seatIds) {

@@ -17,9 +17,9 @@ COPY deploy/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY deploy/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --chmod=755 deploy/docker-entrypoint.d/40-runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh
 
-ENV API_MODE=http \
+ENV API_MODE=cinepolis \
     API_BASE_URL=/api/v1 \
-    HUB_URL=/hubs/seats \
+    HUB_URL=/hubs/sala \
     ENVIRONMENT_NAME=production \
     SUPPORT_EMAIL= \
     FEATURE_REALTIME_SEATS=true \

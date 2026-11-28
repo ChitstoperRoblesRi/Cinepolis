@@ -7,12 +7,15 @@
  * - No hay cotización previa: el total se calcula aquí con las mismas reglas del backend y se envía
  *   como `totalEsperado`; si no coincide, la API responde 409 y la interfaz pide revisar el total.
  * - No hay idempotencia ni cancelación en el servidor.
+ *
+ * El transporte se inyecta: con la API real es `fetch` y SignalR; en modo simulación, `src/mocks`
+ * entrega un `fetch` y una conexión falsos que hablan el mismo contrato.
  */
 import type { Services } from '@/domain/ports'
 import type { Bootstrap, Complex, Movie, Purchase, Quote, QuoteLine, QuoteRequest, Screening, Session } from '@/domain/models'
 import { ApiError, toApiError } from '@/shared/lib/errors'
 import { createApiClient, readToken, saveToken } from './client'
-import { createSalaHubClient } from './hub'
+import { createSalaHubClient, type HubLike } from './hub'
 import { FAQ, HIGHLIGHTS, PAGES, promotions } from './content'
 import * as M from './mappers'
 import type * as D from './dto'
@@ -60,9 +63,16 @@ interface StoredQuote {
 
 interface ProductEntry { dto: D.ProductoDto; category: D.CategoriaDulceriaDto }
 
-export function createCinepolisAdapters(options: { baseUrl: string; hubUrl: string }): Services {
-  const api = createApiClient(options.baseUrl)
-  const hub = createSalaHubClient(options.hubUrl)
+export interface Transport {
+  mode: Services['mode']
+  baseUrl: string
+  fetchImpl?: typeof fetch
+  connect: () => HubLike
+}
+
+export function createCinepolisAdapters(transport: Transport): Services {
+  const api = createApiClient(transport.baseUrl, transport.fetchImpl)
+  const hub = createSalaHubClient(transport.connect)
 
   let complexes: Promise<Complex[]> | null = null
   const billboards = new Map<string, { at: number; value: Promise<D.CarteleraDto[]> }>()
@@ -148,7 +158,7 @@ export function createCinepolisAdapters(options: { baseUrl: string; hubUrl: stri
   }
 
   return {
-    mode: 'http',
+    mode: transport.mode,
     seatChannel: hub.seatChannel,
 
     catalog: {
@@ -337,8 +347,9 @@ export function createCinepolisAdapters(options: { baseUrl: string; hubUrl: stri
     account: {
       getSession: signal => session(signal),
       async requestCode(email) {
-        await api.post('/auth/codigo', { correo: email })
-        return { resendAfterSeconds: 60, devCode: null }
+        // La API responde 202 sin cuerpo; solo el simulador agrega el código para mostrarlo.
+        const reply = await api.post<{ codigoDesarrollo?: string } | undefined>('/auth/codigo', { correo: email })
+        return { resendAfterSeconds: 60, devCode: reply?.codigoDesarrollo ?? null }
       },
       async verifyCode(email, code) {
         try {

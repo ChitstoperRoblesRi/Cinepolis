@@ -21,16 +21,19 @@ const radios = (container: HTMLElement) => [...container.querySelectorAll<HTMLIn
 afterEach(cleanup)
 
 describe('formulario de pago', () => {
-  it('el simulador muestra el bloque de modo de prueba', () => {
-    const { container } = renderForm('mock')
-    expect(container.textContent).toContain('Modo de prueba: elige el resultado del pago')
-    expect(radios(container)).toEqual(['simulated-approve', 'simulated-decline'])
+  it('un solo método de pago, sin opciones de prueba', () => {
+    for (const mode of ['mock', 'cinepolis'] as const) {
+      const { container, unmount } = renderForm(mode)
+      expect(container.textContent).not.toMatch(/Aprobar|Rechazar/)
+      expect(radios(container)).toEqual(['card'])
+      unmount()
+    }
   })
 
-  it('con el API real no aparece ninguna opción de prueba', () => {
-    const { container } = renderForm('http')
-    expect(container.textContent).not.toMatch(/prueba|simula|Aprobar|Rechazar/i)
-    expect(radios(container)).toEqual(['card'])
+  it('el simulador y la API del equipo avisan que no hay cobro', () => {
+    expect(renderForm('mock').container.textContent).toContain('Simulación: al confirmar se registra la compra en este navegador, sin cobro.')
+    cleanup()
+    expect(renderForm('cinepolis').container.textContent).toContain('Pago real pendiente de integrar')
   })
 
   it('marca los obligatorios desde el inicio y muestra cada error al salir de su campo', () => {

@@ -1,6 +1,6 @@
 /**
- * Puertos: lo que la interfaz necesita del backend. Hay dos implementaciones,
- * `src/adapters/http` (API real) y `src/mocks` (simulador). Las vistas solo conocen estas interfaces.
+ * Puertos: lo que la interfaz necesita del backend. Los implementa `src/adapters/cinepolis` sobre la API del equipo,
+ * con el transporte real o el simulado (`src/mocks`). Las vistas solo conocen estas interfaces.
  */
 import type {
   Bootstrap, Complex, FaqItem, HomeContent, Hold, Id, InfoPage, ItemSelection, Movie, MovieStage, Product, Promotion,
@@ -86,7 +86,7 @@ export interface ContentPort {
 }
 
 export interface Services {
-  mode: 'mock' | 'http'
+  mode: 'mock' | 'cinepolis'
   catalog: CatalogPort
   seats: SeatsPort
   seatChannel: SeatChannelPort

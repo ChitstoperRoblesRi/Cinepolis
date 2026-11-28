@@ -1,37 +1,23 @@
 /**
  * Raíz de composición: el único archivo que decide qué implementación usa cada puerto.
- * Pasar de la simulación a la API real es cambiar `apiMode` en `config.json`.
+ * Los dos modos usan el mismo adaptador (`adapters/cinepolis`); solo cambia el transporte:
+ * la API del equipo con `fetch` y SignalR, o el simulador del navegador (`src/mocks`).
+ * Pasar de uno a otro es cambiar `apiMode` en `config.json`.
  */
 import { createContext, useContext } from 'react'
 import type { Services } from '@/domain/ports'
-import { createHttpAdapters } from '@/adapters/http/adapters'
 import type { AppConfig } from './config'
 
 export const ServicesContext = createContext<Services | null>(null)
 export const ConfigContext = createContext<AppConfig | null>(null)
 
 export async function createServices(config: AppConfig): Promise<Services> {
-  // API del equipo (backend/Cinepolis.API): su propio contrato, traducido en `adapters/cinepolis`.
-  if (config.apiMode === 'cinepolis') {
-    const { createCinepolisAdapters } = await import('@/adapters/cinepolis/adapters')
-    return createCinepolisAdapters({ baseUrl: config.apiBaseUrl, hubUrl: config.hubUrl })
-  }
-  if (config.apiMode === 'http') {
-    const { createSignalRSeatChannel } = await import('@/adapters/realtime/signalr')
-    return {
-      mode: 'http',
-      ...createHttpAdapters({ baseUrl: config.apiBaseUrl }),
-      seatChannel: createSignalRSeatChannel(config.hubUrl)
-    }
-  }
+  const [{ createCinepolisAdapters }, { connectTo }] = await Promise.all([import('@/adapters/cinepolis/adapters'), import('@/adapters/cinepolis/hub')])
+  if (config.apiMode === 'cinepolis')
+    return createCinepolisAdapters({ mode: 'cinepolis', baseUrl: config.apiBaseUrl, connect: connectTo(config.hubUrl) })
   // El simulador se descarga aparte y solo en este modo.
-  const { createMockBackend } = await import('@/mocks')
-  const mock = createMockBackend({ baseUrl: config.apiBaseUrl, latencyMs: config.mock.latencyMs, failureRate: config.mock.failureRate })
-  return {
-    mode: 'mock',
-    ...createHttpAdapters({ baseUrl: config.apiBaseUrl, fetchImpl: mock.fetchImpl }),
-    seatChannel: mock.seatChannel
-  }
+  const { createMockTransport } = await import('@/mocks')
+  return createCinepolisAdapters(createMockTransport({ baseUrl: config.apiBaseUrl, latencyMs: config.mock.latencyMs, failureRate: config.mock.failureRate }))
 }
 
 export function useConfig(): AppConfig {

@@ -18,8 +18,8 @@ json_bool() {
 }
 
 case "${API_MODE}" in
-  http|mock) ;;
-  *) echo "40-runtime-config: API_MODE debe ser http o mock" >&2; exit 1 ;;
+  cinepolis|mock) ;;
+  *) echo "40-runtime-config: API_MODE debe ser cinepolis o mock" >&2; exit 1 ;;
 esac
 
 support=null

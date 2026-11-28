@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** "mock" usa el backend simulado del navegador; "http" usa la API real. */
-  readonly VITE_API_MODE?: 'mock' | 'http'
+  /** "mock" usa el backend simulado del navegador; "cinepolis", la API del equipo. */
+  readonly VITE_API_MODE?: 'mock' | 'cinepolis'
   readonly VITE_API_BASE_URL?: string
   readonly VITE_HUB_URL?: string
 }

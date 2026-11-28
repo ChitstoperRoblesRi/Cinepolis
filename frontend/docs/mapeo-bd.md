@@ -1,6 +1,8 @@
 # Del contrato a la base de datos
 
-Cómo se arma cada respuesta del API con las tablas del diagrama ER (`Diagrama ER cinepolis.pgerd`), qué hay que convertir y qué falta en el modelo. Es una propuesta para los equipos de backend y BD: el frontend no lee la BD, solo el contrato de [contrato-api.md](contrato-api.md).
+> **Documento histórico.** Describe el borrador antes de conectarse a la API del equipo. Desde la fase 1 de la refactorización el frontend ya no tiene el modo `http`, `adapters/http` ni el contrato propuesto: usa `src/adapters/cinepolis` y un simulador de esa misma API (`src/mocks`). Ver `../../docs/integracion-frontend-borrador.md`.
+
+Cómo se arma cada respuesta del API con las tablas del diagrama ER (`Diagrama ER cinepolis.pgerd`), qué hay que convertir y qué falta en el modelo. Es una propuesta para los equipos de backend y BD: el frontend no lee la BD, solo el contrato de `contrato-api.md` (eliminado; queda en el historial de Git).
 
 **Fuente:** el archivo de pgAdmin completo, no solo la imagen: 44 tablas, 282 columnas, 62 llaves foráneas y 25 restricciones únicas, con las descripciones que el equipo de BD escribió en tablas y columnas. El archivo **no incluye** restricciones `CHECK`, disparadores, exclusiones ni índices que no sean únicos. Varias conclusiones dependen de ellos, así que hay que revisarlas con el script SQL completo.
 

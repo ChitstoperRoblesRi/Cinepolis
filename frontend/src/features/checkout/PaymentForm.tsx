@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { Link } from 'react-router'
-import { FlaskConical, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import type { Customer } from '@/domain/models'
 import { useConfig } from '@/app/services'
 import { cx } from '@/shared/lib/cx'
@@ -15,14 +15,11 @@ export interface PaymentFormHandle {
   submit(): { customer: Customer; method: string } | null
 }
 
-// Los resultados de prueba solo existen en el simulador; con el API real nunca se muestran.
-const TEST_OUTCOMES = [
-  { value: 'simulated-approve', label: 'Aprobar el pago', hint: 'La compra se confirma en unos segundos.' },
-  { value: 'simulated-decline', label: 'Rechazar el pago', hint: 'Sirve para probar qué pasa con un pago rechazado.' }
-]
-const METHODS = [{ value: 'card', label: 'Tarjeta de crédito o débito', hint: 'Continuarás en la página segura del proveedor de pagos.' }]
 /** La API del equipo aún no integra un proveedor: al pagar, la venta se registra sin cobro. */
-const TEAM_API_METHODS = [{ value: 'card', label: 'Tarjeta de crédito o débito', hint: 'Pago real pendiente de integrar: al confirmar se registra la venta sin cobro.' }]
+const HINTS = {
+  mock: 'Simulación: al confirmar se registra la compra en este navegador, sin cobro.',
+  cinepolis: 'Pago real pendiente de integrar: al confirmar se registra la venta sin cobro.'
+}
 
 type Touched = Record<'firstName' | 'lastName' | 'email' | 'accepted', boolean>
 
@@ -30,11 +27,10 @@ export default function PaymentForm({ initialEmail, ref }: { initialEmail: strin
   const config = useConfig()
   const uid = useId()
   const root = useRef<HTMLDivElement>(null)
-  const isMock = config.apiMode === 'mock'
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState(initialEmail ?? '')
-  const [method, setMethod] = useState(isMock ? 'simulated-approve' : 'card')
+  const method = 'card'
   const [accepted, setAccepted] = useState(false)
   const [touched, setTouched] = useState<Touched>({ firstName: false, lastName: false, email: false, accepted: false })
   const [focusError, setFocusError] = useState(0)
@@ -98,18 +94,14 @@ export default function PaymentForm({ initialEmail, ref }: { initialEmail: strin
           </div>
         </div>
       </fieldset>
-      {!isMock && (
-        <fieldset className={styles.group}>
-          <legend>Método de pago</legend>
-          {(config.apiMode === 'cinepolis' ? TEAM_API_METHODS : METHODS).map(item => (
-            <label key={item.value} className={cx(styles.method, method === item.value && styles.checked)}>
-              <input type="radio" name={`${uid}-metodo`} value={item.value} checked={method === item.value} onChange={() => setMethod(item.value)} />
-              <span><strong>{item.label}</strong><small>{item.hint}</small></span>
-            </label>
-          ))}
-          <p className={styles.secure}><ShieldCheck size={16} aria-hidden="true" /> Este sitio no recibe ni guarda datos de tarjeta.</p>
-        </fieldset>
-      )}
+      <fieldset className={styles.group}>
+        <legend>Método de pago</legend>
+        <label className={cx(styles.method, styles.checked)}>
+          <input type="radio" name={`${uid}-metodo`} value={method} checked readOnly />
+          <span><strong>Tarjeta de crédito o débito</strong><small>{HINTS[config.apiMode]}</small></span>
+        </label>
+        <p className={styles.secure}><ShieldCheck size={16} aria-hidden="true" /> Este sitio no recibe ni guarda datos de tarjeta.</p>
+      </fieldset>
       <div className={styles.termsBlock}>
         <label className={styles.terms}>
           <input type="checkbox" required checked={accepted} aria-invalid={touched.accepted && !!errors.accepted}
@@ -118,20 +110,6 @@ export default function PaymentForm({ initialEmail, ref }: { initialEmail: strin
         </label>
         <small id={`${uid}-terminos-error`} className="field-error">{touched.accepted ? errors.accepted : ''}</small>
       </div>
-      {isMock && (
-        <fieldset className={styles.testMode}>
-          <legend><FlaskConical size={14} aria-hidden="true" /> Modo de prueba: elige el resultado del pago</legend>
-          <p className={styles.testHelp}>Este bloque solo existe en la demostración. No se pide tarjeta ni se hacen cobros.</p>
-          <div className={styles.outcomes}>
-            {TEST_OUTCOMES.map(outcome => (
-              <label key={outcome.value} className={cx(styles.outcome, method === outcome.value && styles.checked)}>
-                <input type="radio" name={`${uid}-metodo`} value={outcome.value} checked={method === outcome.value} onChange={() => setMethod(outcome.value)} />
-                <span><strong>{outcome.label}</strong><small>{outcome.hint}</small></span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
     </div>
   )
 }

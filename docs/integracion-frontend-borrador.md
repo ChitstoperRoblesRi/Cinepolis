@@ -23,7 +23,7 @@ Notas:
 - Requiere **Node.js 24**. El borrador lo exige en `engines`.
 - `public/config.json` elige el modo `cinepolis`. El servidor de Vite reenvía `/api` y `/hubs` a Kong (`http://localhost:8000`), así que no hace falta CORS.
 - Para usar Kestrel directo: `$env:VITE_PROXY_TARGET = 'http://localhost:5000'`.
-- Para trabajar sin backend, cambia `apiMode` a `"mock"` en `public/config.json`.
+- Para trabajar sin backend, cambia `apiMode` a `"mock"` en `public/config.json`. El simulador usa el mismo adaptador (ver «Simulador»).
 
 ## Archivos
 
@@ -36,16 +36,35 @@ Notas:
 | `src/adapters/cinepolis/content.ts` | Contenido editorial que la API aún no publica. |
 | `src/adapters/cinepolis/dto.ts` | Contratos JSON de la API, copiados del frontend anterior. |
 | `src/adapters/cinepolis/mappers.test.ts` | 7 pruebas de las conversiones. |
+| `src/mocks/` | Simulador de la API del equipo: `data.ts` (datos ficticios con la forma de los DTO), `server.ts` (rutas, Problem Details y métodos del hub) e `index.ts` (`fetch` y conexión falsos). |
+| `src/mocks/mocks.test.ts` | 3 pruebas que recorren el adaptador real sobre el simulador: compra completa, choque de asientos y alta Club. |
 
 **Cambios fuera del adaptador:**
 
-- `app/config.ts` y `app/services.ts` agregan el modo `cinepolis`.
+- `app/config.ts` y `app/services.ts`: solo quedan los modos `cinepolis` y `mock`, y los dos pasan por `createCinepolisAdapters`.
 - `shared/lib/errors.ts` y `messages.ts` agregan los códigos `CONFLICT`, que muestra el texto del 409, y `CLUB_LOGIN_FAILED`.
 - `vite.config.ts` usa Kong como destino del proxy por omisión.
 - `ShowtimeGroups.tsx` no inventa la ocupación cuando no se conoce.
 - `PaymentForm.tsx` y `FoodView.tsx` ajustan textos que describían reglas del simulador.
 - **Alta de socios.** `AccountPort.register` es opcional en `domain/ports.ts`. `AccountView.tsx` lo ofrece solo si el adaptador lo implementa. Lo cubre `AccountView.test.tsx`.
 - **Límite por elección.** `ModifierRule` gana `maxByOption` y `chargeHighest`. `features/food/selection.ts` (`maxFor`, `fitChoices`) y `ProductCustomizer.tsx` los aplican.
+
+## Simulador (fase 1 de la refactorización)
+
+El borrador traía un contrato propio (modo `http`, `adapters/http`, esquemas zod, `adapters/realtime` y un simulador de ese contrato), unas 2,500 líneas que el backend del equipo no usa. Se quitaron.
+
+Ahora `createCinepolisAdapters` recibe el transporte:
+
+- **`cinepolis`:** `fetch` y una conexión SignalR real (`connectTo(hubUrl)` en `hub.ts`).
+- **`mock`:** el `fetch` y la conexión falsos de `src/mocks`, que atienden las mismas rutas, los mismos Problem Details y los métodos `UnirseAFuncion`, `SeleccionarAsiento`, `LiberarAsiento` y `ObtenerTokenReserva`.
+
+Así el modo sin backend ejercita el mismo cliente, hub, conversores y cálculo de precios que el real. El simulador imita también lo que la API hace distinto al borrador: apartados ligados a la conexión (7 minutos), credencial de reserva de 6 minutos, 409 si cambia el total y el código OTP que se gasta aunque el correo no tenga cuenta. Para mostrar el código en pantalla, `/auth/codigo` del simulador agrega `codigoDesarrollo`; la API real responde 202 sin cuerpo.
+
+Diferencias con el simulador anterior:
+
+- El pago ya no ofrece "aprobar" o "rechazar": la API no tiene pasarela y el simulador tampoco.
+- Los avisos de asientos no viajan entre pestañas: cada pestaña es un cliente distinto, como con el servidor real. Otro cliente simulado aparta asientos al azar mientras la sala está abierta.
+- La cancelación y las promociones en línea no existen en la API, así que tampoco en el simulador.
 
 ## Correspondencia con la API
 
@@ -67,7 +86,8 @@ Notas:
 
 ## Verificado
 
-- `npm run check`: lint, tipos, 88 pruebas y compilación.
+- `npm run check`: lint, tipos, 61 pruebas y compilación. (Antes eran 88; las que se fueron probaban el contrato y el cliente HTTP eliminados.)
+- En modo `mock`, en el navegador: cartelera, sala con tiempo real, apartado con temporizador de 7 minutos, total ($150 + $6 de cargo), pago y comprobante, también al recargar.
 - En el navegador, contra la API y Kong locales:
   - Inicio con carrusel y cartelera reales (30 películas, 19 complejos).
   - Selector de cines por ciudad y ficha de película con fechas y horarios.
@@ -96,6 +116,7 @@ Notas:
 
 ### Del frontend
 
-1. **Imágenes de productos.** El modelo `Product` no tiene imagen, así que la dulcería muestra la inicial. La API sí envía `imagenUrl`.
-2. **Tamaño de la cartelera completa.** Sin cines elegidos, el inicio pide la cartelera de todos los complejos (unos 1.5 MB y 1.6 s en local). Conviene un endpoint de películas sin horarios o paginación.
-3. **Datos de la compra.** La compra recuperada no trae clasificación, tipo de sala, proyección ni idioma, porque `BoletoTicket` no los incluye.
+1. ~~**Código QR del comprobante.**~~ **Resuelto.** La API entrega `qrPayload` protegido con DataProtection (unos 155 caracteres), y el generador local de QR (versión 3) solo admitía 53 bytes: la página del comprobante se caía. El simulador lo descubrió porque imita esa longitud. Ahora `shared/lib/qr.ts` usa `qrcode-generator` 2.0.4 (MIT, sin dependencias, genera en el navegador), que elige la versión según el largo. Si un texto no cupiera en ningún QR, `QrCode` muestra un aviso en lugar de romper la página.
+2. **Imágenes de productos.** El modelo `Product` no tiene imagen, así que la dulcería muestra la inicial. La API sí envía `imagenUrl`.
+3. **Tamaño de la cartelera completa.** Sin cines elegidos, el inicio pide la cartelera de todos los complejos (unos 1.5 MB y 1.6 s en local). Conviene un endpoint de películas sin horarios o paginación.
+4. **Datos de la compra.** La compra recuperada no trae clasificación, tipo de sala, proyección ni idioma, porque `BoletoTicket` no los incluye.
