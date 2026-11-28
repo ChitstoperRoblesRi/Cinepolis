@@ -1,5 +1,7 @@
 # Cinépolis · Cartelera, reserva de asientos y venta en línea
 
+> **Rama `feat/frontend-borrador`.** `frontend/` contiene ahora el borrador en React del sitio público, conectado a esta API mediante `frontend/src/adapters/cinepolis`. Las secciones de este README que describen `frontend/src/pages`, `hooks`, `services` y `context` corresponden al frontend anterior. Ejecución, correspondencia con la API y pendientes: [docs/integracion-frontend-borrador.md](docs/integracion-frontend-borrador.md).
+
 ## 1. Descripción general y alcance
 
 Clon académico funcional y arquitectónico de Cinépolis. El hilo conductor es la compra de una función en un complejo real, como Cinépolis Acaya Coatzacoalcos. La ciudad y el complejo determinan qué horarios, tarifas y productos puede elegir el visitante. PostgreSQL conserva la disponibilidad compartida entre espectadores.
@@ -861,16 +863,16 @@ Kong recibe `/api/v1` y `/hubs/sala` en el puerto 8000. `strip_path: false` cons
 
 ### Terminal 3 · Frontend
 
-Los valores públicos de [.env](frontend/.env) son `VITE_API_URL=http://localhost:8000/api/v1` y `VITE_HUB_URL=http://localhost:8000/hubs/sala`. Cambia ambos si el gateway tiene otro origen y reinicia Vite. El origen del navegador debe figurar en `Cors:Origins`.
+Requiere Node.js 24 o posterior. [config.json](frontend/public/config.json) usa `apiMode: "cinepolis"` con `/api/v1` y `/hubs/sala`; el servidor de Vite reenvía ambas rutas a Kong (`http://localhost:8000`), así que el navegador no necesita CORS. Para apuntar directo a Kestrel define `$env:VITE_PROXY_TARGET = 'http://localhost:5000'` antes de iniciar Vite.
 
 ```powershell
 Set-Location frontend
 npm.cmd ci
-npm.cmd run build
-npm.cmd run dev -- --host localhost --port 5173 --strictPort
+npm.cmd run check
+npm.cmd run dev -- --port 5173 --strictPort
 ```
 
-Abre la [cartelera local](http://localhost:5173/cartelera). Selecciona ciudad, complejo y una función con tarifas vigentes. La compilación del cliente ejecuta `tsc --noEmit` antes de generar el paquete con Vite.
+Abre la [página de inicio local](http://localhost:5173/). `check` ejecuta lint, tipos, pruebas y la compilación. Con `apiMode: "mock"` el sitio funciona sin backend.
 
 ### Verificación de extremo a extremo
 

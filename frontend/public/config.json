@@ -1,0 +1,9 @@
+{
+  "apiMode": "cinepolis",
+  "apiBaseUrl": "/api/v1",
+  "hubUrl": "/hubs/sala",
+  "environmentName": "local",
+  "supportEmail": null,
+  "features": { "realtimeSeats": true, "onlinePayments": true, "accounts": true },
+  "mock": { "latencyMs": [120, 420], "failureRate": 0 }
+}

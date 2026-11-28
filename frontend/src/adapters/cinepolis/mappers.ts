@@ -1,0 +1,341 @@
+/**
+ * Conversión de los DTO de la API del equipo al modelo del frontend (`domain/models`).
+ * Funciones puras: no hacen peticiones ni guardan estado.
+ */
+import type {
+  Complex, Movie, MovieStage, Product, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
+} from '@/domain/models'
+import { DEFAULT_TIME_ZONE, addDays, dateInZone, zonedInstant } from '@/shared/lib/datetime'
+import { hashHue, normalizeText } from '@/shared/lib/text'
+import type * as D from './dto'
+
+export const cents = (pesos: number) => Math.round(pesos * 100)
+
+/* Ubicaciones */
+
+export function toComplex(dto: D.ComplejoDto, cityName: string): Complex {
+  return {
+    id: String(dto.complejoId),
+    slug: dto.slug,
+    name: dto.nombreComercial,
+    city: cityName,
+    kind: dto.tipoComplejo.trim().toUpperCase() === 'VIP' ? 'vip' : 'traditional',
+    address: dto.direccion,
+    timeZone: DEFAULT_TIME_ZONE,
+    formats: []
+  }
+}
+
+/* Películas */
+
+const slugify = (text: string) => normalizeText(text).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+/** El frontend navega por slug; la API busca por id. El slug lleva el id al inicio: `1023-atrapelo-quien-pueda`. */
+export const movieSlug = (id: number, title: string) => `${id}-${slugify(title)}`
+export function movieIdFromSlug(slug: string): number | null {
+  const match = /^(\d+)/.exec(slug)
+  return match ? Number(match[1]) : null
+}
+
+const SPECIAL = new Set(['evento', 'contenido alternativo', 'festival'])
+
+export function stageOf(categoria: string, presale: boolean): MovieStage {
+  const value = normalizeText(categoria)
+  if (value === 'preventa' || presale) return 'presale'
+  if (value === 'estreno') return 'premiere'
+  return 'now-showing'
+}
+
+const RATINGS: Record<string, string> = {
+  AA: 'Para todo público, especialmente niños',
+  A: 'Para todo público',
+  B: 'Adolescentes de 12 años en adelante',
+  B15: 'No recomendada para menores de 15 años',
+  C: 'Solo adultos de 18 años en adelante',
+  D: 'Solo adultos, contenido extremo'
+}
+
+interface MovieSource {
+  peliculaId: number
+  titulo: string
+  clasificacion: string
+  genero: string
+  duracionMin: number
+  posterUrl: string | null
+  trailerUrl: string | null
+  formatos: D.FormatoDto[]
+  categoria?: string
+  bannerUrl?: string | null
+  sinopsis?: string
+  directores?: readonly string[]
+  reparto?: readonly string[]
+}
+
+/** Primera fecha programada: la API no publica la fecha de estreno. */
+function firstDate(formatos: D.FormatoDto[]): string {
+  const dates = formatos.flatMap(formato => formato.horarios.map(horario => horario.fecha)).sort()
+  return dates[0] ?? dateInZone(new Date())
+}
+
+export function toMovie(source: MovieSource): Movie {
+  const categoria = source.categoria ?? ''
+  const presale = source.formatos.some(formato => formato.horarios.some(horario => horario.funciones.some(funcion => funcion.esPreventa)))
+  return {
+    id: String(source.peliculaId),
+    slug: movieSlug(source.peliculaId, source.titulo),
+    title: source.titulo,
+    synopsis: source.sinopsis ?? '',
+    durationMinutes: source.duracionMin,
+    rating: { code: source.clasificacion, description: RATINGS[source.clasificacion] ?? 'Clasificación por confirmar' },
+    genres: source.genero.split(/[,/]/).map(genre => genre.trim()).filter(Boolean),
+    isSpecialEvent: SPECIAL.has(normalizeText(categoria)),
+    releaseDate: firstDate(source.formatos),
+    stage: stageOf(categoria, presale),
+    cast: [
+      ...(source.directores ?? []).map(name => ({ name, role: 'director' as const })),
+      ...(source.reparto ?? []).map(name => ({ name, role: 'actor' as const }))
+    ],
+    accent: `hsl(${hashHue(source.titulo)} 55% 38%)`,
+    posterUrl: source.posterUrl,
+    backdropUrl: source.bannerUrl ?? null,
+    trailerUrl: source.trailerUrl
+  }
+}
+
+/* Funciones */
+
+/** Las horas llegan como `HH:mm:ss` en hora local del complejo. */
+const hhmm = (time: string) => time.slice(0, 5)
+
+const PROJECTIONS: Record<string, string> = { '2d': '2D', '3d': '3D' }
+const ROOM_CODES: Record<string, string> = {
+  'tradicional': 'traditional', 'vip': 'vip', 'imax': 'imax', 'macro xe': 'macro-xe', '4dx': '4dx', 'junior': 'junior'
+}
+const LANGUAGE_CODES: Record<string, string> = { 'espanol': 'es', 'subtitulada': 'sub', 'doblada': 'dub' }
+
+export function toScreenings(movieId: number, formatos: D.FormatoDto[]): Screening[] {
+  return formatos.flatMap(formato => formato.horarios.flatMap(horario => horario.funciones.map(funcion => {
+    const startsAt = zonedInstant(horario.fecha, hhmm(horario.horaInicio))
+    // Una función que cruza la medianoche termina al día siguiente.
+    const endDate = hhmm(funcion.horaTermino) < hhmm(horario.horaInicio) ? addDays(horario.fecha, 1) : horario.fecha
+    const roomType = formato.tipoSala.trim()
+    const projection = formato.nombreFormato.trim()
+    return {
+      id: String(funcion.funcionId),
+      movieId: String(movieId),
+      complexId: String(funcion.complejoId),
+      startsAt,
+      endsAt: zonedInstant(endDate, hhmm(funcion.horaTermino)),
+      businessDate: horario.fecha,
+      room: {
+        id: String(funcion.salaId),
+        label: funcion.nombreSala,
+        type: { code: ROOM_CODES[roomType.toLowerCase()] ?? slugify(roomType), name: roomType }
+      },
+      projection: { code: slugify(projection), name: PROJECTIONS[projection.toLowerCase()] ?? projection },
+      language: { code: LANGUAGE_CODES[normalizeText(funcion.idioma)] ?? slugify(funcion.idioma), name: funcion.idioma },
+      status: startsAt.getTime() <= Date.now() ? 'closed' : 'on-sale',
+      // La cartelera no publica ocupación ni precios; se conocen al abrir el mapa de la sala.
+      occupancy: { unavailable: 0, capacity: 0 },
+      fromPriceCents: 0,
+      layout: { id: String(funcion.funcionId), version: 1 }
+    } satisfies Screening
+  })))
+}
+
+/* Sala */
+
+export const seatLabel = (seat: { fila: string; columna: number; numero: string | null }) => `${seat.fila}${seat.numero ?? seat.columna}`
+
+/** Reproduce la orientación física de la sala: la columna 1 queda a la derecha, como en el frontend anterior. */
+export function toSeatLayout(mapa: D.MapaSala): SeatLayout {
+  const columns = mapa.asientos.reduce((max, seat) => Math.max(max, seat.columna), 1)
+  const rows = new Map<string, (SeatCell | null)[]>()
+  for (const seat of mapa.asientos) {
+    let row = rows.get(seat.fila)
+    if (!row) {
+      row = Array.from({ length: columns }, () => null)
+      rows.set(seat.fila, row)
+    }
+    const type = normalizeText(seat.tipoAsiento)
+    row[columns - seat.columna] = {
+      id: String(seat.asientoId),
+      label: seatLabel(seat),
+      kind: seat.esAccesible || type === 'silla de ruedas' ? 'accessible' : type === 'vip' ? 'premium' : 'standard'
+    }
+  }
+  return { id: String(mapa.funcionId), version: 1, rows: [...rows].map(([label, cells]) => ({ label, cells })) }
+}
+
+const SEAT_STATUS: Record<string, SeatStatus> = { disponible: 'available', reservado: 'held', vendido: 'sold', bloqueado: 'blocked' }
+export const toSeatStatus = (estado: string): SeatStatus => SEAT_STATUS[estado.trim().toLowerCase()] ?? 'blocked'
+
+/* Tarifas */
+
+/** Id que el flujo de compra usa como tipo por omisión. Se traduce a la tarifa general del área de cada asiento. */
+export const GENERAL_TICKET = 'tt-general'
+
+const GENERAL_NAMES = [/^admisi[oó]n general$/i, /^adulto$/i, /^(admisi[oó]n general|general)\b/i, /^evento especial$/i]
+
+export function generalFare(tarifas: D.TarifaFuncion[], area: string): D.TarifaFuncion | undefined {
+  const zone = tarifas.filter(tarifa => tarifa.areaCategoryCode === area)
+  for (const pattern of GENERAL_NAMES) {
+    const found = zone.find(tarifa => pattern.test(tarifa.nombre.trim()))
+    if (found) return found
+  }
+  return zone[0]
+}
+
+/** Área con más butacas: sus precios son los que se muestran por tipo de boleto. */
+export function mainArea(mapa: D.MapaSala): string {
+  const count = new Map<string, number>()
+  for (const seat of mapa.asientos) count.set(seat.areaCategoryCode, (count.get(seat.areaCategoryCode) ?? 0) + 1)
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? mapa.tarifas[0]?.areaCategoryCode ?? ''
+}
+
+export function toTicketPrices(mapa: D.MapaSala): TicketPrice[] {
+  const area = mainArea(mapa)
+  const general = generalFare(mapa.tarifas, area)
+  return mapa.tarifas.filter(tarifa => tarifa.areaCategoryCode === area).map(tarifa => ({
+    ticketTypeId: tarifa === general ? GENERAL_TICKET : String(tarifa.tipoBoletoId),
+    name: tarifa.nombre,
+    description: tarifa.cargo > 0 ? 'Incluye cargo por servicio en línea al pagar.' : '',
+    priceCents: cents(tarifa.precio),
+    serviceFeeCents: cents(tarifa.cargo),
+    allowed: true,
+    reason: null
+  }))
+}
+
+/** Tarifa de un asiento para el tipo elegido. El tipo general y los tipos sin precio en esa área usan la general. */
+export function fareFor(mapa: D.MapaSala, seatId: number, ticketTypeId: string): D.TarifaFuncion | undefined {
+  const seat = mapa.asientos.find(item => item.asientoId === seatId)
+  if (!seat) return undefined
+  const exact = ticketTypeId === GENERAL_TICKET ? undefined
+    : mapa.tarifas.find(tarifa => String(tarifa.tipoBoletoId) === ticketTypeId && tarifa.areaCategoryCode === seat.areaCategoryCode)
+  return exact ?? generalFare(mapa.tarifas, seat.areaCategoryCode)
+}
+
+/* Dulcería */
+
+export const popcornFlavors = (rule: D.Regla) => rule.saboresPalomitas ?? (rule.bloquePalomitas != null && rule.tipoModificador === 'flavor')
+
+/** Precio unitario igual al de `CalculadoraPrecioDulceriaContext`: la variante sustituye la portada, los sabores de palomitas cobran el más caro. */
+export function unitPriceCents(product: D.ProductoDto, optionIds: number[]): number {
+  let base = cents(product.precio ?? 0)
+  let extras = 0
+  for (const rule of product.reglas) {
+    let charge: number | undefined
+    for (const option of rule.opciones) {
+      if (!optionIds.includes(option.opcionId)) continue
+      if (option.precioVariante != null) base = cents(option.precioVariante)
+      else {
+        const extra = cents(option.extra)
+        charge = popcornFlavors(rule) ? Math.max(charge ?? extra, extra) : (charge ?? 0) + extra
+      }
+    }
+    extras += charge ?? 0
+  }
+  return base + extras
+}
+
+const RULE_KINDS: Record<string, string> = { size: 'size', flavor: 'flavor', popcorn: 'flavor', extra: 'extra', ingredient: 'extra', compound: 'choice' }
+
+export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto): Product {
+  const base = cents(dto.precio ?? 0)
+  const seen = new Set<number>()
+  const rules = dto.reglas.filter(rule => !seen.has(rule.reglaId) && seen.add(rule.reglaId))
+  return {
+    id: String(dto.productoId),
+    name: dto.nombreProducto,
+    description: dto.descripcion ?? '',
+    category: { code: String(category.categoriaId), name: category.nombreCategoria },
+    structure: dto.estructura,
+    basePriceCents: base,
+    available: dto.catalogoId != null && dto.precio != null && rules.every(rule => rule.opciones.length >= rule.min),
+    requiresTicketCode: false,
+    rules: rules.map(rule => ({
+      id: String(rule.reglaId),
+      title: rule.grupoTitulo && rule.grupoTitulo !== rule.titulo ? `${rule.grupoTitulo}: ${rule.titulo}` : rule.titulo,
+      kind: RULE_KINDS[rule.tipoModificador] ?? 'choice',
+      min: rule.min,
+      max: rule.max,
+      allowSplit: false,
+      // `NormalizadorLimitesSaboresHandler`: el máximo de sabores depende del tamaño elegido.
+      ...(rule.maximosPorTamano ? { maxByOption: Object.fromEntries(Object.entries(rule.maximosPorTamano)) } : {}),
+      chargeHighest: popcornFlavors(rule),
+      options: rule.opciones.map(option => ({
+        id: String(option.opcionId),
+        name: option.nombre,
+        // Una variante reemplaza el precio de portada; se muestra como diferencia.
+        extraCents: option.precioVariante != null ? cents(option.precioVariante) - base : cents(option.extra),
+        isDefault: false,
+        available: true
+      }))
+    }))
+  }
+}
+
+/* Compras */
+
+const PURCHASE_STATUS: Record<string, PurchaseStatus> = {
+  pagada: 'confirmed', pendiente: 'payment-pending', cancelada: 'cancelled', reembolsada: 'refunded',
+  activo: 'confirmed', usado: 'confirmed', vencido: 'confirmed'
+}
+
+/** `YYYY-MM-DD HH:mm` o ISO sin zona: hora local del complejo. */
+export function localInstant(value: string): Date {
+  const [date = '', time = '00:00'] = value.replace('T', ' ').split(' ')
+  return zonedInstant(date, time.slice(0, 5))
+}
+
+export function toPurchase(digital: D.TicketDigital, complexName?: string): Purchase {
+  const { ticket } = digital
+  const first = ticket.boletos[0]
+  const subtotal = cents(ticket.subtotalBoletos) + cents(ticket.subtotalDulceria)
+  return {
+    id: ticket.orden.folio,
+    status: PURCHASE_STATUS[ticket.orden.estado.trim().toLowerCase()] ?? 'confirmed',
+    createdAt: localInstant(ticket.orden.fechaVenta),
+    complex: { id: '', name: first?.nombreComercial ?? complexName ?? 'Dulcería' },
+    ticketCode: first ? ticket.orden.folio : null,
+    admissionToken: digital.qrPayload,
+    screening: first
+      ? {
+        id: String(first.funcionId),
+        movieTitle: first.titulo,
+        rating: '',
+        startsAt: localInstant(first.horario),
+        room: first.nombreSala,
+        roomType: '',
+        projection: '',
+        language: ''
+      }
+      : null,
+    tickets: ticket.boletos.map(boleto => ({ seatLabel: seatLabel(boleto), ticketType: boleto.tipoBoleto, priceCents: cents(boleto.precioUnitario) })),
+    items: ticket.productos.map(producto => ({
+      name: producto.nombreProducto,
+      detail: producto.opciones.join(', '),
+      quantity: producto.cantidad,
+      totalCents: cents(producto.precioUnitario) * producto.cantidad
+    })),
+    pickup: null,
+    linkedTicketCode: null,
+    totals: {
+      subtotalCents: subtotal,
+      discountCents: 0,
+      serviceFeeCents: cents(ticket.orden.cargoServicio),
+      totalCents: cents(ticket.orden.importeTotal)
+    },
+    promotionTitle: null,
+    cancellation: { allowed: false, until: null, reason: 'La cancelación en línea aún no está disponible. Acude a taquilla.' },
+    refund: { status: 'none', amountCents: 0 },
+    payment: { kind: 'none' }
+  }
+}
+
+/** Forma de pago que acepta `PagoCompra`. */
+export function paymentMethod(method: string): D.PagoCompra['formaPago'] {
+  const map: Record<string, D.PagoCompra['formaPago']> = { card: 'Tarjeta', paypal: 'PayPal', clicktopay: 'ClickToPay', aplazo: 'Aplazo', points: 'Puntos' }
+  return map[method.toLowerCase()] ?? 'Tarjeta'
+}

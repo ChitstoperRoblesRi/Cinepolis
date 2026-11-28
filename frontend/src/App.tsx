@@ -1,30 +1,65 @@
-import { useCarteleraLocal } from './hooks/useCarteleraLocal'
-import { type MouseEvent } from 'react'
-import { Layout } from './components/Layout'
-import { CarteleraPage } from './pages/CarteleraPage'
-import { PeliculaDetallePage } from './pages/PeliculaDetallePage'
-import { CompraLayout } from './pages/compra/CompraLayout'
-import { ConfirmacionPage } from './pages/ConfirmacionPage'
-import { MisBoletosPage } from './pages/MisBoletosPage'
-import { DulceriaPage } from './pages/DulceriaPage'
-import { AuthPage } from './pages/AuthPage'
-import { ClubCinepolisPage } from './pages/ClubCinepolisPage'
-import { navegar } from './services/navigation'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { Outlet, ScrollRestoration, useBlocker, useLocation, useMatches } from 'react-router'
+import AppHeader from '@/app/layout/AppHeader'
+import AppFooter from '@/app/layout/AppFooter'
+import FeedbackHost from '@/app/layout/FeedbackHost'
+import ComplexPicker from '@/app/layout/ComplexPicker'
+import { useConfig } from '@/app/services'
+import { appStore } from '@/app/stores/app'
+import { blockReason, confirmLeave, type BlockReason } from '@/app/navigation'
+import type { RouteHandle } from '@/app/router'
+import styles from './App.module.css'
 
-function enlaces(e: MouseEvent) {
-  const a = (e.target as Element).closest('a')
-  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
-    a.target || a.origin !== location.origin || a.protocol !== location.protocol) return
-  e.preventDefault()
-  navegar(a.pathname + a.search)
-}
-export function App() {
-  const { complejo, url, ciudades, cines, catalogo, error, reintentar, path, detalle, peliculas } = useCarteleraLocal()
-  return <div onClick={enlaces}><Layout key={url} ruta={path} peliculas={peliculas} ciudades={ciudades} complejos={cines}>
-    {error && <div role="alert" className="wrap aviso">{error} <button onClick={() => reintentar(n => n+1)}>Reintentar</button></div>}
-    {path === '/mis-boletos' ? <MisBoletosPage/> : /^\/confirmacion\/WEB-[0-9A-F]{40}$/.test(path) ? <ConfirmacionPage folio={path.split('/')[2]}/> : detalle ? <PeliculaDetallePage id={Number(detalle[1])} banner={peliculas.find(p => p.peliculaId === Number(detalle[1]))?.bannerUrl} complejos={cines}/> :
-    ['/','/cartelera','/preventas'].includes(path) ? <CarteleraPage peliculas={peliculas} preventas={path === '/preventas'} pendiente={!error && (!catalogo || catalogo.id !== complejo?.complejoId)}/> :
-    ['/compra/boletos','/compra/asientos','/compra/dulceria','/compra/pago'].includes(path) ? <CompraLayout ruta={path}/> : path === '/auth' ? <AuthPage/> : path === '/club' ? <ClubCinepolisPage/> : path === '/dulceria' ? <DulceriaPage/> :
-    <section className="wrap cartel"><h1>Página no encontrada</h1><a href="/cartelera">Ver cartelera</a></section>}
-  </Layout></div>
+/** Esqueleto: encabezado, contenido, pie y ventanas globales. */
+export default function App() {
+  const config = useConfig()
+  const location = useLocation()
+  const matches = useMatches()
+  const handle = (matches.at(-1)?.handle ?? {}) as RouteHandle
+  const focused = handle.focused === true
+
+  // Efecto de diseño: corre antes que los de las vistas, que pueden poner un título más específico (la película).
+  useLayoutEffect(() => {
+    document.title = `${handle.title ?? 'Cinépolis'} · Cinépolis`
+  }, [handle.title, location.pathname])
+
+  // El único bloqueo de navegación de la aplicación (ver `app/navigation.ts`).
+  const reason = useRef<BlockReason>(null)
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    reason.current = blockReason(currentLocation, nextLocation)
+    return reason.current !== null
+  })
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    if (reason.current === 'needs-complex') {
+      appStore.getState().askForComplexes(blocker.location.pathname + blocker.location.search)
+      blocker.reset()
+      return
+    }
+    let active = true
+    void confirmLeave().then(ok => {
+      if (!active) return
+      if (ok) blocker.proceed()
+      else blocker.reset()
+    })
+    return () => { active = false }
+  }, [blocker])
+
+  return (
+    <>
+      <a className="skip-link" href="#contenido">Saltar al contenido</a>
+      {config.apiMode === 'mock' && (
+        <div className={styles.demoBar} role="note">Ambiente de demostración: datos simulados, sin cobros reales.</div>
+      )}
+      {!focused && <AppHeader />}
+      <main id="contenido" tabIndex={-1} className={styles.main}>
+        {/* La clave por ruta vuelve a montar la vista al cambiar de página, con una transición breve. */}
+        <div key={location.pathname} className={styles.page}><Outlet /></div>
+      </main>
+      {!focused && <AppFooter />}
+      <ComplexPicker />
+      <FeedbackHost />
+      <ScrollRestoration />
+    </>
+  )
 }

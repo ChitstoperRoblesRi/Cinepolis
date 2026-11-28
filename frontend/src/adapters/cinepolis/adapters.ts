@@ -1,0 +1,388 @@
+/**
+ * Puertos del frontend implementados sobre la API del equipo (`backend/Cinepolis.API`).
+ * Diferencias con el contrato que espera el borrador, resueltas aquí y no en las vistas:
+ * - La cartelera llega agrupada por película, formato y horario; se aplana en funciones.
+ * - No hay endpoint de una sola función: se busca en lo ya consultado o en la cartelera de su complejo.
+ * - Los apartados viven en el hub de SignalR, no en REST (ver `hub.ts`).
+ * - No hay cotización previa: el total se calcula aquí con las mismas reglas del backend y se envía
+ *   como `totalEsperado`; si no coincide, la API responde 409 y la interfaz pide revisar el total.
+ * - No hay idempotencia ni cancelación en el servidor.
+ */
+import type { Services } from '@/domain/ports'
+import type { Bootstrap, Complex, Movie, Purchase, Quote, QuoteLine, QuoteRequest, Screening, Session } from '@/domain/models'
+import { ApiError, toApiError } from '@/shared/lib/errors'
+import { createApiClient, readToken, saveToken } from './client'
+import { createSalaHubClient } from './hub'
+import { FAQ, HIGHLIGHTS, PAGES, promotions } from './content'
+import * as M from './mappers'
+import type * as D from './dto'
+
+const GUEST_FOLIOS_KEY = 'cinepolis.foliosInvitado'
+const PURCHASE_KEYS = 'cp-purchase-keys'
+const BILLBOARD_TTL = 2 * 60_000
+const PRODUCTS_TTL = 5 * 60_000
+const QUOTE_MINUTES = 10
+const GUEST: Session = { kind: 'guest', email: null, displayName: null, csrfToken: null }
+
+function guestFolios(): string[] {
+  try {
+    const data: unknown = JSON.parse(localStorage.getItem(GUEST_FOLIOS_KEY) ?? '[]')
+    return Array.isArray(data) ? data.filter((folio): folio is string => typeof folio === 'string' && /^WEB-[A-F0-9]{40}$/.test(folio)) : []
+  } catch { return [] }
+}
+function rememberGuestFolio(folio: string) {
+  try { localStorage.setItem(GUEST_FOLIOS_KEY, JSON.stringify([folio, ...guestFolios().filter(item => item !== folio)])) } catch { /* El folio sigue en la confirmación. */ }
+}
+function purchaseKeys(): Record<string, string> {
+  try { return JSON.parse(sessionStorage.getItem(PURCHASE_KEYS) ?? '{}') as Record<string, string> } catch { return {} }
+}
+function rememberPurchaseKey(key: string, folio: string) {
+  try { sessionStorage.setItem(PURCHASE_KEYS, JSON.stringify({ ...purchaseKeys(), [key]: folio })) } catch { /* Solo sirve para reintentos. */ }
+}
+
+/** Promesa en caché con vencimiento; si falla, se olvida para reintentar. */
+function cached<T>(store: Map<string, { at: number; value: Promise<T> }>, key: string, ttl: number, load: () => Promise<T>): Promise<T> {
+  const hit = store.get(key)
+  if (hit && Date.now() - hit.at < ttl) return hit.value
+  const value = load()
+  store.set(key, { at: Date.now(), value })
+  value.catch(() => { if (store.get(key)?.value === value) store.delete(key) })
+  return value
+}
+
+interface StoredQuote {
+  quote: Quote
+  request: QuoteRequest
+  screeningId: string | null
+  tickets: D.BoletoCompra[]
+  products: D.ProductoCompra[]
+}
+
+interface ProductEntry { dto: D.ProductoDto; category: D.CategoriaDulceriaDto }
+
+export function createCinepolisAdapters(options: { baseUrl: string; hubUrl: string }): Services {
+  const api = createApiClient(options.baseUrl)
+  const hub = createSalaHubClient(options.hubUrl)
+
+  let complexes: Promise<Complex[]> | null = null
+  const billboards = new Map<string, { at: number; value: Promise<D.CarteleraDto[]> }>()
+  const details = new Map<string, { at: number; value: Promise<D.DetallePeliculaDto> }>()
+  const maps = new Map<string, { at: number; value: Promise<D.MapaSala> }>()
+  const productStore = new Map<string, { at: number; value: Promise<Map<string, ProductEntry>> }>()
+  const screenings = new Map<string, Screening>()
+  const movieMeta = new Map<number, D.CarteleraDto>()
+  const quotes = new Map<string, StoredQuote>()
+
+  function loadComplexes(): Promise<Complex[]> {
+    complexes ??= Promise.all([api.get<D.CiudadDto[]>('/ciudades'), api.get<D.ComplejoDto[]>('/complejos')])
+      .then(([cities, list]) => {
+        const names = new Map(cities.map(city => [city.ciudadId, city.nombreCiudad]))
+        return list.map(item => M.toComplex(item, names.get(item.ciudadId) ?? ''))
+      })
+    complexes.catch(() => { complexes = null })
+    return complexes
+  }
+
+  /** Vacío o todos los complejos: una sola consulta sin filtro de complejo. */
+  async function scope(complexIds: string[]): Promise<(number | undefined)[]> {
+    const all = await loadComplexes()
+    const ids = [...new Set(complexIds)]
+    return !ids.length || ids.length >= all.length ? [undefined] : ids.map(Number)
+  }
+
+  async function billboard(complexIds: string[], date?: string, signal?: AbortSignal): Promise<D.CarteleraDto[]> {
+    const targets = await scope(complexIds)
+    const lists = await Promise.all(targets.map(complejoId => {
+      const key = `${complejoId ?? '*'}|${date ?? '*'}`
+      return cached(billboards, key, BILLBOARD_TTL, () => api.get<D.CarteleraDto[]>('/cartelera', { query: { complejoId, fecha: date }, signal }))
+    }))
+    // Une la misma película de varios complejos sumando sus formatos.
+    const merged = new Map<number, D.CarteleraDto>()
+    for (const item of lists.flat()) {
+      movieMeta.set(item.peliculaId, item)
+      const current = merged.get(item.peliculaId)
+      merged.set(item.peliculaId, current ? { ...current, formatos: [...current.formatos, ...item.formatos] } : item)
+    }
+    return [...merged.values()]
+  }
+
+  function index(movieId: number, formatos: D.FormatoDto[]): Screening[] {
+    const list = M.toScreenings(movieId, formatos)
+    for (const screening of list) screenings.set(screening.id, screening)
+    return list
+  }
+
+  function detail(movieId: number, signal?: AbortSignal) {
+    return cached(details, String(movieId), BILLBOARD_TTL, () => api.get<D.DetallePeliculaDto>(`/peliculas/${movieId}`, { signal }))
+  }
+
+  /** El mapa trae geometría, estado y tarifas. Se reutiliza un instante para no pedirlo dos veces al abrir la sala. */
+  function mapa(screeningId: string, maxAgeMs = 1500) {
+    return cached(maps, screeningId, maxAgeMs, () => api.get<D.MapaSala>(`/funciones/${encodeURIComponent(screeningId)}/asientos`))
+  }
+
+  function products(complexId: string) {
+    return cached(productStore, complexId, PRODUCTS_TTL, async () => {
+      const categories = await api.get<D.CategoriaDulceriaDto[]>('/dulceria', { query: { complejoId: Number(complexId) } })
+      const entries = new Map<string, ProductEntry>()
+      for (const category of categories)
+        for (const dto of [...category.productos, ...category.combos]) entries.set(String(dto.productoId), { dto, category })
+      return entries
+    })
+  }
+
+  async function getPurchase(folio: string, signal?: AbortSignal): Promise<Purchase> {
+    const digital = await api.get<D.TicketDigital>(`/ordenes/${encodeURIComponent(folio)}`, { signal, auth: true })
+    return M.toPurchase(digital)
+  }
+
+  async function session(signal?: AbortSignal): Promise<Session> {
+    if (!readToken()) return GUEST
+    try {
+      const profile = await api.get<D.PerfilClub>('/club/perfil', { signal, auth: true })
+      return { kind: 'customer', email: profile.correo, displayName: profile.nombre, csrfToken: null }
+    } catch (error) {
+      if (toApiError(error).status === 401) return GUEST
+      throw error
+    }
+  }
+
+  return {
+    mode: 'http',
+    seatChannel: hub.seatChannel,
+
+    catalog: {
+      async bootstrap(): Promise<Bootstrap> {
+        return {
+          serverNow: new Date().toISOString(),
+          complexes: await loadComplexes(),
+          limits: { maxSeatsPerPurchase: 10, scheduleDays: 14, cancelMinutesBefore: 0 }
+        }
+      },
+      async listMovies(query, signal) {
+        // La API no publica próximos estrenos ni popularidad: se devuelven las películas con funciones.
+        if (query.stage === 'coming-soon') return []
+        let movies: Movie[] = (await billboard(query.complexIds, undefined, signal)).map(item => {
+          index(item.peliculaId, item.formatos)
+          return M.toMovie(item)
+        })
+        if (query.stage) movies = movies.filter(movie => movie.stage === query.stage)
+        if (query.specialEvents !== undefined) movies = movies.filter(movie => movie.isSpecialEvent === query.specialEvents)
+        return query.limit ? movies.slice(0, query.limit) : movies
+      },
+      async getMovie(slug, signal) {
+        const id = M.movieIdFromSlug(slug)
+        if (id === null) throw new ApiError({ status: 404, code: 'NOT_FOUND' })
+        const dto = await detail(id, signal)
+        index(id, dto.formatos)
+        const meta = movieMeta.get(id)
+        return M.toMovie({ ...dto, categoria: meta?.categoria, bannerUrl: meta?.bannerUrl })
+      },
+      async listScreenings(query, signal) {
+        const movies = await billboard(query.complexIds, query.date, signal)
+        const wanted = new Set(query.complexIds)
+        return movies
+          .filter(movie => !query.movieId || String(movie.peliculaId) === query.movieId)
+          .flatMap(movie => index(movie.peliculaId, movie.formatos))
+          .filter(screening => !wanted.size || wanted.has(screening.complexId))
+      },
+      async getScreening(id) {
+        const known = screenings.get(id)
+        if (known) return known
+        // Recarga directa de la compra: el mapa dice el complejo y su cartelera trae la función.
+        const room = await mapa(id)
+        await billboard([String(room.sala.complejoId)])
+        for (const [movieId, meta] of movieMeta) index(movieId, meta.formatos)
+        const found = screenings.get(id)
+        if (!found) throw new ApiError({ status: 404, code: 'NOT_FOUND' })
+        return found
+      },
+      async listScreeningDates(movieId, complexIds, signal) {
+        const dto = await detail(Number(movieId), signal)
+        const wanted = new Set(complexIds)
+        const dates = index(Number(movieId), dto.formatos)
+          .filter(screening => screening.status === 'on-sale' && (!wanted.size || wanted.has(screening.complexId)))
+          .map(screening => screening.businessDate)
+        return [...new Set(dates)].sort()
+      }
+    },
+
+    seats: {
+      async getLayout(layoutId) {
+        return M.toSeatLayout(await mapa(layoutId))
+      },
+      async getSeatState(screeningId) {
+        const version = hub.version(screeningId)
+        const room = await mapa(screeningId, 0)
+        return { version, seats: Object.fromEntries(room.asientos.map(seat => [String(seat.asientoId), M.toSeatStatus(seat.estado)])) }
+      }
+    },
+
+    checkout: {
+      async getTicketPrices(screeningId) {
+        return M.toTicketPrices(await mapa(screeningId))
+      },
+      createHold: (screeningId, seatIds) => hub.createHold(screeningId, seatIds),
+      getHold: holdId => Promise.resolve().then(() => hub.getHold(holdId)),
+      updateHold: (holdId, seatIds) => hub.updateHold(holdId, seatIds),
+      releaseHold: holdId => hub.releaseHold(holdId),
+      validateTicketCode() {
+        // La dulcería de esta API no exige folio de boletos.
+        return Promise.reject(new ApiError({ status: 404, code: 'TICKET_CODE_NOT_FOUND' }))
+      },
+
+      async createQuote(request) {
+        const hold = request.holdId ? hub.getHold(request.holdId) : null
+        const lines: QuoteLine[] = []
+        const tickets: D.BoletoCompra[] = []
+        let serviceFee = 0
+        if (hold) {
+          const room = await mapa(hold.screeningId, 60_000)
+          for (const ticket of request.tickets) {
+            const fare = M.fareFor(room, Number(ticket.seatId), ticket.ticketTypeId)
+            const seat = room.asientos.find(item => String(item.asientoId) === ticket.seatId)
+            if (!fare || !seat) throw new ApiError({ status: 409, code: 'SCREENING_CLOSED' })
+            const unit = M.cents(fare.precio)
+            serviceFee += M.cents(fare.cargo)
+            tickets.push({ asientoId: seat.asientoId, tipoBoletoId: fare.tipoBoletoId })
+            lines.push({ kind: 'ticket', description: fare.nombre, detail: `Asiento ${M.seatLabel(seat)}`, quantity: 1, unitCents: unit, totalCents: unit })
+          }
+        }
+        const items: D.ProductoCompra[] = []
+        if (request.items.length) {
+          const catalog = await products(request.complexId)
+          for (const item of request.items) {
+            const entry = catalog.get(item.productId)
+            if (!entry) throw new ApiError({ status: 409, code: 'OUT_OF_STOCK' })
+            const optionIds = item.choices.flatMap(choice => choice.optionIds).map(Number)
+            const unit = M.unitPriceCents(entry.dto, optionIds)
+            const names = entry.dto.reglas.flatMap(rule => rule.opciones).filter(option => optionIds.includes(option.opcionId)).map(option => option.nombre)
+            items.push({ productoId: entry.dto.productoId, cantidad: item.quantity, catalogoId: entry.dto.catalogoId, opciones: optionIds })
+            lines.push({ kind: 'product', description: entry.dto.nombreProducto, detail: names.join(', '), quantity: item.quantity, unitCents: unit, totalCents: unit * item.quantity })
+          }
+        }
+        const subtotal = lines.reduce((total, line) => total + line.totalCents, 0)
+        const quote: Quote = {
+          id: crypto.randomUUID(),
+          lines,
+          subtotalCents: subtotal,
+          discountCents: 0,
+          serviceFeeCents: serviceFee,
+          totalCents: subtotal + serviceFee,
+          promotion: request.promotionId
+            ? { id: request.promotionId, title: '', applied: false, reason: 'Las promociones aún no se aplican en compras en línea.' }
+            : null,
+          expiresAt: new Date(Math.min(Date.now() + QUOTE_MINUTES * 60_000, hold?.expiresAt.getTime() ?? Infinity))
+        }
+        quotes.set(quote.id, { quote, request, screeningId: hold?.screeningId ?? null, tickets, products: items })
+        return quote
+      },
+
+      async createPurchase(input, idempotencyKey) {
+        const known = purchaseKeys()[idempotencyKey]
+        if (known) return getPurchase(known)
+        const stored = quotes.get(input.quoteId)
+        if (!stored || stored.quote.expiresAt.getTime() < Date.now()) throw new ApiError({ status: 409, code: 'QUOTE_EXPIRED' })
+        const holdId = stored.request.holdId
+        const body: D.Checkout = {
+          funcionId: stored.screeningId ? Number(stored.screeningId) : null,
+          tokenReserva: holdId ? await hub.reservationToken(holdId) : null,
+          asientos: stored.tickets,
+          productos: stored.products,
+          pago: {
+            formaPago: M.paymentMethod(input.paymentMethod),
+            nombre: `${input.customer.firstName} ${input.customer.lastName}`.trim().slice(0, 100),
+            correo: input.customer.email,
+            totalEsperado: stored.quote.totalCents / 100
+          },
+          ...(stored.screeningId ? {} : { complejoId: Number(stored.request.complexId) })
+        }
+        const digital = await api.post<D.TicketDigital>('/ordenes/checkout', body, { auth: true })
+        const folio = digital.ticket.orden.folio
+        rememberPurchaseKey(idempotencyKey, folio)
+        rememberGuestFolio(folio)
+        quotes.delete(input.quoteId)
+        if (holdId) hub.forgetHold(holdId)
+        const complex = (await loadComplexes()).find(item => item.id === stored.request.complexId)
+        return M.toPurchase(digital, complex?.name)
+      },
+
+      getPurchase: (id, signal) => getPurchase(id, signal),
+
+      async findPurchaseByKey(idempotencyKey) {
+        const folio = purchaseKeys()[idempotencyKey]
+        return folio ? getPurchase(folio) : null
+      },
+
+      async listMyPurchases(signal) {
+        const account = readToken() ? await api.get<string[]>('/ordenes', { signal, auth: true }).catch(() => []) : []
+        const folios = [...new Set([...account, ...guestFolios()])].slice(0, 20)
+        const results = await Promise.allSettled(folios.map(folio => getPurchase(folio, signal)))
+        return results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      },
+
+      cancelPurchase() {
+        return Promise.reject(new ApiError({ status: 409, code: 'CONFLICT', detail: 'La cancelación en línea aún no está disponible. Acude a taquilla.' }))
+      }
+    },
+
+    food: {
+      async listProducts(complexId) {
+        const catalog = await products(complexId)
+        return [...catalog.values()].map(entry => M.toProduct(entry.dto, entry.category))
+      }
+    },
+
+    account: {
+      getSession: signal => session(signal),
+      async requestCode(email) {
+        await api.post('/auth/codigo', { correo: email })
+        return { resendAfterSeconds: 60, devCode: null }
+      },
+      async verifyCode(email, code) {
+        try {
+          saveToken(await api.post<D.RespuestaLogin>('/auth/login', { correo: email, codigo: code }))
+        } catch (error) {
+          const apiError = toApiError(error)
+          if (apiError.status === 401) throw new ApiError({ status: 401, code: 'CLUB_LOGIN_FAILED' })
+          if (apiError.status === 400) throw new ApiError({ status: 400, code: 'OTP_INVALID' })
+          throw apiError
+        }
+        return session()
+      },
+      async register(input) {
+        try {
+          saveToken(await api.post<D.RespuestaLogin>('/auth/registro', {
+            correo: input.email, codigo: input.code, usuarioCc: input.username,
+            nombre: input.firstName, apellidos: input.lastName, fechaNacimiento: input.birthDate
+          }))
+        } catch (error) {
+          const apiError = toApiError(error)
+          // 401: código incorrecto, vencido o ya usado. 409: correo o usuario Club repetidos (se muestra su texto).
+          if (apiError.status === 401) throw new ApiError({ status: 401, code: 'OTP_INVALID', detail: apiError.detail })
+          throw apiError
+        }
+        return session()
+      },
+      signOut() {
+        saveToken(null)
+        return Promise.resolve(GUEST)
+      }
+    },
+
+    content: {
+      async getHome() {
+        const movies = (await billboard([])).map(item => M.toMovie(item))
+        const featured = [...movies.filter(movie => movie.backdropUrl), ...movies.filter(movie => !movie.backdropUrl)]
+        return { featuredMovieIds: featured.slice(0, 5).map(movie => movie.id), highlights: HIGHLIGHTS }
+      },
+      listPromotions: () => Promise.resolve(promotions()),
+      getPage(slug) {
+        const page = PAGES[slug]
+        return page ? Promise.resolve({ slug, ...page }) : Promise.reject(new ApiError({ status: 404, code: 'NOT_FOUND' }))
+      },
+      getFaq: () => Promise.resolve(FAQ)
+    }
+  }
+}
