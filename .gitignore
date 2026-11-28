@@ -1,0 +1,16 @@
+# Compilación de .NET (se regeneran con dotnet build)
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+
+# Frontend
+node_modules/
+frontend/dist/
+*.local
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
