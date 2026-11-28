@@ -829,7 +829,7 @@ $cadenaPg = Read-Host 'Cadena Npgsql completa' -AsSecureString
 $env:ConnectionStrings__CinepolisDb = [System.Net.NetworkCredential]::new('', $cadenaPg).Password
 ```
 
-Para las operaciones de registro y login, configura en esa misma terminal el remitente autorizado y los parámetros SMTP. Si el servidor acepta envío sin autenticación, omite el usuario y la clave. `Jwt__ClaveBase64` permite conservar la firma JWT entre reinicios y debe representar al menos 32 bytes. En desarrollo, la API puede generar una clave efímera. [CorreoOtp.cs](backend/Cinepolis.Infrastructure/Club/CorreoOtp.cs) · [Autenticacion.cs](backend/Cinepolis.API/Autenticacion.cs)
+Para las operaciones de registro y login, configura en esa misma terminal el remitente autorizado y los parámetros SMTP. Si el servidor acepta envío sin autenticación, omite el usuario y la clave. `Jwt__ClaveBase64` permite conservar la firma JWT entre reinicios y debe representar al menos 32 bytes. En desarrollo, la API puede generar una clave efímera. Si en `Development` no defines `Smtp__Host`, la API registra `CorreoOtpDesarrollo` y escribe el código OTP en el log de esta terminal en lugar de enviarlo; fuera de `Development` SMTP sigue siendo obligatorio. [CorreoOtp.cs](backend/Cinepolis.Infrastructure/Club/CorreoOtp.cs) · [Autenticacion.cs](backend/Cinepolis.API/Autenticacion.cs)
 
 ```powershell
 $env:Smtp__Host = Read-Host 'Servidor SMTP'
