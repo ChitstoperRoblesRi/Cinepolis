@@ -7,7 +7,7 @@ import { CATEGORIES, DAYPARTS, FILTER_GROUPS, facetOptions, matchesCategory, mat
 import { useScheduleDays } from './dates'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
-import { useMovies, useScreenings } from '@/app/queries'
+import { useMovies, useScreeningDates, useScreenings } from '@/app/queries'
 import { useAppStore } from '@/app/stores/app'
 import { STAGE_LABELS, durationLabel } from '@/domain/labels'
 import { formatDate } from '@/shared/lib/datetime'
@@ -22,7 +22,8 @@ export default function BillboardView() {
   const askForComplexes = useAppStore(state => state.askForComplexes)
   const navigate = useNavigate()
   const [, setParams] = useSearchParams()
-  const { today, days, timeZone } = useScheduleDays()
+  const available = useScreeningDates(null, selectedComplexIds)
+  const { today, days, timeZone } = useScheduleDays(available.data)
 
   const [date, setDate] = useQueryParam('fecha', today)
   const [category, setCategory] = useQueryParam('categoria', 'todas')
@@ -130,7 +131,7 @@ export default function BillboardView() {
 
         <div className={styles.main}>
           <div className={`card ${styles.tools}`}>
-            {withFilters && <DateStrip value={date} onChange={setDate} days={days} today={today} />}
+            {withFilters && <DateStrip value={date} onChange={setDate} days={days} today={today} available={available.data} />}
             <div className="chip-row" role="group" aria-label="Categoría">
               {CATEGORIES.map(item => (
                 <button key={item.value} type="button" className="chip" aria-pressed={category === item.value} onClick={() => setCategory(item.value)}>{item.label}</button>

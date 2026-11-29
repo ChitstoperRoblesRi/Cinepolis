@@ -96,8 +96,10 @@ Hecho y probado en navegador:
 - Buscador en el encabezado: películas, cines (ciudad, nombre y formatos) y formatos; sin texto muestra las 5 más populares y los formatos de todos los complejos.
 - Selección de cines de una misma ciudad, cada uno en su burbuja, con buscador por cine o ciudad. Se puede no tener cine: al abrir una película se pide elegirlo.
 - Compra completa: mapa con disponibilidad en vivo entre pestañas, apartado con tiempo límite, tipos de boleto, alimentos, pago, boleto con QR.
-- Dulcería con folio validado automáticamente, carrito por complejo y pago. El mismo catálogo se usa en el paso de alimentos de la compra de boletos.
+- Dulcería con folio validado automáticamente, secciones por categoría, carrito por complejo y pago. El mismo catálogo se usa en el paso de alimentos de la compra de boletos.
 - Mi cuenta con código de un solo uso, ayuda, páginas legales y 404.
+- Club: tarjeta digital con QR, nivel, visitas, saldo y movimientos del socio (de `GET /club/perfil`), y pago con puntos cuando el saldo cubre el total. Probado en modo `mock`; falta probarlo contra la API real.
+- Pantalla de carga con el logotipo animado al abrir el sitio y mientras cargan las pantallas.
 - Diseño adaptable (barra de acción fija en celular), navegación por teclado del mapa y modales accesibles.
 
 Pendiente o fuera de alcance de este borrador:

@@ -1,6 +1,6 @@
 # Cinépolis · Cartelera, reserva de asientos y venta en línea
 
-> **Rama `feat/frontend-borrador`.** `frontend/` contiene ahora el borrador en React del sitio público, conectado a esta API mediante `frontend/src/adapters/cinepolis`. Las secciones de este README que describen `frontend/src/pages`, `hooks`, `services` y `context` corresponden al frontend anterior. Ejecución, correspondencia con la API y pendientes: [docs/integracion-frontend-borrador.md](docs/integracion-frontend-borrador.md).
+> **Rama `feat/frontend-react`.** `frontend/` contiene ahora el borrador en React del sitio público, conectado a esta API mediante `frontend/src/adapters/cinepolis`. Las secciones de este README que describen `frontend/src/pages`, `hooks`, `services` y `context` corresponden al frontend anterior. Ejecución, correspondencia con la API y pendientes: [docs/integracion-frontend-borrador.md](docs/integracion-frontend-borrador.md).
 
 ## 1. Descripción general y alcance
 

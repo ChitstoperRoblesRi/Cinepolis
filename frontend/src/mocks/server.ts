@@ -5,6 +5,7 @@
  */
 import { DEFAULT_TIME_ZONE } from '@/shared/lib/datetime'
 import * as M from '@/adapters/cinepolis/mappers'
+import { CLUB_LEVELS } from '@/adapters/cinepolis/content'
 import type * as D from '@/adapters/cinepolis/dto'
 import { asientos, CIUDADES, COMPLEJOS, DULCERIA, formatos, funciones, PELICULAS, tarifas, vendidoDeOrigen, type Funcion, type Pelicula } from './data'
 
@@ -139,12 +140,29 @@ function mapa(f: Funcion): D.MapaSala {
   }
 }
 
+/** Semestre como número consecutivo: enero-junio y julio-diciembre. */
+const semestre = (fecha: string) => Number(fecha.slice(0, 4)) * 2 + (Number(fecha.slice(5, 7)) > 6 ? 1 : 0)
+
+/**
+ * Saldo, visitas y nivel se calculan con las órdenes del socio. Abonos: `puntosAcreditados`; canjes: el total
+ * de las órdenes pagadas con puntos. Como `cuenta_club.puntos_acumulados`, el saldo es entero.
+ */
 function perfil(socio: Socio): D.PerfilClub {
-  const puntos = db.ordenes.filter(orden => orden.socioId === socio.socioId).reduce((total, orden) => total + orden.digital.ticket.puntosAcreditados, 0)
+  const propias = db.ordenes.filter(orden => orden.socioId === socio.socioId).map(orden => orden.digital.ticket)
+  const abonos = propias.reduce((total, ticket) => total + M.cents(ticket.puntosAcreditados), 0)
+  const canjes = propias.filter(ticket => M.isPointsPayment(ticket.orden.formaPago)).reduce((total, ticket) => total + M.cents(ticket.orden.importeTotal), 0)
+  // Una visita es un día con función comprada en el semestre en curso.
+  const actual = semestre(horaLocal())
+  const visitas = new Set(propias.flatMap(ticket => ticket.boletos.map(boleto => boleto.horario.slice(0, 10))).filter(fecha => semestre(fecha) === actual)).size
+  const indice = CLUB_LEVELS.findLastIndex(nivel => visitas >= nivel.minVisits)
+  const nivel = CLUB_LEVELS[indice]!
+  const siguiente = CLUB_LEVELS[indice + 1]
   return {
     socioId: socio.socioId, usuarioCc: socio.usuarioCc, numeroTarjeta: `1000${String(socio.socioId).padStart(12, '0')}`,
-    nombre: socio.nombre, apellidos: socio.apellidos, correo: socio.correo, puntosAcumulados: puntos, puntosVencenFecha: `${new Date().getFullYear() + 1}-12-31`,
-    visitasSemestreActual: 0, siguienteNivel: 'Club Cinépolis Fan', metaVisitas: 6, nivelId: 1, nombreNivel: 'Club Cinépolis', porcentajeAcumulacionPuntos: 10
+    nombre: socio.nombre, apellidos: socio.apellidos, correo: socio.correo,
+    puntosAcumulados: Math.max(0, Math.floor((abonos - canjes) / 100)), puntosVencenFecha: `${new Date().getFullYear() + 1}-12-31`,
+    visitasSemestreActual: visitas, siguienteNivel: siguiente?.name ?? null, metaVisitas: siguiente?.minVisits ?? null,
+    nivelId: indice + 1, nombreNivel: nivel.name, porcentajeAcumulacionPuntos: nivel.pointsPercent
   }
 }
 
@@ -228,6 +246,11 @@ function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
   const total = subtotalBoletos + subtotalDulceria + cargo
   if (body.pago.totalEsperado !== undefined && M.cents(body.pago.totalEsperado) !== total)
     return problem(409, 'El precio cambió. Revisa las tarifas y la dulcería antes de confirmar.')
+  // Como `ServicioOrdenes`: pagar con puntos cubre el total; si no, se abona un porcentaje del subtotal según el nivel.
+  const club = socio ? perfil(socio) : null
+  const canje = M.isPointsPayment(body.pago.formaPago)
+  if (canje && (!club || club.puntosAcumulados * 100 < total)) return problem(409, 'El saldo vigente de Club no cubre el total de la compra.')
+  const abono = club && !canje ? Math.round((subtotalBoletos + subtotalDulceria) * club.porcentajeAcumulacionPuntos / 100) : 0
 
   const folio = `WEB-${hex(20)}`
   // Misma longitud aproximada que `IDataProtector.Protect(folio)` del backend (base64url de unos 116 bytes).
@@ -237,7 +260,7 @@ function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
     ticket: {
       orden: { folio, estado: 'pagada', fechaVenta: horaLocal(), formaPago: body.pago.formaPago, cargoServicio: cargo / 100, importeTotal: total / 100 },
       subtotalBoletos: subtotalBoletos / 100, subtotalDulceria: subtotalDulceria / 100,
-      puntosAcreditados: socio ? Math.floor(total / 1000) : 0, boletos, productos
+      puntosAcreditados: abono / 100, boletos, productos
     }
   }
   db.ordenes.unshift({ folio, socioId: socio?.socioId ?? null, asientos: boletos.map(item => item.asientoId), digital })

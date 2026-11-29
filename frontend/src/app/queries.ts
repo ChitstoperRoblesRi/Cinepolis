@@ -5,6 +5,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { MovieStage } from '@/domain/models'
 import { useServices } from './services'
+import { useAppStore } from './stores/app'
 
 export const keys = {
   movies: (complexIds: string[], stage?: MovieStage, special?: boolean) => ['movies', complexIds, stage ?? 'all', special ?? 'all'] as const,
@@ -17,6 +18,8 @@ export const keys = {
   purchases: () => ['purchases'] as const,
   purchase: (id: string) => ['purchase', id] as const,
   promotions: () => ['promotions'] as const,
+  clubProgram: () => ['club-program'] as const,
+  club: (email: string | null) => ['club', email] as const,
   home: () => ['home'] as const,
   page: (slug: string) => ['page', slug] as const,
   faq: () => ['faq'] as const
@@ -62,12 +65,13 @@ export function useScreenings(complexIds: string[], date: string, movieId?: stri
   })
 }
 
-export function useScreeningDates(movieId: string | undefined, complexIds: string[]) {
+/** Fechas con funciones de una película; con `null`, las de toda la cartelera de esos cines. `undefined` espera. */
+export function useScreeningDates(movieId: string | null | undefined, complexIds: string[]) {
   const { catalog } = useServices()
   return useQuery({
-    queryKey: keys.screeningDates(movieId ?? '', complexIds),
-    queryFn: ({ signal }) => catalog.listScreeningDates(movieId!, complexIds, signal),
-    enabled: Boolean(movieId) && complexIds.length > 0
+    queryKey: keys.screeningDates(movieId ?? '*', complexIds),
+    queryFn: ({ signal }) => catalog.listScreeningDates(movieId ?? null, complexIds, signal),
+    enabled: movieId !== undefined && complexIds.length > 0
   })
 }
 
@@ -107,6 +111,18 @@ export function usePurchase(id: string) {
 export function usePromotions() {
   const { content } = useServices()
   return useQuery({ queryKey: keys.promotions(), queryFn: ({ signal }) => content.listPromotions(signal), staleTime: 5 * 60_000 })
+}
+
+export function useClubProgram() {
+  const { club } = useServices()
+  return useQuery({ queryKey: keys.clubProgram(), queryFn: ({ signal }) => club.getProgram(signal), staleTime: 10 * 60_000 })
+}
+
+/** Membresía del socio con sesión iniciada. Cambia con cada compra, así que siempre se vuelve a pedir. */
+export function useClubMembership() {
+  const { club } = useServices()
+  const email = useAppStore(state => state.session.email)
+  return useQuery({ queryKey: keys.club(email), queryFn: ({ signal }) => club.getMembership(signal), enabled: Boolean(email), staleTime: 0 })
 }
 
 export function useHome() {

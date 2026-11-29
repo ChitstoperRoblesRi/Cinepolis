@@ -1,6 +1,6 @@
 # Integración del borrador React con la API del equipo
 
-**Rama:** `feat/frontend-borrador`, creada desde `feat/migracion-nuevo-frontend`.
+**Rama:** `feat/frontend-react`, creada desde `feat/migracion-nuevo-frontend`.
 
 `frontend/` es ahora el borrador del sitio público: React 19, React Router, TanStack Query, Zustand y CSS Modules. El frontend anterior sigue disponible en el historial de Git.
 
@@ -29,25 +29,54 @@ Notas:
 
 | Archivo | Qué hace |
 |---|---|
-| `src/adapters/cinepolis/adapters.ts` | Implementa catálogo, sala, compra, dulcería, cuenta y contenido sobre la API. |
+| `src/adapters/cinepolis/adapters.ts` | Implementa catálogo, sala, compra, dulcería, cuenta, Club y contenido sobre la API. |
 | `src/adapters/cinepolis/hub.ts` | Una sola conexión a `SalaHub`: canal en tiempo real y apartados de asientos. |
 | `src/adapters/cinepolis/mappers.ts` | Convierte los DTO al modelo del frontend; precios con las mismas reglas del backend. |
 | `src/adapters/cinepolis/client.ts` | `fetch` con JWT de Club; traduce los Problem Details a `ApiError`. |
-| `src/adapters/cinepolis/content.ts` | Contenido editorial que la API aún no publica. |
+| `src/adapters/cinepolis/content.ts` | Contenido editorial que la API aún no publica, incluidos los niveles de referencia del Club (`CLUB_LEVELS`). |
 | `src/adapters/cinepolis/dto.ts` | Contratos JSON de la API, copiados del frontend anterior. |
-| `src/adapters/cinepolis/mappers.test.ts` | 7 pruebas de las conversiones. |
+| `src/adapters/cinepolis/mappers.test.ts` | 10 pruebas de las conversiones, entre ellas la membresía Club. |
 | `src/mocks/` | Simulador de la API del equipo: `data.ts` (datos ficticios con la forma de los DTO), `server.ts` (rutas, Problem Details y métodos del hub) e `index.ts` (`fetch` y conexión falsos). |
-| `src/mocks/mocks.test.ts` | 3 pruebas que recorren el adaptador real sobre el simulador: compra completa, choque de asientos y alta Club. |
+| `src/mocks/mocks.test.ts` | 4 pruebas que recorren el adaptador real sobre el simulador: compra completa, choque de asientos, alta Club, y abono y pago con puntos. |
 
 **Cambios fuera del adaptador:**
 
 - `app/config.ts` y `app/services.ts`: solo quedan los modos `cinepolis` y `mock`, y los dos pasan por `createCinepolisAdapters`.
-- `shared/lib/errors.ts` y `messages.ts` agregan los códigos `CONFLICT`, que muestra el texto del 409, y `CLUB_LOGIN_FAILED`.
+- `shared/lib/errors.ts` y `messages.ts` agregan los códigos `CONFLICT`, que muestra el texto del 409, `CLUB_LOGIN_FAILED` e `INSUFFICIENT_POINTS` (el 409 «El saldo vigente de Club no cubre el total de la compra.»).
 - `vite.config.ts` usa Kong como destino del proxy por omisión.
 - `ShowtimeGroups.tsx` no inventa la ocupación cuando no se conoce.
 - `PaymentForm.tsx` y `FoodView.tsx` ajustan textos que describían reglas del simulador.
 - **Alta de socios.** `AccountPort.register` es opcional en `domain/ports.ts`. `AccountView.tsx` lo ofrece solo si el adaptador lo implementa. Lo cubre `AccountView.test.tsx`.
 - **Límite por elección.** `ModifierRule` gana `maxByOption` y `chargeHighest`. `features/food/selection.ts` (`maxFor`, `fitChoices`) y `ProductCustomizer.tsx` los aplican.
+- **Barra de fechas hasta la última función.** El borrador mostraba 14 días fijos, como su simulador, pero la API vende con semanas de anticipación: el 28 de noviembre 3,523 de 6,409 funciones y 7 películas quedaban fuera. Ahora `listScreeningDates(null, cines)` da las fechas de toda la cartelera, y `buildScheduleDays` (`features/billboard/dates.ts`) muestra al menos 14 días y llega hasta la última función. Los días sin funciones aparecen deshabilitados. Lo usan el inicio, la cartelera y la ficha de película. Lo cubre `dates.test.ts`.
+- **Imágenes de productos.** `Product.imageUrl` toma `imagenUrl` de la API (solo URLs `https`). `ProductArt` en `ProductGrid.tsx` muestra la foto y, si falta o no carga, la tarjeta con la inicial. Lo cubre `ProductGrid.test.tsx`. Las imágenes vienen del servidor de contenido de Cinépolis (`foods-static-content.cinepolis.com`), como están en `producto_dulceria.imagen_url`.
+- **Mejoras de la rama `mejoras-react` del borrador** (ver la sección siguiente).
+
+## Mejoras de la rama `mejoras-react` del borrador
+
+La rama `mejoras-react` del repositorio borrador trae 2 commits: `edab6` (identidad visual) y `dbf3d` (dulcería y Club). Se integraron todos sus cambios, adaptados a la API del equipo.
+
+**Identidad visual (`edab6`), tal cual:**
+
+- Logotipo nuevo: `public/favicon.svg`, `src/assets/logo-fondo-oscuro.svg` y `BrandMark.tsx`. La carpeta `frontend/logo/` guarda las fuentes (SVG y `loader-cine.html`).
+- `app/Splash.tsx`: pantalla de carga con la animación del logotipo al abrir el sitio. `main.tsx` la monta en su propia raíz y la retira cuando la app está lista y la animación terminó.
+- `shared/ui/CineLoader.tsx`: el logotipo animado sustituye al indicador de carga de `StateView` y cubre la pantalla mientras cargan las rutas diferidas (`App.tsx`).
+- Ajustes de estilo en el inicio, la cartelera y los horarios. `ShowtimeGroups.tsx` se combinó a mano: conserva el «Elegir asientos» de esta rama cuando la API no da la ocupación.
+- `cambios.md` del borrador no se copió: describe ese repositorio.
+
+**Dulcería (`dbf3d`):** en «Todo», `FoodCatalog.tsx` agrupa los productos en secciones por categoría.
+
+**Club (`dbf3d`), adaptado.** El borrador simulaba un Club propio, con alta desde `/club`, saldo y movimientos guardados en el navegador. Aquí todo sale de la API:
+
+| Borrador | Esta rama |
+|---|---|
+| Formulario de alta en `/club`. | El alta sigue en Mi cuenta (`POST /auth/registro`): con esta API solo los socios inician sesión. `/club` lleva a `/mi-cuenta?destino=club` y, al entrar o registrarse, Mi cuenta regresa a `/club`. |
+| Niveles en el simulador. | `ClubPort.getProgram` devuelve `CLUB_LEVELS` de `content.ts` (Fan 5 %, Fanático 10 %, Súper Fanático 10 %; desde 0, 12 y 24 visitas). La API no publica `nivel_club`. |
+| Tarjeta, nivel, visitas y saldo locales. | `ClubPort.getMembership` usa `GET /club/perfil`: número de tarjeta (con QR `CPC1:{tarjeta}`), nivel, porcentaje, visitas del semestre, siguiente nivel, saldo y vencimiento. Sin sesión devuelve `null`. |
+| Historial de movimientos local. | La API no publica `detalle_puntos`. Los movimientos se arman con las compras del socio (`GET /ordenes` y `GET /ordenes/{folio}` de las 20 más recientes): `puntosAcreditados` suma y una compra pagada con puntos resta su total. |
+| Pago con puntos simulado. | `PaymentForm.tsx` ofrece «Pagar con mis puntos» si el saldo cubre el total y envía `formaPago: "Puntos"`. Si el saldo no alcanza, la API responde 409 y se muestra `INSUFFICIENT_POINTS`. |
+
+`Purchase` gana `paidWithPoints` y `pointsEarnedCents`. El comprobante dice «Pagada con puntos del Club» o «Sumaste N puntos del Club». Los precios especiales, descuentos y 2×1 de los niveles son informativos: la API no los aplica al cobro, y la página lo aclara.
 
 ## Simulador (fase 1 de la refactorización)
 
@@ -59,6 +88,8 @@ Ahora `createCinepolisAdapters` recibe el transporte:
 - **`mock`:** el `fetch` y la conexión falsos de `src/mocks`, que atienden las mismas rutas, los mismos Problem Details y los métodos `UnirseAFuncion`, `SeleccionarAsiento`, `LiberarAsiento` y `ObtenerTokenReserva`.
 
 Así el modo sin backend ejercita el mismo cliente, hub, conversores y cálculo de precios que el real. El simulador imita también lo que la API hace distinto al borrador: apartados ligados a la conexión (7 minutos), credencial de reserva de 6 minutos, 409 si cambia el total y el código OTP que se gasta aunque el correo no tenga cuenta. Para mostrar el código en pantalla, `/auth/codigo` del simulador agrega `codigoDesarrollo`; la API real responde 202 sin cuerpo.
+
+El simulador también calcula el Club como lo haría la base: `/club/perfil` toma el saldo de los abonos menos los canjes del socio, las visitas de los días con función del semestre y el nivel según `CLUB_LEVELS`. El checkout abona `round(Subtotal × porcentaje / 100, 2)` y, con `formaPago: "Puntos"`, responde 409 si el saldo no cubre el total o si la compra no tiene socio.
 
 Diferencias con el simulador anterior:
 
@@ -72,7 +103,7 @@ Diferencias con el simulador anterior:
 |---|---|
 | `bootstrap` | `GET /ciudades` + `GET /complejos` |
 | `listMovies`, `listScreenings` | `GET /cartelera?complejoId&fecha`. Una sola consulta sin `complejoId` cuando se ven todos los cines. Caché de 2 minutos. |
-| `getMovie`, `listScreeningDates` | `GET /peliculas/{id}`. El slug lleva el id: `970-ebenezer-...`. |
+| `getMovie`, `listScreeningDates` | `GET /peliculas/{id}`. El slug lleva el id: `970-ebenezer-...`. Sin película, `listScreeningDates` usa la misma consulta de `/cartelera`. |
 | `getScreening` | No hay endpoint. Se busca en lo ya consultado; al recargar, `GET /funciones/{id}/asientos` da el complejo y se busca en su cartelera. |
 | `getLayout`, `getSeatState`, `getTicketPrices` | `GET /funciones/{id}/asientos`. La columna 1 queda a la derecha, como antes. |
 | Canal de asientos | Hub `UnirseAFuncion` / `DejarFuncion` y evento `AsientoActualizado`. |
@@ -83,11 +114,20 @@ Diferencias con el simulador anterior:
 | `listProducts` | `GET /dulceria?complejoId`. |
 | `requestCode`, `verifyCode`, `getSession` | `POST /auth/codigo`, `POST /auth/login`, `GET /club/perfil`. El JWT se guarda en `sessionStorage` (`cinepolis.club`), igual que antes. |
 | `register` | `POST /auth/registro` con correo, código, usuario Club, nombre, apellidos y fecha de nacimiento. |
+| `club.getProgram` | No hay endpoint. Niveles de referencia de `content.ts`. |
+| `club.getMembership` | `GET /club/perfil` con sesión, más las compras del socio para los movimientos. |
+| Pago con puntos | `POST /ordenes/checkout` con `formaPago: "Puntos"`. |
 
 ## Verificado
 
-- `npm run check`: lint, tipos, 61 pruebas y compilación. (Antes eran 88; las que se fueron probaban el contrato y el cliente HTTP eliminados.)
+- `npm run check`: lint, tipos, 74 pruebas en 14 archivos y compilación. (Antes de la fase 1 eran 88; las que se fueron probaban el contrato y el cliente HTTP eliminados.)
 - En modo `mock`, en el navegador: cartelera, sala con tiempo real, apartado con temporizador de 7 minutos, total ($150 + $6 de cargo), pago y comprobante, también al recargar.
+- En modo `mock`, las mejoras de `mejoras-react`:
+  - Pantalla de carga con el logotipo animado, logotipo nuevo en el encabezado y secciones por categoría en la dulcería.
+  - Alta Club desde `/club`: Mi cuenta muestra «Entra a tu Club» y, al crear la cuenta, regresa a `/club` con la tarjeta, el QR, el nivel Fan y 0 puntos.
+  - Dos compras de dulcería de $474 con tarjeta abonaron 23.7 puntos cada una. Con 47 puntos, un chocolate de $35 se pagó con puntos (el formulario oculta la tarjeta). El saldo quedó en 12 y los movimientos muestran −35, +23.7 y +23.7.
+  - Con 0 o 23 puntos, la casilla de puntos queda deshabilitada y dice cuántos se necesitan.
+  - En 375 px, sin desbordes, y sin errores en consola.
 - En el navegador, contra la API y Kong locales:
   - Inicio con carrusel y cartelera reales (30 películas, 19 complejos).
   - Selector de cines por ciudad y ficha de película con fechas y horarios.
@@ -96,8 +136,11 @@ Diferencias con el simulador anterior:
   - Al salir, el asiento volvió a quedar `disponible` en la base.
   - Recarga directa de `/compra/{id}`, Dulcería, Mi cuenta y Promociones, también en 375 px.
   - Límite de sabores en Palomitas: Jumbo admite 2; Para llevar, 4. Al volver de Para llevar a Jumbo se conservan los 2 primeros sabores. Precio: $133 + $29 = $162, porque se cobra solo el sabor extra más caro.
+  - Barra de fechas del 28 de noviembre al 29 de diciembre en Cinepolis La Florida, con 10 días sin funciones deshabilitados. El 16 de diciembre muestra Avengers: Doomsday y Duna: Parte Tres, que antes no aparecían. La ficha de Duna abre en su primera fecha, el 15 de diciembre, también en 375 px.
+  - Dulcería con las 47 imágenes del complejo cargadas, en escritorio y en 375 px.
   - Sin errores en consola.
 - **Sin verificar:** pagar (registraría una venta real en la base compartida), y el inicio de sesión y el alta de Club de punta a punta (escriben en `otp_verificacion` y en socios). El alta se probó con pruebas de componente.
+- **Club sin verificar contra la API real:** la base compartida no respondía (probablemente requiere la VPN), así que `/club/perfil`, el abono y el pago con puntos solo se probaron con el simulador y las pruebas.
 
 ## Limitaciones y pendientes
 
@@ -113,10 +156,17 @@ Diferencias con el simulador anterior:
    - El reintento de pago solo se protege en el navegador.
    - La ficha muestra como "Estreno" la primera fecha programada, porque la API no publica la fecha de estreno.
 7. **Formatos por complejo.** `Complex.formats` llega vacío. El filtro por formato del buscador y del selector de cines no tiene opciones.
+8. **Categorías de película.** Las 30 películas tienen `categoria = 'Cartelera'` y ninguna función tiene `es_preventa`. Por eso "Estreno", "Preventa" y "Próximamente" salen vacías, y una película que empieza en dos semanas aparece como "En cartelera". Se corrige con los datos de `pelicula.categoria` y `funcion.es_preventa`.
+9. **Club.**
+   - **Saldo y visitas.** El checkout lee `cuenta_club.puntos_acumulados` y solo inserta en `detalle_puntos`. En el repositorio nada actualiza `puntos_acumulados` ni `visitas_semestre_actual`. Si la base no tiene un trigger que lo haga, el saldo y el nivel no cambian al comprar, aunque los movimientos sí aparezcan. Hay que confirmarlo en la base.
+   - **Niveles.** Un `GET /club/niveles` con `nivel_club` evitaría la copia de `content.ts`.
+   - **Movimientos.** Un endpoint con `detalle_puntos` daría el historial completo. Hoy se reconstruye con las 20 compras más recientes.
+   - **Beneficios.** Precios especiales, descuentos y 2×1 por nivel no se aplican al cobro.
 
 ### Del frontend
 
 1. ~~**Código QR del comprobante.**~~ **Resuelto.** La API entrega `qrPayload` protegido con DataProtection (unos 155 caracteres), y el generador local de QR (versión 3) solo admitía 53 bytes: la página del comprobante se caía. El simulador lo descubrió porque imita esa longitud. Ahora `shared/lib/qr.ts` usa `qrcode-generator` 2.0.4 (MIT, sin dependencias, genera en el navegador), que elige la versión según el largo. Si un texto no cupiera en ningún QR, `QrCode` muestra un aviso en lugar de romper la página.
-2. **Imágenes de productos.** El modelo `Product` no tiene imagen, así que la dulcería muestra la inicial. La API sí envía `imagenUrl`.
+2. ~~**Imágenes de productos.**~~ **Resuelto** (ver «Cambios fuera del adaptador»). Queda una decisión de equipo: las URLs apuntan al servidor de contenido real de Cinépolis. Si cambia o bloquea esas direcciones, las tarjetas vuelven a la inicial; para no depender de él habría que copiar las imágenes a un almacenamiento propio.
 3. **Tamaño de la cartelera completa.** Sin cines elegidos, el inicio pide la cartelera de todos los complejos (unos 1.5 MB y 1.6 s en local). Conviene un endpoint de películas sin horarios o paginación.
 4. **Datos de la compra.** La compra recuperada no trae clasificación, tipo de sala, proyección ni idioma, porque `BoletoTicket` no los incluye.
+5. ~~**Días de cartelera.**~~ **Resuelto** (ver «Cambios fuera del adaptador»). La barra de fechas llega hasta la última función que publica la API.

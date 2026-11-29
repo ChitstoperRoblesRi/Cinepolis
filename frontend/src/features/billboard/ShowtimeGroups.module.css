@@ -1,3 +1,5 @@
+/* Ocupa todo el ancho aunque el contenedor alinee a la izquierda; sin esto las horas se apilan en una columna. */
+.showtimes { width: 100%; }
 .complex + .complex { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 .complex-name { margin-bottom: 4px; color: var(--blue); font: 700 15px var(--font-title); }
 .format { margin-top: 18px; }

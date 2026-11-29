@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { Outlet, ScrollRestoration, useBlocker, useLocation, useMatches } from 'react-router'
+import { Outlet, ScrollRestoration, useBlocker, useLocation, useMatches, useNavigation } from 'react-router'
 import AppHeader from '@/app/layout/AppHeader'
 import AppFooter from '@/app/layout/AppFooter'
 import FeedbackHost from '@/app/layout/FeedbackHost'
 import ComplexPicker from '@/app/layout/ComplexPicker'
+import CineLoader from '@/shared/ui/CineLoader'
 import { useConfig } from '@/app/services'
 import { appStore } from '@/app/stores/app'
 import { blockReason, confirmLeave, type BlockReason } from '@/app/navigation'
@@ -15,6 +16,9 @@ export default function App() {
   const config = useConfig()
   const location = useLocation()
   const matches = useMatches()
+  // Cada vista se descarga al visitarla; mientras llega otra página se muestra el logo.
+  const navigation = useNavigation()
+  const changingPage = navigation.state === 'loading' && navigation.location.pathname !== location.pathname
   const handle = (matches.at(-1)?.handle ?? {}) as RouteHandle
   const focused = handle.focused === true
 
@@ -57,6 +61,7 @@ export default function App() {
         <div key={location.pathname} className={styles.page}><Outlet /></div>
       </main>
       {!focused && <AppFooter />}
+      {changingPage && <CineLoader variant="overlay" />}
       <ComplexPicker />
       <FeedbackHost />
       <ScrollRestoration />

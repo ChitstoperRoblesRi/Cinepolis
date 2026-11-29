@@ -3,6 +3,10 @@
 .product:hover:not(.off) { transform: translateY(-4px); box-shadow: 0 16px 34px rgba(11, 21, 48, .14), 0 0 0 1px var(--accent); }
 .product.off { opacity: .6; }
 .art { height: 120px; display: grid; place-items: center; border-radius: 12px; background: radial-gradient(70% 90% at 30% 20%, hsl(var(--hue) 90% 70% / .7), transparent 60%), linear-gradient(140deg, hsl(var(--hue) 60% 45%), #1b2a6b); color: rgba(255, 255, 255, .85); font: 800 54px var(--font-title); }
+.photo { overflow: hidden; background: radial-gradient(80% 90% at 50% 30%, #fff, #e8f0fb); }
+.photo img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s var(--ease); }
+.product:hover:not(.off) .photo img { transform: scale(1.05); }
+@media (prefers-reduced-motion: reduce) { .photo img { transition: none; } .product:hover:not(.off) .photo img { transform: none; } }
 .copy { display: grid; gap: 4px; align-content: start; }
 .copy h3 { font: 800 17px var(--font-title); }
 .copy p { color: var(--muted); font-size: 14px; }

@@ -196,7 +196,7 @@ Tomadas por el usuario:
 Propuestas mías aceptadas sin objeción:
 - Marca Cinépolis con aviso de prototipo no oficial.
 - 2×1 los martes.
-- Club solo informativo, sin canje.
+- Club solo informativo, sin canje. **Cambió el 29 de noviembre de 2026:** al integrar la rama `mejoras-react`, el Club muestra el saldo y los movimientos de la API y permite pagar con puntos cuando el saldo cubre el total (ver `../../docs/integracion-frontend-borrador.md`). Los beneficios por nivel siguen siendo informativos.
 - Mezcla de sabores: media porción de cada uno, sin cargo extra por mezclar.
 - El folio permite varios pedidos hasta que termina la función y debe ser del mismo complejo.
 - Artículos promocionales sin alimentos no requieren folio y se recogen con el nombre del comprador.
@@ -352,7 +352,7 @@ No verificado:
 1. **Residuos de la simulación detectados, sin corregir:**
    - `'tt-general'` escrito en `src/features/checkout/useCheckout.ts` (3 lugares) como tipo de boleto por defecto. Con el backend real ese ID no existirá. Tomar el tipo por defecto de `/screenings/{id}/ticket-prices`.
    - `src/app/config.ts` cae en modo `mock` si `config.json` no carga o es inválido. En producción mostraría datos falsos. Hacer que la compilación de producción use `http` por defecto y muestre error ante configuración inválida.
-   - Niveles del Club escritos en `src/features/content/ClubView.tsx`. Deberían venir del API (tabla `nivel_club`).
+   - Niveles del Club escritos en `src/features/content/ClubView.tsx`. Deberían venir del API (tabla `nivel_club`). **Hoy** están en `src/adapters/cinepolis/content.ts` (`CLUB_LEVELS`), porque la API no publica `nivel_club`; sigue pendiente un `GET /club/niveles`.
    - El archivo del simulador queda dentro de `dist/` y de la imagen aunque no se descargue. Excluirlo de la compilación de producción y borrar las claves `cp-mock-*` en modo API.
 2. ~~Inconsistencia en `docs/mapeo-bd.md`~~ **Corregida el 23 de noviembre de 2026.** El documento mapeaba el folio de boletos a la tabla `folio`, que en realidad guarda vales de beneficio externo. Se reescribió con las descripciones del `.pgerd`: conversiones (pesos en `numeric` a centavos, horas sin zona, funciones que cruzan la medianoche), tabla por dato, 18 faltantes (folio de boletos y token del QR como columnas nuevas de `venta`, el `UNIQUE asiento_id` que impide revender butacas canceladas, inventario, pago, etc.), riesgos de diseño, riesgo legal y preguntas para BD. `docs/contrato-api.md` se alineó (duración del apartado, folio y reventa).
 3. Hacer commit de la fase 9 en `Actualización_diseño` cuando el usuario lo pida.

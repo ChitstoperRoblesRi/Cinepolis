@@ -5,7 +5,7 @@
 import type {
   Bootstrap, Complex, FaqItem, HomeContent, Hold, Id, InfoPage, ItemSelection, Movie, MovieStage, Product, Promotion,
   Purchase, Quote, QuoteRequest, Registration, Screening, SeatEvent, SeatLayout, SeatSnapshot, Session, TicketCodeGrant, TicketPrice,
-  Customer
+  Customer, ClubMembership, ClubProgram
 } from './models'
 
 export interface MovieQuery {
@@ -30,8 +30,8 @@ export interface CatalogPort {
   getMovie(slug: string, signal?: AbortSignal): Promise<Movie>
   listScreenings(query: ScreeningQuery, signal?: AbortSignal): Promise<Screening[]>
   getScreening(id: Id, signal?: AbortSignal): Promise<Screening>
-  /** Fechas con funciones a la venta de una película. */
-  listScreeningDates(movieId: Id, complexIds: Id[], signal?: AbortSignal): Promise<string[]>
+  /** Fechas con funciones a la venta de una película, o de toda la cartelera si `movieId` es null. */
+  listScreeningDates(movieId: Id | null, complexIds: Id[], signal?: AbortSignal): Promise<string[]>
 }
 
 export interface SeatsPort {
@@ -78,6 +78,13 @@ export interface AccountPort {
   signOut(): Promise<Session>
 }
 
+/** El alta en el Club está en `AccountPort.register`: con esta API solo los socios inician sesión. */
+export interface ClubPort {
+  getProgram(signal?: AbortSignal): Promise<ClubProgram>
+  /** `null` si no hay sesión iniciada. */
+  getMembership(signal?: AbortSignal): Promise<ClubMembership | null>
+}
+
 export interface ContentPort {
   getHome(signal?: AbortSignal): Promise<HomeContent>
   listPromotions(signal?: AbortSignal): Promise<Promotion[]>
@@ -93,6 +100,7 @@ export interface Services {
   checkout: CheckoutPort
   food: FoodPort
   account: AccountPort
+  club: ClubPort
   content: ContentPort
 }
 

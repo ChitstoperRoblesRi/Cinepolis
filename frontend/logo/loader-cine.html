@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cine — pantalla de carga con logo animado</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; }
+  /* ===== 1) ESTILOS DEL LOADER (copiar) ===== */
+  #cine-loader {
+    position: fixed; inset: 0; z-index: 9999;
+    display: flex; align-items: center; justify-content: center;
+    background: #F5F3FF;           /* cambia al color de fondo de tu sitio */
+    transition: opacity .6s ease;
+  }
+  #cine-loader.hide { opacity: 0; pointer-events: none; }
+  #cine-loader svg { width: min(60vw, 320px); height: auto; display: block; }
+</style>
+</head>
+<body>
+
+<!-- ===== 2) HTML DEL LOADER (copiar, ponerlo justo después de <body>) ===== -->
+<div id="cine-loader" aria-label="Cargando">
+<svg viewBox="30 30 340 340" role="img" aria-label="Logo del cine">
+<defs>
+<linearGradient id="gL" gradientUnits="userSpaceOnUse" x1="50" y1="50" x2="350" y2="350"><stop offset="0" stop-color="#2563EB"/><stop offset="1" stop-color="#7C3AED"/></linearGradient>
+<linearGradient id="pL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F472B6"/><stop offset="1" stop-color="#FB7185"/></linearGradient>
+<mask id="mL" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="400"><rect width="400" height="400" fill="#000"/><circle cx="200" cy="200" r="117.5" fill="none" stroke="#fff" stroke-width="66"/><polygon points="200,159.3 400,116.7 400,283.3 200,240.7" fill="#000"/><rect x="-15" y="-12" width="30" height="24" rx="7" fill="#000" transform="translate(200 317.5) rotate(90)"/><rect x="-15" y="-12" width="30" height="24" rx="7" fill="#000" transform="translate(116.9 283.1) rotate(135)"/><rect x="-15" y="-12" width="30" height="24" rx="7" fill="#000" transform="translate(82.5 200) rotate(180)"/><rect x="-15" y="-12" width="30" height="24" rx="7" fill="#000" transform="translate(116.9 116.9) rotate(225)"/><rect x="-15" y="-12" width="30" height="24" rx="7" fill="#000" transform="translate(200 82.5) rotate(270)"/></mask>
+<filter id="fL" filterUnits="userSpaceOnUse" x="0" y="0" width="400" height="400"><feGaussianBlur stdDeviation="9"/></filter>
+<mask id="rL" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="400"><path id="cl-wipe" d="M317.05 189.76 A117.5 117.5 0 1 0 317.05 210.24" pathLength="1" fill="none" stroke="#fff" stroke-width="130" stroke-dasharray="0 3" filter="url(#fL)"/></mask>
+</defs>
+<g mask="url(#rL)"><rect width="400" height="400" fill="url(#gL)" mask="url(#mL)"/></g>
+<path id="cl-trail" pathLength="1" fill="none" stroke="#F472B6" stroke-width="4" stroke-linecap="round" stroke-dasharray="0.22 3" stroke-dashoffset="0.22" opacity="0"/>
+<g id="cl-plane" opacity="0">
+<path d="M-27 -48 L-27 48 L55 0 Z" fill="url(#pL)" stroke="url(#pL)" stroke-width="16" stroke-linejoin="round"/>
+</g>
+</svg>
+</div>
+
+<!-- ===== Contenido de tu página (ejemplo) ===== -->
+<main style="padding:48px;text-align:center">
+<h1>Aquí va tu página</h1>
+<p>El loader se oculta solo cuando termina la animación y la página terminó de cargar.</p>
+</main>
+
+<!-- ===== 3) JAVASCRIPT DEL LOADER (copiar, antes de </body>) ===== -->
+<script>
+(function () {
+  var loader = document.getElementById('cine-loader');
+  var wipe = document.getElementById('cl-wipe');
+  var trail = document.getElementById('cl-trail');
+  var plane = document.getElementById('cl-plane');
+  var TOTAL = 4800, animDone = false, pageLoaded = false;
+
+  function pt(u) {
+    var th = -0.862 + 10.287 * (1 - Math.pow(1 - u, 2));
+    var r = 204 * Math.pow(1 - u, 1.15);
+    return { x: 207 + r * Math.cos(th), y: 200 + r * Math.sin(th) };
+  }
+  // estela: se dibuja una sola vez
+  var d = '';
+  for (var i = 0; i <= 140; i++) { var q = pt(i / 140); d += (i ? ' L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1); }
+  trail.setAttribute('d', d);
+
+  function frame(ms) {
+    var v = ms < 2000 ? 0.5 - 0.5 * Math.cos(Math.PI * ms / 2000) : 1;
+    var u = Math.max(0, Math.min(1, (ms - 1100) / 3600));
+    var p = pt(u), a = pt(Math.max(0, u - 0.004)), b = pt(Math.min(1, u + 0.004));
+    var h = Math.atan2(b.y - a.y, b.x - a.x);
+    if (u > 0.88) {
+      var k = Math.min(1, (u - 0.88) / 0.12), dd = -h;
+      dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+      h += dd * k * k * (3 - 2 * k);
+    }
+    var s = 0.45 + 0.55 * (1 - Math.pow(1 - u, 3));
+    wipe.setAttribute('stroke-dasharray', (0.034 + 0.942 * v).toFixed(4) + ' 3');
+    plane.setAttribute('transform', 'translate(' + p.x.toFixed(2) + ' ' + p.y.toFixed(2) + ') rotate(' + (h * 180 / Math.PI).toFixed(2) + ') scale(' + s.toFixed(3) + ')');
+    plane.setAttribute('opacity', Math.min(1, u * 8).toFixed(2));
+    trail.setAttribute('stroke-dashoffset', (0.22 - u).toFixed(4));
+    trail.setAttribute('opacity', (u < 0.85 ? 0.55 : 0.55 * (1 - (u - 0.85) / 0.15)).toFixed(2));
+  }
+
+  function maybeHide() {
+    if (animDone && pageLoaded) {
+      loader.classList.add('hide');
+      setTimeout(function () { loader.remove(); }, 700);
+    }
+  }
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    frame(TOTAL); animDone = true;      // sin movimiento: muestra el logo final
+  } else {
+    var t0 = performance.now();
+    (function loop(now) {
+      var ms = Math.min(TOTAL, now - t0);
+      frame(ms);
+      if (ms < TOTAL) requestAnimationFrame(loop);
+      else { animDone = true; setTimeout(maybeHide, 500); }  // pausa 0.5 s con el logo completo
+    })(t0);
+  }
+
+  if (document.readyState === 'complete') pageLoaded = true;
+  else window.addEventListener('load', function () { pageLoaded = true; maybeHide(); });
+  maybeHide();
+})();
+</script>
+</body>
+</html>

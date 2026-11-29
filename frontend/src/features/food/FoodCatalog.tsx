@@ -43,6 +43,11 @@ export default function FoodCatalog({ complexId, excludeCategories = NONE, categ
     (category === 'todas' || product.category.code === category) &&
     (!query || normalizeText(`${product.name} ${product.description}`).includes(query)))
 
+  // Con «Todo», cada categoría va en su sección y en el mismo orden que los botones.
+  const sections = [...seen]
+    .map(([code, { label }]) => ({ code, label, items: shown.filter(product => product.category.code === code) }))
+    .filter(section => section.items.length > 0)
+
   // Cambiar de cine regresa a todas las categorías.
   const lastComplex = useRef(complexId)
   const categoryChange = useRef(onCategory)
@@ -78,7 +83,18 @@ export default function FoodCatalog({ complexId, excludeCategories = NONE, categ
 
       <StateView loading={products.isPending && Boolean(complexId)} error={products.error} empty={!shown.length} skeleton="cards"
         emptyTitle={term ? `No hay productos con «${term}»` : 'No hay productos en esta categoría'} onRetry={() => void products.refetch()}>
-        <ProductGrid products={shown} onChoose={setCustomizing} />
+        {category === 'todas'
+          ? (
+            <div className={styles.sections}>
+              {sections.map(section => (
+                <section key={section.code} aria-labelledby={`dulceria-${section.code}`}>
+                  <h2 id={`dulceria-${section.code}`} className={styles.sectionTitle}>{section.label}</h2>
+                  <ProductGrid products={section.items} onChoose={setCustomizing} />
+                </section>
+              ))}
+            </div>
+          )
+          : <ProductGrid products={shown} onChoose={setCustomizing} />}
       </StateView>
 
       <ProductCustomizer product={customizing} onClose={() => setCustomizing(null)} onAdd={add} />

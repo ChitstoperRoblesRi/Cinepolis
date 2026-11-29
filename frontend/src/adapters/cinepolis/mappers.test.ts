@@ -108,6 +108,54 @@ describe('adaptador de la API del equipo', () => {
     expect(M.movieIdFromSlug('1023-atrapelo-quien-pueda')).toBe(1023)
     expect(conflictCode('El precio cambió. Revisa las tarifas y la dulcería antes de confirmar.')).toBe('QUOTE_CHANGED')
     expect(conflictCode('Uno o más asientos carecen de una reserva vigente de esta sesión.')).toBe('HOLD_EXPIRED')
-    expect(conflictCode('El saldo vigente de Club no cubre el total de la compra.')).toBe('CONFLICT')
+    expect(conflictCode('El saldo vigente de Club no cubre el total de la compra.')).toBe('INSUFFICIENT_POINTS')
+    expect(conflictCode('Inicia sesión con la cuenta titular de la tarjeta Club.')).toBe('CONFLICT')
+  })
+})
+
+describe('Club', () => {
+  const profile: D.PerfilClub = {
+    socioId: 4, usuarioCc: 'ana.club', numeroTarjeta: '1000000000000004', nombre: 'Ana', apellidos: 'López', correo: 'ana@example.com',
+    puntosAcumulados: 37, puntosVencenFecha: '2027-12-31', nivelId: 1, nombreNivel: 'Fan', porcentajeAcumulacionPuntos: 5,
+    visitasSemestreActual: 3, siguienteNivel: 'Fanático', metaVisitas: 12
+  }
+  const ticket = (folio: string, fechaVenta: string, formaPago: string, importeTotal: number, puntosAcreditados: number): D.TicketDigital => ({
+    folio, qrPayload: 'qr', validacionQr: 'qr',
+    ticket: {
+      orden: { folio, estado: 'pagada', fechaVenta, formaPago, cargoServicio: 0, importeTotal },
+      subtotalBoletos: 0, subtotalDulceria: importeTotal, puntosAcreditados, boletos: [],
+      productos: [{ productoId: 1, nombreProducto: 'Refresco', cantidad: 1, precioUnitario: importeTotal, opciones: [] }]
+    }
+  })
+
+  it('marca las compras pagadas con puntos y los puntos abonados', () => {
+    expect(M.toPurchase(ticket('WEB-1', '2030-03-10T12:00:00', 'Puntos', 45, 0))).toMatchObject({ paidWithPoints: true, pointsEarnedCents: 0 })
+    expect(M.toPurchase(ticket('WEB-2', '2030-03-10T12:00:00', 'Tarjeta', 90, 4.5))).toMatchObject({ paidWithPoints: false, pointsEarnedCents: 450 })
+  })
+
+  it('arma la membresía con el perfil y los movimientos con las compras del socio', () => {
+    const purchases = [
+      M.toPurchase(ticket('WEB-1', '2030-03-09T12:00:00', 'Tarjeta', 90, 4.5)),
+      M.toPurchase(ticket('WEB-2', '2030-03-10T12:00:00', 'Puntos', 45, 0)),
+      M.toPurchase(ticket('WEB-3', '2030-03-08T12:00:00', 'Tarjeta', 10, 0))
+    ]
+    expect(M.toClubMembership(profile, purchases)).toMatchObject({
+      memberNumber: '1000000000000004', firstName: 'Ana', levelName: 'Fan', pointsPercent: 5, visits: 3,
+      nextLevel: { name: 'Fanático', minVisits: 12 }, pointsBalanceCents: 3700, pointsExpireOn: '2027-12-31',
+      movements: [{ purchaseId: 'WEB-2', description: 'Dulcería', pointsCents: -4500 }, { purchaseId: 'WEB-1', pointsCents: 450 }]
+    })
+    expect(M.toClubMembership(profile, [M.toPurchase(ticket('WEB-4', '2030-03-11T12:00:00', 'Tarjeta', 90, 4.5), 'Xalapa Centro')]).movements[0]?.description)
+      .toBe('Dulcería · Xalapa Centro')
+    expect(M.toClubMembership({ ...profile, siguienteNivel: null, metaVisitas: null }, []).nextLevel).toBeNull()
+  })
+})
+
+describe('imagen de producto', () => {
+  it('acepta solo URLs absolutas https', () => {
+    expect(M.imageUrl(' https://foods-static-content.cinepolis.com/a.png ')).toBe('https://foods-static-content.cinepolis.com/a.png')
+    expect(M.imageUrl('http://ejemplo.com/a.png')).toBeNull()
+    expect(M.imageUrl('/img/a.png')).toBeNull()
+    expect(M.imageUrl('')).toBeNull()
+    expect(M.imageUrl(null)).toBeNull()
   })
 })

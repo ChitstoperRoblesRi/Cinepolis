@@ -7,7 +7,7 @@ import { useScheduleDays } from '@/features/billboard/dates'
 import { useQueryParam } from '@/features/billboard/filters'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
-import { useHome, useMovies, useScreenings } from '@/app/queries'
+import { useHome, useMovies, useScreeningDates, useScreenings } from '@/app/queries'
 import { useAppStore } from '@/app/stores/app'
 import { STAGE_LABELS } from '@/domain/labels'
 import { formatDate } from '@/shared/lib/datetime'
@@ -29,9 +29,10 @@ export default function HomeView() {
   const askForComplexes = useAppStore(state => state.askForComplexes)
   const home = useHome()
   const movies = useMovies(selectedComplexIds)
-  const { today, days } = useScheduleDays()
-  const [date, setDate] = useQueryParam('fecha', today)
   // Sin cines elegidos se muestra lo que hay en todos los complejos.
+  const available = useScreeningDates(null, browseComplexIds)
+  const { today, days } = useScheduleDays(available.data)
+  const [date, setDate] = useQueryParam('fecha', today)
   const screenings = useScreenings(browseComplexIds, date)
 
   const featured = useMemo(() => {
@@ -81,7 +82,7 @@ export default function HomeView() {
             <Link to={`/cartelera${dateQuery}`} className="btn btn-small btn-secondary">Ver todos los horarios <ArrowRight size={16} /></Link>
           </div>
           <div className={`card ${styles.dateCard}`}>
-            <DateStrip value={date} onChange={setDate} days={days} today={today} />
+            <DateStrip value={date} onChange={setDate} days={days} today={today} available={available.data} />
           </div>
           <StateView loading={screenings.isPending || movies.isPending} error={screenings.error} empty={!showing.length} skeleton="cards"
             emptyTitle={`No hay funciones el ${formatDate(date)}`} emptyText={where ? 'Prueba con otra fecha u otros cines.' : 'Prueba con otra fecha.'}

@@ -7,6 +7,8 @@
  * - No hay cotización previa: el total se calcula aquí con las mismas reglas del backend y se envía
  *   como `totalEsperado`; si no coincide, la API responde 409 y la interfaz pide revisar el total.
  * - No hay idempotencia ni cancelación en el servidor.
+ * - El Club publica solo el perfil del socio: los niveles de referencia están en `content.ts` y el historial
+ *   de puntos se arma con las compras del socio.
  *
  * El transporte se inyecta: con la API real es `fetch` y SignalR; en modo simulación, `src/mocks`
  * entrega un `fetch` y una conexión falsos que hablan el mismo contrato.
@@ -16,7 +18,7 @@ import type { Bootstrap, Complex, Movie, Purchase, Quote, QuoteLine, QuoteReques
 import { ApiError, toApiError } from '@/shared/lib/errors'
 import { createApiClient, readToken, saveToken } from './client'
 import { createSalaHubClient, type HubLike } from './hub'
-import { FAQ, HIGHLIGHTS, PAGES, promotions } from './content'
+import { CLUB_LEVELS, FAQ, HIGHLIGHTS, PAGES, promotions } from './content'
 import * as M from './mappers'
 import type * as D from './dto'
 
@@ -146,6 +148,13 @@ export function createCinepolisAdapters(transport: Transport): Services {
     return M.toPurchase(digital)
   }
 
+  /** Compras ligadas a la cuenta Club (sin los folios de invitado de este navegador). */
+  async function accountPurchases(signal?: AbortSignal): Promise<Purchase[]> {
+    const folios = await api.get<string[]>('/ordenes', { signal, auth: true })
+    const results = await Promise.allSettled(folios.slice(0, 20).map(folio => getPurchase(folio, signal)))
+    return results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+  }
+
   async function session(signal?: AbortSignal): Promise<Session> {
     if (!readToken()) return GUEST
     try {
@@ -166,6 +175,7 @@ export function createCinepolisAdapters(transport: Transport): Services {
         return {
           serverNow: new Date().toISOString(),
           complexes: await loadComplexes(),
+          // La API no limita los días de venta: 14 es el mínimo visible y la barra llega hasta la última función.
           limits: { maxSeatsPerPurchase: 10, scheduleDays: 14, cancelMinutesBefore: 0 }
         }
       },
@@ -208,9 +218,11 @@ export function createCinepolisAdapters(transport: Transport): Services {
         return found
       },
       async listScreeningDates(movieId, complexIds, signal) {
-        const dto = await detail(Number(movieId), signal)
         const wanted = new Set(complexIds)
-        const dates = index(Number(movieId), dto.formatos)
+        const list = movieId === null
+          ? (await billboard(complexIds, undefined, signal)).flatMap(movie => index(movie.peliculaId, movie.formatos))
+          : index(Number(movieId), (await detail(Number(movieId), signal)).formatos)
+        const dates = list
           .filter(screening => screening.status === 'on-sale' && (!wanted.size || wanted.has(screening.complexId)))
           .map(screening => screening.businessDate)
         return [...new Set(dates)].sort()
@@ -379,6 +391,23 @@ export function createCinepolisAdapters(transport: Transport): Services {
       signOut() {
         saveToken(null)
         return Promise.resolve(GUEST)
+      }
+    },
+
+    club: {
+      getProgram: () => Promise.resolve({ levels: CLUB_LEVELS }),
+      async getMembership(signal) {
+        if (!readToken()) return null
+        try {
+          const [profile, purchases] = await Promise.all([
+            api.get<D.PerfilClub>('/club/perfil', { signal, auth: true }),
+            accountPurchases(signal)
+          ])
+          return M.toClubMembership(profile, purchases)
+        } catch (error) {
+          if (toApiError(error).status === 401) return null
+          throw error
+        }
       }
     },
 

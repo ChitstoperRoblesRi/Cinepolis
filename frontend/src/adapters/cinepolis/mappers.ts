@@ -3,7 +3,7 @@
  * Funciones puras: no hacen peticiones ni guardan estado.
  */
 import type {
-  Complex, Movie, MovieStage, Product, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
+  ClubMembership, Complex, Movie, MovieStage, Product, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
 } from '@/domain/models'
 import { DEFAULT_TIME_ZONE, addDays, dateInZone, zonedInstant } from '@/shared/lib/datetime'
 import { hashHue, normalizeText } from '@/shared/lib/text'
@@ -241,6 +241,17 @@ export function unitPriceCents(product: D.ProductoDto, optionIds: number[]): num
 
 const RULE_KINDS: Record<string, string> = { size: 'size', flavor: 'flavor', popcorn: 'flavor', extra: 'extra', ingredient: 'extra', compound: 'choice' }
 
+/** Solo URLs absolutas https: la CSP del sitio no carga imágenes por http y una ruta relativa no tiene servidor. */
+export function imageUrl(value: string | null | undefined): string | null {
+  if (!value?.trim()) return null
+  try {
+    const url = new URL(value.trim())
+    return url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
+  }
+}
+
 export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto): Product {
   const base = cents(dto.precio ?? 0)
   const seen = new Set<number>()
@@ -252,6 +263,7 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
     category: { code: String(category.categoriaId), name: category.nombreCategoria },
     structure: dto.estructura,
     basePriceCents: base,
+    imageUrl: imageUrl(dto.imagenUrl),
     available: dto.catalogoId != null && dto.precio != null && rules.every(rule => rule.opciones.length >= rule.min),
     requiresTicketCode: false,
     rules: rules.map(rule => ({
@@ -328,6 +340,8 @@ export function toPurchase(digital: D.TicketDigital, complexName?: string): Purc
       totalCents: cents(ticket.orden.importeTotal)
     },
     promotionTitle: null,
+    paidWithPoints: isPointsPayment(ticket.orden.formaPago),
+    pointsEarnedCents: cents(ticket.puntosAcreditados),
     cancellation: { allowed: false, until: null, reason: 'La cancelación en línea aún no está disponible. Acude a taquilla.' },
     refund: { status: 'none', amountCents: 0 },
     payment: { kind: 'none' }
@@ -338,4 +352,34 @@ export function toPurchase(digital: D.TicketDigital, complexName?: string): Purc
 export function paymentMethod(method: string): D.PagoCompra['formaPago'] {
   const map: Record<string, D.PagoCompra['formaPago']> = { card: 'Tarjeta', paypal: 'PayPal', clicktopay: 'ClickToPay', aplazo: 'Aplazo', points: 'Puntos' }
   return map[method.toLowerCase()] ?? 'Tarjeta'
+}
+
+export const isPointsPayment = (formaPago: string) => formaPago.trim().toLowerCase() === 'puntos'
+
+/* Club */
+
+/**
+ * Membresía a partir de `/club/perfil`. La API no publica el historial de puntos: los movimientos salen
+ * de las compras del socio (`puntosAcreditados` abona; pagar con puntos descuenta el total).
+ */
+export function toClubMembership(profile: D.PerfilClub, purchases: Purchase[]): ClubMembership {
+  const movements = purchases.flatMap(purchase => {
+    // Un pedido solo de dulcería sin complejo conocido ya se llama «Dulcería» (ver `toPurchase`).
+    const place = purchase.complex.name
+    const description = purchase.screening?.movieTitle ?? (place === 'Dulcería' ? place : `Dulcería · ${place}`)
+    if (purchase.paidWithPoints) return [{ purchaseId: purchase.id, at: purchase.createdAt, description, pointsCents: -purchase.totals.totalCents }]
+    return purchase.pointsEarnedCents > 0 ? [{ purchaseId: purchase.id, at: purchase.createdAt, description, pointsCents: purchase.pointsEarnedCents }] : []
+  }).sort((a, b) => b.at.getTime() - a.at.getTime())
+  return {
+    memberNumber: profile.numeroTarjeta,
+    firstName: profile.nombre,
+    lastName: profile.apellidos,
+    levelName: profile.nombreNivel,
+    pointsPercent: profile.porcentajeAcumulacionPuntos,
+    visits: profile.visitasSemestreActual,
+    nextLevel: profile.siguienteNivel && profile.metaVisitas !== null ? { name: profile.siguienteNivel, minVisits: profile.metaVisitas } : null,
+    pointsBalanceCents: cents(profile.puntosAcumulados),
+    pointsExpireOn: profile.puntosVencenFecha || null,
+    movements
+  }
 }

@@ -16,4 +16,3 @@
 .card { aspect-ratio: 2 / 3.4; }
 .rows { display: grid; gap: 12px; }
 .row { height: 96px; }
-.block { height: 320px; }

@@ -15,7 +15,7 @@ import { STEPS, useCheckout, type Step } from './useCheckout'
 import BaseSelect from '@/shared/ui/BaseSelect'
 import CountdownTimer from '@/shared/ui/CountdownTimer'
 import StateView from '@/shared/ui/StateView'
-import { usePromotions, useScreening } from '@/app/queries'
+import { useClubMembership, usePromotions, useScreening } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useAppStore } from '@/app/stores/app'
 import { setLeaveGuard } from '@/app/navigation'
@@ -67,6 +67,7 @@ export default function CheckoutView() {
     queryFn: ({ signal }) => checkoutPort.getTicketPrices(screeningId, signal)
   })
   const promotions = usePromotions()
+  const club = useClubMembership()
   const complexId = screening.data?.complexId ?? null
   const [foodCategory, setFoodCategory] = useState('todas')
 
@@ -318,7 +319,8 @@ export default function CheckoutView() {
                       : (
                         <div className={styles.panel}>
                           <h1>Revisa y paga</h1>
-                          <PaymentForm ref={paymentForm} initialEmail={email} />
+                          <PaymentForm ref={paymentForm} initialEmail={email}
+                            points={club.data && state.quote ? { balanceCents: club.data.pointsBalanceCents, totalCents: state.quote.totalCents } : null} />
                         </div>
                       )}
               </section>

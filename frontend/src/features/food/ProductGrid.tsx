@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Plus } from 'lucide-react'
 import type { Product } from '@/domain/models'
 import { formatMoney } from '@/shared/lib/money'
@@ -6,13 +6,27 @@ import { hashHue } from '@/shared/lib/text'
 import { cx } from '@/shared/lib/cx'
 import styles from './ProductGrid.module.css'
 
+/** Imagen del producto; si no hay o no carga, la tarjeta de color con la inicial. */
+export function ProductArt({ product }: { product: Product }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  const src = product.imageUrl && product.imageUrl !== failed ? product.imageUrl : null
+  if (src) {
+    return (
+      <div className={cx(styles.art, styles.photo)} aria-hidden="true">
+        <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
+      </div>
+    )
+  }
+  return <div className={styles.art} style={{ '--hue': hashHue(product.category.code) } as CSSProperties} aria-hidden="true">{product.name.slice(0, 1)}</div>
+}
+
 export default function ProductGrid({ products, onChoose }: { products: Product[]; onChoose: (product: Product) => void }) {
   const sorted = [...products].sort((a, b) => Number(b.available) - Number(a.available))
   return (
     <ul className={styles.grid} role="list">
       {sorted.map(product => (
         <li key={product.id} className={cx(styles.product, !product.available && styles.off)}>
-          <div className={styles.art} style={{ '--hue': hashHue(product.category.code) } as CSSProperties} aria-hidden="true">{product.name.slice(0, 1)}</div>
+          <ProductArt product={product} />
           <div className={styles.copy}>
             <h3>{product.name}</h3>
             <p>{product.description}</p>

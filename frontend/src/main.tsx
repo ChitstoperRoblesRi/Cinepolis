@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import BootError from './app/BootError'
+import Splash from './app/Splash'
 import { loadConfig } from './app/config'
 import { ConfigContext, createServices, ServicesContext } from './app/services'
 import { createAppRouter } from './app/router'
@@ -15,6 +16,16 @@ import { appStore } from './app/stores/app'
 import { ApiError } from './shared/lib/errors'
 
 const root = createRoot(document.getElementById('app')!)
+
+// La pantalla de carga vive en su propia raíz para verse desde el primer instante, encima del sitio.
+const splashHost = document.body.appendChild(document.createElement('div'))
+const splash = createRoot(splashHost)
+const showSplash = (ready: boolean) => splash.render(<Splash ready={ready} onClosed={closeSplash} />)
+function closeSplash() {
+  splash.unmount()
+  splashHost.remove()
+}
+showSplash(false)
 
 async function start() {
   const config = await loadConfig()
@@ -59,9 +70,11 @@ async function start() {
     </StrictMode>
   )
   sessionStorage.removeItem('cp-reloaded')
+  showSplash(true)
 }
 
 start().catch((error: unknown) => {
   console.error('No se pudo iniciar la aplicación', error)
+  closeSplash()
   root.render(<BootError error={error} />)
 })

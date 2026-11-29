@@ -53,7 +53,7 @@ export default function ShowtimeGroups({ screenings, selectedId = null, showLege
   const multipleComplexes = groups.length > 1
 
   return (
-    <div>
+    <div className={styles.showtimes}>
       {groups.map(group => (
         <section key={group.id} className={styles.complex}>
           {multipleComplexes && <h3 className={styles.complexName}>{group.complex?.name}</h3>}

@@ -31,6 +31,7 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   OTP_EXPIRED: 'El código venció. Pide uno nuevo.',
   OTP_LOCKED: 'Demasiados intentos. Pide un código nuevo.',
   PAYMENT_DECLINED: 'El pago fue rechazado. No se realizó ningún cargo.',
+  INSUFFICIENT_POINTS: 'Tus puntos vigentes no alcanzan para esta compra. Elige otro método de pago.',
   IDEMPOTENCY_CONFLICT: 'Esta operación ya se envió con otros datos. Recarga la página.',
   VERSION_CONFLICT: 'La información cambió. Recarga para ver lo más reciente.',
   CLUB_LOGIN_FAILED: 'No pudimos entrar: el código no es correcto o ese correo aún no tiene cuenta Club. Pide un código nuevo y, si es tu primera vez, marca «Crear mi cuenta Club».'

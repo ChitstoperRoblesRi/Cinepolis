@@ -20,10 +20,10 @@ export default function MovieView() {
   const selectedComplexIds = useAppStore(state => state.selectedComplexIds)
   const askForComplexes = useAppStore(state => state.askForComplexes)
   const navigate = useNavigate()
-  const { today, days } = useScheduleDays()
   const movie = useMovie(slug)
   const movieId = movie.data?.id
   const dates = useScreeningDates(movieId, selectedComplexIds)
+  const { today, days } = useScheduleDays(dates.data)
   const [date, setDate] = useQueryParam('fecha', today)
   const screenings = useScreenings(selectedComplexIds, date, movieId)
   const hasComplexes = selectedComplexIds.length > 0

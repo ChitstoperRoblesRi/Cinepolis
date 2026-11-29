@@ -18,6 +18,10 @@ describe('simulador con el contrato de la API del equipo', () => {
     const movies = await api.catalog.listMovies({ complexIds: ['1'] })
     expect(movies.length).toBeGreaterThan(3)
     const dates = await api.catalog.listScreeningDates(movies[0]!.id, ['1'])
+    // Las fechas de toda la cartelera incluyen las de cada película.
+    const allDates = await api.catalog.listScreeningDates(null, ['1'])
+    expect(allDates).toEqual([...allDates].sort())
+    expect(dates.every(day => allDates.includes(day))).toBe(true)
     const screening = (await api.catalog.listScreenings({ complexIds: ['1'], date: dates.at(-1)!, movieId: movies[0]!.id }))[0]!
 
     const layout = await api.seats.getLayout(screening.layout.id, 1)
@@ -65,5 +69,44 @@ describe('simulador con el contrato de la API del equipo', () => {
     const again = await fail(api.account.register!({ email: 'nuevo@example.com', code: devCode!, username: 'otro', firstName: 'Otro', lastName: 'Socio', birthDate: '2000-01-01' }))
     expect(again).toMatchObject({ status: 409, detail: 'El correo ya tiene una cuenta Club.' })
     expect(await fail(api.account.verifyCode('nuevo@example.com', devCode!))).toMatchObject({ code: 'CLUB_LOGIN_FAILED' })
+  })
+
+  it('el socio acumula puntos al comprar, paga con ellos solo si le alcanzan y se reflejan en su Club', async () => {
+    const api = services()
+    const { devCode } = await api.account.requestCode('puntos@example.com')
+    await api.account.register!({ email: 'puntos@example.com', code: devCode!, username: 'puntos.club', firstName: 'Paz', lastName: 'Puntos', birthDate: '1999-05-05' })
+    const start = (await api.club.getMembership())!
+    expect(start).toMatchObject({ firstName: 'Paz', levelName: 'Fan', pointsPercent: 5, pointsBalanceCents: 0, nextLevel: { name: 'Fanático', minVisits: 12 }, movements: [] })
+
+    const product = (await api.food.listProducts('1')).find(item => item.available && !item.rules.length)!
+    const order = (quantity: number) => api.checkout.createQuote({
+      complexId: '1', holdId: null, promotionId: null, ticketCodeGrant: null, pickup: null, tickets: [],
+      items: [{ productId: product.id, quantity, choices: [] }]
+    })
+    const customer = { firstName: 'Paz', lastName: 'Puntos', email: 'puntos@example.com' }
+
+    // Sin saldo: la API responde 409 y la interfaz lo muestra como puntos insuficientes.
+    const single = await order(1)
+    expect(await fail(api.checkout.createPurchase({ quoteId: single.id, customer, paymentMethod: 'points' }, 'p-1'))).toMatchObject({ code: 'INSUFFICIENT_POINTS' })
+
+    // Una compra grande abona el 5 % del subtotal del nivel Fan.
+    const big = await order(40)
+    const earned = await api.checkout.createPurchase({ quoteId: big.id, customer, paymentMethod: 'card' }, 'p-2')
+    expect(earned).toMatchObject({ paidWithPoints: false, pointsEarnedCents: Math.round(big.subtotalCents * 5 / 100) })
+    const afterEarn = (await api.club.getMembership())!
+    expect(afterEarn.pointsBalanceCents).toBe(Math.floor(earned.pointsEarnedCents / 100) * 100)
+    expect(afterEarn.movements).toEqual([expect.objectContaining({ purchaseId: earned.id, pointsCents: earned.pointsEarnedCents })])
+
+    // Con saldo suficiente se paga el total con puntos; esa compra no abona.
+    const paid = await api.checkout.createPurchase({ quoteId: (await order(1)).id, customer, paymentMethod: 'points' }, 'p-3')
+    expect(paid).toMatchObject({ paidWithPoints: true, pointsEarnedCents: 0 })
+    const afterSpend = (await api.club.getMembership())!
+    expect(afterSpend.pointsBalanceCents).toBe(Math.floor((earned.pointsEarnedCents - paid.totals.totalCents) / 100) * 100)
+    expect(afterSpend.movements[0]).toMatchObject({ purchaseId: paid.id, pointsCents: -paid.totals.totalCents })
+
+    // Sin sesión no hay membresía ni pago con puntos.
+    await api.account.signOut()
+    expect(await api.club.getMembership()).toBeNull()
+    expect(await fail(api.checkout.createPurchase({ quoteId: (await order(1)).id, customer, paymentMethod: 'points' }, 'p-4'))).toMatchObject({ code: 'INSUFFICIENT_POINTS' })
   })
 })

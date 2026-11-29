@@ -3,7 +3,7 @@
  * Las compras de invitado de este navegador se ven sin iniciar sesión.
  */
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { LogOut, Mail } from 'lucide-react'
 import StateView from '@/shared/ui/StateView'
@@ -23,6 +23,10 @@ export default function AccountView() {
   const config = useConfig()
   const session = useAppStore(state => state.session)
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  // Desde la página del Club: al entrar o crear la cuenta se regresa ahí.
+  const [query] = useSearchParams()
+  const toClub = query.get('destino') === 'club'
   const purchases = useMyPurchases()
 
   const [email, setEmail] = useState('')
@@ -79,6 +83,7 @@ export default function AccountView() {
       // La caché de la sesión anterior no debe mostrarse con la nueva.
       queryClient.removeQueries({ queryKey: keys.purchases() })
       toast(registering ? 'Cuenta Club creada. Sesión iniciada.' : 'Sesión iniciada.')
+      if (toClub) void navigate('/club')
     } catch (failure) {
       setError(errorMessage(toApiError(failure)))
     } finally {
@@ -103,6 +108,7 @@ export default function AccountView() {
               <p className="eyebrow">Mi cuenta</p>
               <h1>Hola</h1>
               <p className="muted">Sesión iniciada como <strong>{session.email}</strong>.</p>
+              <Link to="/club" className="btn btn-primary">Ir a mi Club</Link>
               <button type="button" className="btn btn-secondary" onClick={() => void signOut()}><LogOut size={18} /> Cerrar sesión</button>
             </>
           )
@@ -117,8 +123,12 @@ export default function AccountView() {
             : (
               <>
                 <p className="eyebrow">Mi cuenta</p>
-                <h1>Consulta tus compras</h1>
-                <p className="muted">Te enviamos un código de un solo uso al correo con el que compraste. No necesitas contraseña.</p>
+                <h1>{toClub ? 'Entra a tu Club' : 'Consulta tus compras'}</h1>
+                <p className="muted">
+                  {toClub
+                    ? 'Te enviamos un código de un solo uso a tu correo. Si aún no eres socio, marca «Es mi primera vez» al escribir el código.'
+                    : 'Te enviamos un código de un solo uso al correo con el que compraste. No necesitas contraseña.'}
+                </p>
                 {step === 'email'
                   ? (
                     <form className={styles.form} noValidate onSubmit={event => void requestCode(event)}>

@@ -7,6 +7,7 @@ import TicketCodeInput from './TicketCodeInput'
 import PaymentForm, { type PaymentFormHandle } from '@/features/checkout/PaymentForm'
 import BaseSelect from '@/shared/ui/BaseSelect'
 import { useServices } from '@/app/services'
+import { useClubMembership } from '@/app/queries'
 import { cartStore, useCartStore } from '@/app/stores/cart'
 import { useAppStore } from '@/app/stores/app'
 import type { Quote } from '@/domain/models'
@@ -32,6 +33,7 @@ export default function FoodCheckoutView() {
   const complex = useAppStore(state => complexId ? state.complexById(complexId) : undefined)
   const email = useAppStore(state => state.session.email)
   const navigate = useNavigate()
+  const club = useClubMembership()
 
   const [chosenPickup, setPickup] = useState<Pickup>('before')
   const [quote, setQuote] = useState<Quote | null>(null)
@@ -139,7 +141,8 @@ export default function FoodCheckoutView() {
                     : <p className="notice">Tu pedido no requiere folio. Lo recoges con el nombre y correo de la compra.</p>}
                   <BaseSelect value={pickup} onChange={setPickup} label="¿Cuándo lo recoges?" options={pickupOptions} />
                 </div>
-                <PaymentForm ref={form} initialEmail={email} />
+                <PaymentForm ref={form} initialEmail={email}
+                  points={club.data && quote ? { balanceCents: club.data.pointsBalanceCents, totalCents: quote.totalCents } : null} />
                 {error && <p className="notice notice-error" role="alert">{error}</p>}
               </>
             )}

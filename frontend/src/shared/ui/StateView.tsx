@@ -1,6 +1,7 @@
 /** Estados de una consulta: cargando, error recuperable o vacío. Si no hay ninguno, muestra el contenido. */
 import type { ReactNode } from 'react'
 import { CircleAlert, RefreshCw, SearchX } from 'lucide-react'
+import CineLoader from './CineLoader'
 import { toApiError } from '@/shared/lib/errors'
 import { errorMessage, supportReference } from '@/shared/lib/messages'
 import styles from './StateView.module.css'
@@ -30,7 +31,7 @@ export default function StateView({ loading, error, empty, emptyTitle, emptyText
           ? <div className={styles.grid}>{Array.from({ length: 8 }, (_, n) => <div key={n} className={`skeleton ${styles.card}`} />)}</div>
           : skeleton === 'rows'
             ? <div className={styles.rows}>{Array.from({ length: 5 }, (_, n) => <div key={n} className={`skeleton ${styles.row}`} />)}</div>
-            : <div className={`skeleton block-skeleton ${styles.block}`} />}
+            : <CineLoader />}
       </div>
     )
   } else if (apiError) {

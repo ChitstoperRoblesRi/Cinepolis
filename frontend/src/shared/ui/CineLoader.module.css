@@ -1,0 +1,4 @@
+.logo { display: block; width: min(40vw, 150px); height: auto; overflow: visible; }
+.area { min-height: 320px; display: grid; place-items: center; }
+.overlay { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: rgba(244, 247, 252, .82); animation: appear .2s ease; }
+@keyframes appear { from { opacity: 0; } }

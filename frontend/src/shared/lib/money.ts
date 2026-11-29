@@ -26,6 +26,11 @@ export function formatMoney(cents: Cents): string {
   return formatter(cents % 100 !== 0).format(cents / 100)
 }
 
+/** Puntos del Club: 1 punto = $1, guardados en centavos. */
+export function formatPoints(cents: Cents): string {
+  return (cents / 100).toLocaleString('es-MX', { maximumFractionDigits: 2 })
+}
+
 export function sumCents(values: readonly Cents[]): Cents {
   return values.reduce((total, value) => total + value, 0)
 }

@@ -8,6 +8,7 @@ import { ShieldCheck } from 'lucide-react'
 import type { Customer } from '@/domain/models'
 import { useConfig } from '@/app/services'
 import { cx } from '@/shared/lib/cx'
+import { formatPoints } from '@/shared/lib/money'
 import styles from './PaymentForm.module.css'
 
 export interface PaymentFormHandle {
@@ -21,16 +22,28 @@ const HINTS = {
   cinepolis: 'Pago real pendiente de integrar: al confirmar se registra la venta sin cobro.'
 }
 
+export interface PointsInfo { balanceCents: number; totalCents: number }
+
 type Touched = Record<'firstName' | 'lastName' | 'email' | 'accepted', boolean>
 
-export default function PaymentForm({ initialEmail, ref }: { initialEmail: string | null; ref?: Ref<PaymentFormHandle> }) {
+interface Props {
+  initialEmail: string | null
+  /** Saldo del socio y total a pagar; sin sesión de Club no se ofrece pagar con puntos. */
+  points?: PointsInfo | null
+  ref?: Ref<PaymentFormHandle>
+}
+
+export default function PaymentForm({ initialEmail, points = null, ref }: Props) {
   const config = useConfig()
   const uid = useId()
   const root = useRef<HTMLDivElement>(null)
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState(initialEmail ?? '')
-  const method = 'card'
+  const [wantsPoints, setWantsPoints] = useState(false)
+  const enoughPoints = points !== null && points.balanceCents >= points.totalCents
+  const usePointsNow = wantsPoints && enoughPoints
+  const method = usePointsNow ? 'points' : 'card'
   const [accepted, setAccepted] = useState(false)
   const [touched, setTouched] = useState<Touched>({ firstName: false, lastName: false, email: false, accepted: false })
   const [focusError, setFocusError] = useState(0)
@@ -94,14 +107,32 @@ export default function PaymentForm({ initialEmail, ref }: { initialEmail: strin
           </div>
         </div>
       </fieldset>
-      <fieldset className={styles.group}>
-        <legend>Método de pago</legend>
-        <label className={cx(styles.method, styles.checked)}>
-          <input type="radio" name={`${uid}-metodo`} value={method} checked readOnly />
-          <span><strong>Tarjeta de crédito o débito</strong><small>{HINTS[config.apiMode]}</small></span>
-        </label>
-        <p className={styles.secure}><ShieldCheck size={16} aria-hidden="true" /> Este sitio no recibe ni guarda datos de tarjeta.</p>
-      </fieldset>
+      {points && (
+        <fieldset className={styles.group}>
+          <legend>Puntos del Club</legend>
+          <label className={cx(styles.method, usePointsNow && styles.checked)}>
+            <input type="checkbox" checked={usePointsNow} disabled={!enoughPoints} onChange={event => setWantsPoints(event.target.checked)} />
+            <span>
+              <strong>Pagar con mis puntos</strong>
+              <small>
+                Tienes {formatPoints(points.balanceCents)} puntos. {enoughPoints
+                  ? `Se usarán ${formatPoints(points.totalCents)}.`
+                  : `Necesitas ${formatPoints(points.totalCents)} para cubrir el total.`}
+              </small>
+            </span>
+          </label>
+        </fieldset>
+      )}
+      {!usePointsNow && (
+        <fieldset className={styles.group}>
+          <legend>Método de pago</legend>
+          <label className={cx(styles.method, styles.checked)}>
+            <input type="radio" name={`${uid}-metodo`} value={method} checked readOnly />
+            <span><strong>Tarjeta de crédito o débito</strong><small>{HINTS[config.apiMode]}</small></span>
+          </label>
+          <p className={styles.secure}><ShieldCheck size={16} aria-hidden="true" /> Este sitio no recibe ni guarda datos de tarjeta.</p>
+        </fieldset>
+      )}
       <div className={styles.termsBlock}>
         <label className={styles.terms}>
           <input type="checkbox" required checked={accepted} aria-invalid={touched.accepted && !!errors.accepted}

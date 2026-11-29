@@ -186,6 +186,8 @@ export interface Product {
   category: Labeled
   structure: 'simple' | 'compound' | 'combo' | (string & {})
   basePriceCents: Cents
+  /** Imagen del producto (URL absoluta https); sin ella se dibuja una tarjeta con la inicial. */
+  imageUrl?: string | null
   available: boolean
   /** Exige folio de boletos vigente al comprar en línea. */
   requiresTicketCode: boolean
@@ -272,6 +274,10 @@ export interface Purchase {
   linkedTicketCode: string | null
   totals: { subtotalCents: Cents; discountCents: Cents; serviceFeeCents: Cents; totalCents: Cents }
   promotionTitle: string | null
+  /** Pagada con puntos del Club. */
+  paidWithPoints: boolean
+  /** Puntos que la compra abonó al socio (1 punto = $1, en centavos). */
+  pointsEarnedCents: Cents
   cancellation: { allowed: boolean; until: Date | null; reason: string | null }
   refund: { status: 'none' | 'requested' | 'processing' | 'completed' | 'failed'; amountCents: Cents }
   payment: { kind: 'none' } | { kind: 'redirect'; url: string }
@@ -293,6 +299,40 @@ export interface Session {
   email: string | null
   displayName: string | null
   csrfToken: string | null
+}
+
+export interface ClubLevel {
+  code: string
+  name: string
+  /** Visitas en el semestre a partir de las cuales se alcanza el nivel. */
+  minVisits: number
+  /** Parte de cada compra que se abona en puntos. */
+  pointsPercent: number
+  benefits: string[]
+}
+
+export interface ClubProgram {
+  /** Ordenados del nivel de entrada al más alto. */
+  levels: ClubLevel[]
+}
+
+export interface ClubMembership {
+  /** Número de la tarjeta Club. */
+  memberNumber: string
+  firstName: string
+  lastName: string
+  levelName: string
+  pointsPercent: number
+  /** Visitas del semestre en curso. */
+  visits: number
+  /** Siguiente nivel y visitas que pide; `null` en el nivel más alto. */
+  nextLevel: { name: string; minVisits: number } | null
+  /** Un punto equivale a un peso: el saldo se expresa en centavos para no redondear. */
+  pointsBalanceCents: Cents
+  /** Fecha AAAA-MM-DD en que vencen los puntos. */
+  pointsExpireOn: string | null
+  /** Positivo: puntos ganados; negativo: puntos usados. El más reciente primero. */
+  movements: { purchaseId: Id; at: Date; description: string; pointsCents: Cents }[]
 }
 
 export interface HomeContent {

@@ -34,6 +34,7 @@ export function conflictCode(title: string): ErrorCode {
   if (text.includes('reserva vigente')) return 'HOLD_EXPIRED'
   if (text.includes('función o tarifa')) return 'SCREENING_CLOSED'
   if (text.includes('producto no disponible')) return 'OUT_OF_STOCK'
+  if (text.includes('saldo vigente de club')) return 'INSUFFICIENT_POINTS'
   return 'CONFLICT'
 }
 
