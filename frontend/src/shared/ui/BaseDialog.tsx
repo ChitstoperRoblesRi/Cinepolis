@@ -60,7 +60,10 @@ export default function BaseDialog({
 
   return (
     <dialog ref={dialog} className={cx(styles.dialog, styles[side], styles[size])} aria-label={label}
-      onCancel={event => { event.preventDefault(); onClose() }} onClose={onClosed}
+      // React propaga close y cancel desde un diálogo anidado (por ejemplo, editar un producto desde el carrito):
+      // solo cuentan los del propio diálogo, o se cerrarían los dos.
+      onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose() }}
+      onClose={event => { if (event.target === event.currentTarget) onClosed() }}
       onClick={event => { if (closeOnBackdrop && event.target === dialog.current) onClose() }}>
       <div className={styles.panel}>
         {(header || !hideClose) && (

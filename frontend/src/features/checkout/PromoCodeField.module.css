@@ -1,0 +1,7 @@
+.field { display: grid; gap: 8px; margin: 4px 0 18px; }
+.label { font: 700 14px var(--font-title); }
+.row { display: flex; gap: 10px; }
+.row :global(.input) { flex: 1; min-width: 0; text-transform: uppercase; }
+.applied { display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 6px 8px 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-soft); color: var(--blue); }
+.remove { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.remove:hover { background: #fff; color: var(--text); }

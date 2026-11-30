@@ -14,9 +14,15 @@ interface Props {
 export default function DateStrip({ days, today, value, onChange, available }: Props) {
   const strip = useRef<HTMLDivElement>(null)
 
-  // El día elegido queda centrado al abrir y al cambiarlo.
+  // El día elegido queda centrado al abrir y al cambiarlo. Solo se desplaza la tira:
+  // `scrollIntoView` también movía la página cuando la tira estaba fuera de la vista.
   useEffect(() => {
-    strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
+    const container = strip.current
+    const day = container?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!container || !day) return
+    const box = container.getBoundingClientRect()
+    const rect = day.getBoundingClientRect()
+    container.scrollLeft += rect.left - box.left - (box.width - rect.width) / 2
   }, [value])
 
   function scroll(direction: number) {

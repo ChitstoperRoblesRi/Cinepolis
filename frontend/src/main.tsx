@@ -58,6 +58,8 @@ async function start() {
     })
   }
 
+  // Primero se avisa a la pantalla de carga, que acelera mientras el sitio se dibuja debajo.
+  showSplash(true)
   root.render(
     <StrictMode>
       <ConfigContext value={config}>
@@ -70,7 +72,6 @@ async function start() {
     </StrictMode>
   )
   sessionStorage.removeItem('cp-reloaded')
-  showSplash(true)
 }
 
 start().catch((error: unknown) => {

@@ -13,6 +13,8 @@ export interface CartLine extends ItemSelection {
   detail: string
   estimateCents: Cents
   requiresTicketCode: boolean
+  /** Artículo promocional: no va en la compra de boletos. */
+  promotional?: boolean
 }
 
 interface Saved { complexId: string | null; lines: CartLine[]; grant: (Omit<TicketCodeGrant, 'startsAt' | 'endsAt'> & { startsAt: string; endsAt: string }) | null }
@@ -32,8 +34,28 @@ export interface CartState extends CartData {
   canAdd: (targetComplexId: string) => boolean
   add: (targetComplexId: string, line: Omit<CartLine, 'key'>) => void
   setQuantity: (key: string, quantity: number) => void
+  /** Cambia la personalización o cantidad de una línea. */
+  replace: (key: string, line: Omit<CartLine, 'key'>) => void
   clear: () => void
   setGrant: (value: TicketCodeGrant | null) => void
+}
+
+/** Clave de una línea: el mismo producto con las mismas opciones se suma en una sola línea. */
+export const lineKey = (line: Pick<CartLine, 'productId' | 'choices'>) => `${line.productId}|${JSON.stringify(line.choices)}`
+
+/**
+ * Cambia una línea por su versión editada. Si las opciones nuevas coinciden con otra línea, se juntan
+ * (con el máximo de 10 por línea); si no, la línea conserva su lugar.
+ */
+export function replaceLine(lines: CartLine[], oldKey: string, edited: Omit<CartLine, 'key'>): CartLine[] {
+  const key = lineKey(edited)
+  const twin = key !== oldKey ? lines.find(line => line.key === key) : undefined
+  if (twin) {
+    return lines
+      .filter(line => line.key !== oldKey)
+      .map(line => line.key === key ? { ...line, quantity: Math.min(10, line.quantity + edited.quantity) } : line)
+  }
+  return lines.map(line => line.key === oldKey ? { ...edited, key } : line)
 }
 
 const totals = (lines: CartLine[]) => ({
@@ -86,6 +108,9 @@ export function createCartStore() {
             ? lines.filter(line => line.key !== key)
             : lines.map(line => line.key === key ? { ...line, quantity: Math.min(10, quantity) } : line)
         })
+      },
+      replace(key, line) {
+        update({ lines: replaceLine(get().lines, key, line) })
       },
       clear() {
         update({ lines: [] })

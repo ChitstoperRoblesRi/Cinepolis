@@ -1,9 +1,10 @@
 import { useEffect, type CSSProperties } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Clock, Film, MapPin } from 'lucide-react'
 import DateStrip from './DateStrip'
 import ShowtimeGroups from './ShowtimeGroups'
-import { useQueryParam } from './filters'
+import FilterButton from './FilterButton'
+import { matchesFilters, useQueryParam, useScreeningFilters } from './filters'
 import { useScheduleDays } from './dates'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
@@ -23,9 +24,11 @@ export default function MovieView() {
   const movie = useMovie(slug)
   const movieId = movie.data?.id
   const dates = useScreeningDates(movieId, selectedComplexIds)
-  const { today, days } = useScheduleDays(dates.data)
+  const { today, days, timeZone } = useScheduleDays(dates.data)
   const [date, setDate] = useQueryParam('fecha', today)
   const screenings = useScreenings(selectedComplexIds, date, movieId)
+  const filterState = useScreeningFilters()
+  const shown = (screenings.data ?? []).filter(item => matchesFilters(item, filterState.filters, timeZone))
   const hasComplexes = selectedComplexIds.length > 0
 
   // Si el día elegido no tiene funciones, se salta al primero disponible.
@@ -46,6 +49,12 @@ export default function MovieView() {
 
   const pick = (screening: Screening) => { void navigate(`/compra/${screening.id}`) }
 
+  // «Volver» regresa a la página anterior, salvo que no haya una propia del sitio o se llegue al salir
+  // de una compra: ahí lleva al inicio, para no regresar a la compra abandonada.
+  const location = useLocation()
+  const fromCheckout = (location.state as { fromCheckout?: boolean } | null)?.fromCheckout === true
+  const goBack = () => { void (fromCheckout || location.key === 'default' ? navigate('/') : navigate(-1)) }
+
   if (!movie.data) {
     return (
       <div className={styles.moviePage}>
@@ -64,7 +73,7 @@ export default function MovieView() {
     <div className={styles.moviePage}>
       <section className={styles.hero} style={{ '--accent-movie': data.accent } as CSSProperties}>
         <div className={`container ${styles.heroInner}`}>
-          <button type="button" className={styles.back} onClick={() => void navigate(-1)}><ArrowLeft size={18} /> Volver</button>
+          <button type="button" className={styles.back} onClick={goBack}><ArrowLeft size={18} /> Volver</button>
           <div className={styles.heroGrid}>
             <PosterArt title={data.title} accent={data.accent} rating={data.rating.code} src={data.posterUrl} />
             <div className={styles.copy}>
@@ -115,10 +124,15 @@ export default function MovieView() {
               emptyTitle={data.stage === 'coming-soon' ? 'Aún no hay venta de boletos' : 'Sin funciones en tus cines'}
               emptyText={data.stage === 'coming-soon' ? `Estreno el ${formatDate(data.releaseDate)}.` : 'Elige otros cines en la barra superior o con el botón Cambiar.'}>
               <div className={`card ${styles.scheduleCard}`}>
-                <DateStrip value={date} onChange={setDate} days={days} today={today} available={dates.data ?? []} />
-                <StateView loading={screenings.isPending} error={screenings.error} empty={!screenings.data?.length} skeleton="rows"
-                  emptyTitle="No quedan funciones este día" onRetry={() => void screenings.refetch()}>
-                  <ShowtimeGroups screenings={screenings.data ?? []} onPick={pick} />
+                <div className={styles.dateRow}>
+                  <DateStrip value={date} onChange={setDate} days={days} today={today} available={dates.data ?? []} />
+                  <FilterButton screenings={screenings.data ?? []} timeZone={timeZone} state={filterState} />
+                </div>
+                <StateView loading={screenings.isPending} error={screenings.error} empty={!shown.length} skeleton="rows"
+                  emptyTitle={filterState.activeCount && screenings.data?.length ? 'Ninguna función cumple estos filtros' : 'No quedan funciones este día'}
+                  emptyText={filterState.activeCount && screenings.data?.length ? 'Desmarca algún filtro o prueba con otra fecha.' : undefined}
+                  onRetry={() => void screenings.refetch()}>
+                  <ShowtimeGroups screenings={shown} onPick={pick} />
                 </StateView>
               </div>
             </StateView>

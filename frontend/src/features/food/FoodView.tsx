@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { MapPin, ShoppingBag } from 'lucide-react'
 import FoodCatalog from './FoodCatalog'
-import OrderLines from './OrderLines'
+import EditableOrderLines from './EditableOrderLines'
 import BaseSelect from '@/shared/ui/BaseSelect'
 import { appStore, useAppStore } from '@/app/stores/app'
 import { useConfig } from '@/app/services'
-import { cartStore, useCartStore, type CartLine } from '@/app/stores/cart'
+import { cartStore, lineKey, replaceLine, useCartStore, type CartLine } from '@/app/stores/cart'
+import { currentOrder, orderEstimate, setOrderItems, useActiveOrder } from '@/features/checkout/activeOrder'
 import { confirmAction, toast } from '@/shared/feedback'
 import { useQueryParam } from '@/features/billboard/filters'
 import { PENDING_TICKET_CODE_KEY } from './selection'
+import { lastTicket } from './lastTicket'
 import { session } from '@/shared/lib/storage'
 import { formatMoney } from '@/shared/lib/money'
 import { completeTicketCode } from '@/shared/lib/text'
@@ -27,8 +29,12 @@ export default function FoodView() {
   const cartComplex = useAppStore(state => cartComplexId ? state.complexById(cartComplexId) ?? null : null)
   const [query, setQuery] = useSearchParams()
 
-  const [complexId, setComplexId] = useState<string | null>(() =>
-    query.get('complejo') ?? cartStore.getState().complexId ?? appStore.getState().primaryComplex?.id ?? null)
+  // Orden: el cine de la URL, el del carrito con productos, el de los últimos boletos y, al final, el primero elegido.
+  const [complexId, setComplexId] = useState<string | null>(() => {
+    const cart = cartStore.getState()
+    return query.get('complejo') ?? currentOrder()?.complexId ?? (cart.lines.length ? cart.complexId : null) ?? lastTicket()?.complexId ??
+      cart.complexId ?? appStore.getState().primaryComplex?.id ?? null
+  })
   const [category, setCategory] = useQueryParam('categoria', 'todas')
 
   // Un folio llegado desde la confirmación se recuerda para el pago y se quita de la URL
@@ -59,8 +65,25 @@ export default function FoodView() {
     .sort((a, b) => Number(b.city === selectedCity) - Number(a.city === selectedCity))
     .map(complex => ({ value: complex.id, label: complex.name, hint: complex.city }))
 
+  // Con boletos en el carrito del mismo cine, los alimentos se suman a esa compra (se entregan con los boletos, sin folio).
+  const order = useActiveOrder()
+  const withTickets = order && order.complexId === complexId ? order : null
+  const setOrderQuantity = (key: string, quantity: number) => withTickets && setOrderItems(quantity <= 0
+    ? withTickets.items.filter(item => item.key !== key)
+    : withTickets.items.map(item => item.key === key ? { ...item, quantity } : item))
+
   async function add(line: Omit<CartLine, 'key'>) {
     if (!complexId) return
+    // Igual que en la compra de boletos: todo menos los artículos promocionales.
+    if (withTickets && !line.promotional) {
+      const key = lineKey(line)
+      const existing = withTickets.items.find(item => item.key === key)
+      setOrderItems(existing
+        ? withTickets.items.map(item => item.key === key ? { ...item, quantity: Math.min(10, item.quantity + line.quantity) } : item)
+        : [...withTickets.items, { ...line, key }])
+      toast(`${line.name} agregado a tu compra de boletos.`)
+      return
+    }
     if (!cartStore.getState().canAdd(complexId)) {
       const ok = await confirmAction({
         title: 'Cambiar de complejo',
@@ -107,17 +130,28 @@ export default function FoodView() {
 
         <aside className={`card ${styles.order}`} aria-labelledby="tu-pedido">
           <h2 id="tu-pedido"><ShoppingBag size={20} aria-hidden="true" /> Tu pedido</h2>
+          {withTickets && (
+            <div className={styles.withTickets}>
+              <p className={`muted ${styles.small}`}>Con tus boletos de <strong>{withTickets.movieTitle}</strong>. Se entregan con tus boletos, sin folio.</p>
+              {withTickets.items.length > 0
+                ? <EditableOrderLines lines={withTickets.items} complexId={complexId} onQuantity={setOrderQuantity}
+                  onReplace={(key, line) => setOrderItems(replaceLine(withTickets.items, key, line))} />
+                : <p className={`muted ${styles.small}`}>Agrega alimentos y se sumarán a esa compra.</p>}
+              <div className={styles.total}><span>Total estimado con boletos</span><strong>{formatMoney(orderEstimate(withTickets))}</strong></div>
+              <Link to={`/compra/${withTickets.screeningId}`} className="btn btn-primary btn-block">Continuar compra</Link>
+            </div>
+          )}
           {lines.length
             ? (
               <>
                 <p className={`muted ${styles.small}`}>Recoges en <strong>{cartComplex?.name}</strong></p>
-                <OrderLines lines={lines} onQuantity={setQuantity} />
+                <EditableOrderLines lines={lines} complexId={cartComplexId} onQuantity={setQuantity} onReplace={(key, line) => cartStore.getState().replace(key, line)} />
                 {needsTicketCode && <p className="notice">Necesitarás el folio de tus boletos de este complejo.</p>}
                 <div className={styles.total}><span>Total estimado</span><strong>{formatMoney(estimateCents)}</strong></div>
                 <Link to="/dulceria/pago" className="btn btn-primary btn-block">Continuar al pago</Link>
               </>
             )
-            : <p className={`muted ${styles.empty}`}>Agrega productos para armar tu pedido.</p>}
+            : !withTickets && <p className={`muted ${styles.empty}`}>Agrega productos para armar tu pedido.</p>}
         </aside>
       </div>
     </div>

@@ -78,6 +78,29 @@ La rama `mejoras-react` del repositorio borrador trae 2 commits: `edab6` (identi
 
 `Purchase` gana `paidWithPoints` y `pointsEarnedCents`. El comprobante dice «Pagada con puntos del Club» o «Sumaste N puntos del Club». Los precios especiales, descuentos y 2×1 de los niveles son informativos: la API no los aplica al cobro, y la página lo aclara.
 
+## Mejoras de experiencia del borrador (rama `feat/mejoras-ux-borrador`)
+
+Se trajeron los commits `d213c` y `b94e5` de la rama `feat/animaciones-menu` del borrador, sin su simulador ni su adaptador HTTP, que aquí no existen. Contienen las correcciones de la revisión contra cinepolis.com:
+
+| Cambio | Aquí |
+|---|---|
+| «Salir» de la compra reemplaza la entrada del historial; «Volver» en la ficha lleva al inicio si vienes de una compra. | Igual. |
+| La barra de fechas centra el día sin mover la página. | Igual. |
+| Números en cada asiento y números de columna arriba y abajo del mapa. | Igual (`seatLabels.ts`, con prueba). |
+| La dulcería abre en el cine de los últimos boletos (`cp-last-ticket`). | El ticket de la API no trae el id del complejo: se busca por nombre en el catálogo. |
+| La pantalla de carga acelera cuando el sitio está listo. | Igual. |
+| En el paso Alimentos se quita «¿Cuándo los recoges?» y se agrega un código promocional. | La API no tiene códigos: el adaptador responde «Los códigos promocionales aún no se aplican en compras en línea.», como con las promociones. |
+| Una película por fila en la cartelera y botón «Filtros» en el inicio y en la ficha. | Igual. |
+| Carrito con boletos (`cp-active-order`): al salir de la compra los asientos siguen apartados, y desde el carrito se editan asientos, alimentos, cine u horario. | El apartado de la API vive en la conexión SignalR. El hub la mantiene abierta mientras haya apartados, así que el carrito sobrevive a la navegación; **al recargar el apartado se pierde**, el carrito lo detecta al abrir el sitio (`verifyActiveOrder`) y avisa. |
+| La Dulcería suma los alimentos a la compra de boletos del mismo cine. | La API marca todos los productos sin folio: se usa la categoría. Los promocionales se reconocen por nombre (`inCategories`), porque aquí el código de categoría es el id numérico; eso también corrige la exclusión de promocionales en la compra, que no funcionaba. |
+| Editar la configuración de un producto desde el carrito y las listas. | Igual. `BaseDialog` ya no cierra el diálogo exterior al cerrar uno anidado. |
+| Pestañas con los otros horarios arriba del mapa. | Igual. |
+| Menús desplegables en el encabezado, con animación y fondo oscurecido. | Igual. |
+| Próximamente conserva la estructura de la cartelera. | Igual. |
+| Dulcería con folio cancelado. | No aplica: la API del equipo no pide folio para alimentos. |
+
+Verificado con `npm run check` (79 pruebas en 17 archivos) y en el navegador en modo `mock`: menú desplegable, números de asiento, pestañas de horario, código promocional con su aviso, carrito con boletos y alimentos tras salir de la compra, alimentos de la Dulcería sumados a esa compra, aviso al recargar y Próximamente. **No probado contra la API real.**
+
 ## Simulador (fase 1 de la refactorización)
 
 El borrador traía un contrato propio (modo `http`, `adapters/http`, esquemas zod, `adapters/realtime` y un simulador de ese contrato), unas 2,500 líneas que el backend del equipo no usa. Se quitaron.
@@ -162,6 +185,8 @@ Diferencias con el simulador anterior:
    - **Niveles.** Un `GET /club/niveles` con `nivel_club` evitaría la copia de `content.ts`.
    - **Movimientos.** Un endpoint con `detalle_puntos` daría el historial completo. Hoy se reconstruye con las 20 compras más recientes.
    - **Beneficios.** Precios especiales, descuentos y 2×1 por nivel no se aplican al cobro.
+10. **Apartado ligado a la conexión y carrito.** Con el carrito persistente, recargar la página pierde los asientos (y los alimentos de esa compra). Ligar el apartado a la sesión o a un token, en lugar del `ConnectionId`, lo resolvería.
+11. **Códigos promocionales de alimentos.** El campo existe en la compra; falta que la API valide códigos y devuelva el descuento.
 
 ### Del frontend
 

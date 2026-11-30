@@ -1,0 +1,16 @@
+.panel { display: grid; gap: 6px; }
+.panel.columns { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); column-gap: 20px; }
+.group { min-width: 0; margin: 10px 0 0; padding: 0; border: 0; border-top: 1px solid var(--line); }
+.columns .group { margin-top: 0; }
+.group legend { float: left; width: 100%; padding: 16px 0 6px; color: var(--blue); font: 700 12px var(--font-title); letter-spacing: .1em; text-transform: uppercase; }
+.group legend + * { clear: both; }
+.check { min-height: 40px; padding: 6px 8px; display: flex; align-items: center; gap: 10px; border-radius: 10px; cursor: pointer; transition: background .2s; }
+.check:hover:not(.off) { background: var(--surface-soft); }
+.check.checked { background: var(--accent-soft); }
+.check.off { opacity: .45; cursor: not-allowed; }
+.check input { flex: none; width: 18px; height: 18px; accent-color: var(--blue); }
+.check .text { flex: 1; min-width: 0; display: grid; font-weight: 600; font-size: 14px; }
+.check small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.count { min-width: 28px; padding: 1px 7px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font: 700 12px var(--font-title); text-align: center; }
+.check.checked .count { background: var(--grad-blue); color: #fff; }
+.none { padding: 4px 8px; font-size: 13px; }

@@ -218,6 +218,8 @@ src/
 |---|---|---|
 | `sessionStorage` | `cinepolis.club` | JWT de Club. |
 | `sessionStorage` | `cp-purchase-keys` | Claves de reintento de compra. |
+| `sessionStorage` | `cp-active-order` | Resumen de la compra de boletos en curso para el carrito. |
+| `localStorage` | `cp-last-ticket` | Folio, cine y hora de los últimos boletos (la Dulcería abre en ese cine). |
 | `localStorage` | `cinepolis.foliosInvitado` | Folios de compras como invitado. |
 | `localStorage` | `cp-selected-complexes` | Cines elegidos. |
 | `localStorage` | `cinepolis.simulador` | Datos del simulador. |
@@ -277,6 +279,7 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 16. **Imágenes de productos:** se muestran las de `imagenUrl`, con la tarjeta de color como respaldo.
 17. **Rama renombrada** de `feat/frontend-borrador` a `feat/frontend-react`.
 18. **Rama `mejoras-react` del borrador** (2 commits): se integraron el logotipo y la pantalla de carga, la dulcería por secciones y el Club. El Club del borrador se simulaba en el navegador; aquí se adaptó a la API: alta en Mi cuenta, perfil de `/club/perfil`, movimientos a partir de las compras y pago con `formaPago: "Puntos"`.
+19. **`feat/mejoras-ux-borrador`:** correcciones de la revisión contra cinepolis.com traídas del borrador (carrito con boletos, editar productos, horarios en la sala, menús desplegables, números de asiento, filtros en inicio y ficha, código promocional). Ver `docs/integracion-frontend-borrador.md`.
 
 ---
 
@@ -349,6 +352,8 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 6. Contenido editorial, cancelación, idempotencia del checkout, fecha de estreno y formatos por complejo.
 7. **Categorías de película:** llenar `pelicula.categoria` y `funcion.es_preventa` para que "Estreno", "Preventa" y "Próximamente" tengan contenido.
 8. **Club:** confirmar que la base actualiza `puntos_acumulados` y `visitas_semestre_actual` al comprar; publicar `GET /club/niveles` y un historial de puntos; aplicar los beneficios por nivel al cobro.
+9. **Apartado por sesión:** hoy vive en el `ConnectionId`; al recargar se pierden los boletos del carrito.
+10. **Códigos promocionales de alimentos** en la cotización y el checkout.
 
 ### Del frontend
 

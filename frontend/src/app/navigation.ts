@@ -1,6 +1,7 @@
 /**
  * Guardias de navegación. React Router solo admite un bloqueo a la vez, así que `App` tiene el único
- * `useBlocker` y aquí se registran las reglas: la compra pide confirmación al salir y una película pide cine.
+ * `useBlocker` y aquí se registran las reglas: una vista puede pedir confirmación al salir y una película pide cine.
+ * La compra de boletos ya no la pide: al salir, los asientos quedan en el carrito mientras dura el apartado.
  */
 import type { Location } from 'react-router'
 import { appStore } from './stores/app'

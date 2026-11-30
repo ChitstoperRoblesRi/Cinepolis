@@ -20,6 +20,9 @@ export default function OrderSummary({ movie, screening, layout, seatIds, quote,
   const complex = useAppStore(state => state.complexById(screening.complexId))
   const map = new Map(layout?.rows.flatMap(row => row.cells.flatMap(cell => cell ? [[cell.id, cell.label] as const] : [])) ?? [])
   const labels = seatIds.map(id => map.get(id) ?? id)
+  // El descuento total junta la promoción de boletos y el código de alimentos; se muestran por separado.
+  const codeDiscount = quote?.promoCode?.applied ? quote.promoCode.discountCents : 0
+  const ticketDiscount = (quote?.discountCents ?? 0) - codeDiscount
 
   return (
     <aside className={styles.summary} aria-label="Resumen de tu compra">
@@ -45,7 +48,8 @@ export default function OrderSummary({ movie, screening, layout, seatIds, quote,
                     <span>{formatMoney(line.totalCents)}</span>
                   </li>
                 ))}
-                {quote.discountCents > 0 && <li className={styles.discount}><span>{quote.promotion?.title}</span><span>−{formatMoney(quote.discountCents)}</span></li>}
+                {ticketDiscount > 0 && <li className={styles.discount}><span>{quote.promotion?.title}</span><span>−{formatMoney(ticketDiscount)}</span></li>}
+                {codeDiscount > 0 && <li className={styles.discount}><span>{quote.promoCode?.title}</span><span>−{formatMoney(codeDiscount)}</span></li>}
                 {quote.serviceFeeCents > 0 && <li><span>Cargo por servicio en línea</span><span>{formatMoney(quote.serviceFeeCents)}</span></li>}
               </ul>
               <p className={styles.total}><span>Total</span><strong>{formatMoney(quote.totalCents)}</strong></p>

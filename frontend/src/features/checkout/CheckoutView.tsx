@@ -1,38 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Check, Radio, WifiOff } from 'lucide-react'
 import BrandMark from '@/app/layout/BrandMark'
 import SeatMap from '@/features/seats/SeatMap'
 import { useSeatMap } from '@/features/seats/useSeatMap'
 import FoodCatalog from '@/features/food/FoodCatalog'
-import OrderLines from '@/features/food/OrderLines'
+import EditableOrderLines from '@/features/food/EditableOrderLines'
 import OrderSummary from './OrderSummary'
 import PaymentForm, { type PaymentFormHandle } from './PaymentForm'
 import TicketTypePicker from './TicketTypePicker'
+import PromoCodeField from './PromoCodeField'
 import { promotionApplies } from './promotions'
-import { STEPS, useCheckout, type Step } from './useCheckout'
+import ShowtimeTabs from './ShowtimeTabs'
+import { STEPS, readSaved, seedCheckout, useCheckout, type Step } from './useCheckout'
+import { activeOrderStore, clearActiveOrder, currentOrder } from './activeOrder'
 import BaseSelect from '@/shared/ui/BaseSelect'
 import CountdownTimer from '@/shared/ui/CountdownTimer'
 import StateView from '@/shared/ui/StateView'
-import { useClubMembership, usePromotions, useScreening } from '@/app/queries'
+import { useClubMembership, usePromotions, useScreening, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useAppStore } from '@/app/stores/app'
-import { setLeaveGuard } from '@/app/navigation'
 import { confirmAction, toast } from '@/shared/feedback'
 import { formatMoney } from '@/shared/lib/money'
+import { formatTime } from '@/shared/lib/datetime'
 import { errorMessage } from '@/shared/lib/messages'
 import { cx } from '@/shared/lib/cx'
-import { PICKUP_LABELS } from '@/domain/labels'
-import type { SeatCell } from '@/domain/models'
-import type { CartLine } from '@/app/stores/cart'
+import type { Screening, SeatCell } from '@/domain/models'
+import { replaceLine, type CartLine } from '@/app/stores/cart'
 import styles from './CheckoutView.module.css'
 
 const EXCLUDED_FOOD = ['promocionales']
-const PICKUP_OPTIONS = [
-  { value: 'before' as const, label: PICKUP_LABELS.before },
-  { value: 'during' as const, label: PICKUP_LABELS.during }
-]
 const CHANNEL_TEXT = {
   connected: 'Disponibilidad en tiempo real',
   connecting: 'Conectando…',
@@ -40,17 +38,13 @@ const CHANNEL_TEXT = {
   disconnected: 'Sin tiempo real: la disponibilidad se revisa periódicamente.'
 }
 
-const confirmLeave = () => confirmAction({
-  title: 'Salir de la compra',
-  text: 'Si sales, perderás los asientos que elegiste y volverán a estar disponibles para otras personas.',
-  cancelLabel: 'Seguir comprando',
-  confirmLabel: 'Salir',
-  danger: true
-})
 
 export default function CheckoutView() {
   const { screeningId = '' } = useParams()
   const navigate = useNavigate()
+  const [query] = useSearchParams()
+  // El carrito manda aquí para editar los asientos: `?paso=asientos`.
+  const startStep: Step | undefined = query.get('paso') === 'asientos' ? 'seats' : undefined
   const max = useAppStore(state => state.limits.maxSeatsPerPurchase)
   const email = useAppStore(state => state.session.email)
   const { catalog, checkout: checkoutPort } = useServices()
@@ -78,15 +72,43 @@ export default function CheckoutView() {
   const selectedSet = useMemo(() => new Set(state.selected), [state.selected])
   const stepIndex = STEPS.findIndex(step => step.id === state.step)
   const paymentForm = useRef<PaymentFormHandle>(null)
-  const leaving = useRef(false)
 
+  /**
+   * Solo hay una compra de boletos en curso. Si el carrito ya tiene boletos de otra función,
+   * se pregunta antes de liberarlos; los alimentos pasan a esta función si es del mismo cine.
+   */
+  async function prepare(): Promise<boolean> {
+    const other = currentOrder()
+    if (!other || other.screeningId === screeningId) return true
+    const ok = await confirmAction({
+      title: 'Ya tienes boletos en tu carrito',
+      text: `Tienes ${other.seats.length} ${other.seats.length === 1 ? 'boleto' : 'boletos'} para ${other.movieTitle} a las ${formatTime(new Date(other.startsAt))}. Si continúas con esta función, esos asientos se liberan.`,
+      cancelLabel: 'Conservar mis boletos',
+      confirmLabel: 'Cambiar de función'
+    })
+    if (!ok) {
+      void navigate(`/compra/${other.screeningId}`, { replace: true })
+      return false
+    }
+    const saved = readSaved(other.screeningId)
+    await checkoutPort.releaseHold(other.holdId).catch(() => undefined)
+    clearActiveOrder(other.screeningId)
+    const target = await catalog.getScreening(screeningId).catch(() => null)
+    if (saved && target?.complexId === other.complexId) seedCheckout(screeningId, saved)
+    return true
+  }
+
+  // Una sola preparación aunque StrictMode monte dos veces; la compra se recupera una vez por pantalla.
+  const prepared = useRef<Promise<boolean> | null>(null)
   useEffect(() => {
     let active = true
-    void restore().then(paidId => {
+    prepared.current ??= prepare()
+    void prepared.current.then(async proceed => {
+      if (!active || !proceed) return
+      const paidId = await restore(startStep)
       if (active && paidId) void navigate(`/compras/${paidId}`, { replace: true })
     })
     return () => { active = false }
-    // Solo al montar: la compra se recupera una vez por pantalla.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -150,11 +172,8 @@ export default function CheckoutView() {
     set({ items: quantity <= 0 ? items.filter(item => item.key !== key) : items.map(item => item.key === key ? { ...item, quantity } : item) })
   }
 
-  /** Sale de la compra sin volver a preguntar. */
-  function leaveTo(path: string, replace = false) {
-    leaving.current = true
-    setLeaveGuard(null)
-    void navigate(path, { replace })
+  function leaveTo(path: string, replace = false, state?: unknown) {
+    void navigate(path, { replace, state })
   }
 
   async function next() {
@@ -186,38 +205,58 @@ export default function CheckoutView() {
         : state.quote ? `Pagar ${formatMoney(state.quote.totalCents)}` : 'Pagar'
   const nextDisabled = state.busy || (state.step === 'seats' ? !state.selected.length : !state.quote || state.quoting || Boolean(state.quoteError))
 
-  async function leave() {
-    if (checkout.store.getState().hold) {
-      const ok = await confirmLeave()
-      if (!ok) return
-      await release()
-    }
-    leaveTo(movie.data ? `/peliculas/${movie.data.slug}` : '/cartelera')
+  /** Salir no libera los asientos: quedan en el carrito mientras dura el apartado, como en el sitio oficial. */
+  function leave() {
+    if (checkout.store.getState().hold) toast('Tus boletos siguen en el carrito mientras dure el tiempo.')
+    // La compra se reemplaza en el historial: «Atrás» no regresa a ella.
+    leaveTo(movie.data ? `/peliculas/${movie.data.slug}` : '/cartelera', true, { fromCheckout: true })
   }
 
-  // Con asientos apartados, cualquier navegación pide confirmar y libera el apartado.
-  const hasHold = state.hold !== null
-  useEffect(() => {
-    if (!hasHold || leaving.current) return
-    setLeaveGuard(async () => {
-      if (leaving.current || !checkout.store.getState().hold) return true
-      const ok = await confirmLeave()
-      if (ok) await release()
-      return ok
-    })
-    return () => setLeaveGuard(null)
-  }, [hasHold, checkout.store, release])
-
-  // Al cerrar la pestaña el apartado vence solo; se avisa por si fue un descuido.
-  useEffect(() => {
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (checkout.store.getState().hold && !leaving.current) event.preventDefault()
+  /** Otro horario de la misma película y cine: se liberan los asientos y se conservan los alimentos. */
+  async function switchShowtime(target: Screening) {
+    if (target.id === screeningId) return
+    const current = checkout.store.getState()
+    if (current.hold || current.selected.length) {
+      const ok = await confirmAction({
+        title: 'Cambiar de horario',
+        text: `Se liberan los asientos que elegiste y eliges de nuevo en la función de las ${formatTime(target.startsAt, timeZone)}. Tus alimentos se conservan.`,
+        cancelLabel: 'Quedarme en este horario',
+        confirmLabel: 'Cambiar horario'
+      })
+      if (!ok) return
     }
-    window.addEventListener('beforeunload', beforeUnload)
-    return () => window.removeEventListener('beforeunload', beforeUnload)
-  }, [checkout.store])
+    await release()
+    clearActiveOrder(screeningId)
+    seedCheckout(target.id, current)
+    leaveTo(`/compra/${target.id}`, true)
+  }
 
   const data = screening.data
+  const siblings = useScreenings(data ? [data.complexId] : [], data?.businessDate ?? '', data?.movieId)
+
+  // El carrito muestra la compra en curso con lo que hay aquí; sin apartado (vencido o liberado) se quita.
+  const complexName = useAppStore(app => data ? app.complexById(data.complexId)?.name ?? '' : '')
+  useEffect(() => {
+    if (!state.restored) return
+    if (!state.hold) {
+      clearActiveOrder(screeningId)
+      return
+    }
+    if (!data || !movie.data || !prices.data) return
+    const priceOf = (type: string) => prices.data.find(price => price.ticketTypeId === type)
+    activeOrderStore.getState().set({
+      screeningId, holdId: state.hold.id, expiresAt: state.hold.expiresAt.toISOString(),
+      movieTitle: movie.data.title, movieSlug: movie.data.slug, complexId: data.complexId, complexName,
+      startsAt: data.startsAt.toISOString(), room: `${data.room.label} · ${data.room.type.name} · ${data.projection.name}`,
+      seats: state.hold.seatIds.map(id => {
+        const price = priceOf(state.types[id] ?? 'tt-general')
+        return { id, label: seatLabel(id), typeName: price?.name ?? 'General', priceCents: price?.priceCents ?? 0 }
+      }),
+      items: state.items, serviceFeeCents: prices.data[0]?.serviceFeeCents ?? 0, step: state.step
+    })
+    // `seatLabel` depende del plano, que ya está en `layout`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.restored, state.hold, state.types, state.items, state.step, data, movie.data, prices.data, layout, complexName, screeningId])
   const nextButton = (className: string) => (
     <button type="button" className={className} disabled={nextDisabled} onClick={() => void next()}>
       {state.busy ? 'Procesando…' : nextLabel}
@@ -267,6 +306,9 @@ export default function CheckoutView() {
                           {seatMap.channel === 'connected' ? <Radio size={16} /> : <WifiOff size={16} />} {CHANNEL_TEXT[seatMap.channel]}
                         </p>
                       </div>
+                      {siblings.data && siblings.data.length > 1 && (
+                        <ShowtimeTabs screenings={siblings.data} currentId={screeningId} timeZone={timeZone} onPick={target => void switchShowtime(target)} />
+                      )}
                       <p className="muted">Hasta {max} asientos por compra. Al confirmarlos se apartan por un tiempo limitado.</p>
                       <StateView loading={seatMap.layout.isPending || !seatMap.snapshot} error={seatMap.layout.error} skeleton="block" onRetry={() => void seatMap.layout.refetch()}>
                         {layout && seatMap.snapshot && (
@@ -309,10 +351,13 @@ export default function CheckoutView() {
                           {state.items.length > 0 && (
                             <div className={styles.added}>
                               <h2>Agregado a tu compra</h2>
-                              <OrderLines lines={state.items} onQuantity={setItemQuantity} />
-                              <BaseSelect value={state.pickup} onChange={value => set({ pickup: value })} label="¿Cuándo los recoges?" options={PICKUP_OPTIONS} />
+                              <EditableOrderLines lines={state.items} complexId={complexId} onQuantity={setItemQuantity}
+                                onReplace={(key, line) => set({ items: replaceLine(checkout.store.getState().items, key, line) })} />
                             </div>
                           )}
+                          {/* Los alimentos de la compra se entregan antes de la función: no hay nada que elegir. */}
+                          <PromoCodeField code={state.promoCode} result={state.quote?.promoCode ?? null}
+                            onApply={code => set({ promoCode: code })} onRemove={() => set({ promoCode: null })} />
                           <FoodCatalog category={foodCategory} onCategory={setFoodCategory} complexId={complexId} excludeCategories={EXCLUDED_FOOD} onAdd={addItem} />
                         </div>
                       )

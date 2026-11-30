@@ -19,6 +19,10 @@
   text-align: center;
 }
 .rows { display: grid; gap: 6px; }
+/* Números de columna arriba y abajo, alineados con los asientos (mismo ancho y separación). */
+.columns { display: flex; justify-content: center; gap: 5px; margin: 0 0 8px; color: #8aa3c8; font: 700 calc(var(--seat) * .4) var(--font-title); }
+.rows + .columns { margin: 8px 0 0; }
+.column { width: var(--seat); text-align: center; }
 .row { display: flex; align-items: center; justify-content: center; gap: 5px; }
 .row-label { width: 22px; color: #8aa3c8; font: 700 12px var(--font-title); text-align: center; }
 .gap { width: var(--seat); height: var(--seat); }
@@ -35,6 +39,7 @@
   transition: transform .15s var(--ease), box-shadow .2s, background .2s;
 }
 .seat svg { width: 66%; height: 66%; stroke-width: 2.2; }
+.number { font: 700 calc(var(--seat) * .42) / 1 var(--font-title); font-variant-numeric: tabular-nums; }
 /* La simbología reutiliza el mismo dibujo del mapa. */
 .seat.key { --seat: 24px; flex: none; }
 .seat.available:hover:not([aria-disabled]) { transform: translateY(-2px); box-shadow: 0 0 0 2px var(--accent), 0 0 14px var(--glow); }

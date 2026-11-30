@@ -77,7 +77,10 @@ export default function FoodCheckoutView() {
       if (current === run.current) {
         latestQuote.current = null
         setQuote(null)
-        setQuoteError(toApiError(failure))
+        const apiError = toApiError(failure)
+        setQuoteError(apiError)
+        // Un folio que dejó de servir (cancelado, vencido) se olvida para poder escribir otro.
+        if (apiError.code.startsWith('TICKET_CODE_')) cartStore.getState().setGrant(null)
       }
     }
   }, [checkout, pickup])

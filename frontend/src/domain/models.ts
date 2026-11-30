@@ -218,6 +218,8 @@ export interface QuoteRequest {
   items: ItemSelection[]
   promotionId: Id | null
   pickup: 'before' | 'during' | null
+  /** Código promocional de alimentos que escribió el cliente. */
+  promoCode?: string | null
 }
 
 export interface QuoteLine {
@@ -237,6 +239,8 @@ export interface Quote {
   serviceFeeCents: Cents
   totalCents: Cents
   promotion: { id: Id; title: string; applied: boolean; reason: string | null } | null
+  /** Resultado del código promocional de alimentos; su descuento ya está sumado en `discountCents`. */
+  promoCode: { code: string; title: string; applied: boolean; reason: string | null; discountCents: Cents } | null
   expiresAt: Date
 }
 

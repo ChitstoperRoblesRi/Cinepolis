@@ -7,23 +7,12 @@
 .filters-head h2 { display: flex; align-items: center; gap: 8px; font: 800 18px var(--font-title); }
 .filters-head h2 svg { color: var(--blue); }
 .filters-help { color: var(--muted); font-size: 13px; }
-.group { min-width: 0; margin: 10px 0 0; padding: 0; border: 0; border-top: 1px solid var(--line); }
-.group legend { float: left; width: 100%; padding: 16px 0 6px; color: var(--blue); font: 700 12px var(--font-title); letter-spacing: .1em; text-transform: uppercase; }
-.group legend + * { clear: both; }
-.check { min-height: 40px; padding: 6px 8px; display: flex; align-items: center; gap: 10px; border-radius: 10px; cursor: pointer; transition: background .2s; }
-.check:hover:not(.off) { background: var(--surface-soft); }
-.check.checked { background: var(--accent-soft); }
-.check.off { opacity: .45; cursor: not-allowed; }
-.check input { flex: none; width: 18px; height: 18px; accent-color: var(--blue); }
-.check .text { flex: 1; min-width: 0; display: grid; font-weight: 600; font-size: 14px; }
-.check small { color: var(--muted); font-size: 12px; font-weight: 400; }
-.count { min-width: 28px; padding: 1px 7px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font: 700 12px var(--font-title); text-align: center; }
-.check.checked .count { background: var(--grad-blue); color: #fff; }
-.none { padding: 4px 8px; font-size: 13px; }
 
 .tools { margin-bottom: 26px; padding: 14px 18px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .filters-toggle { display: none; }
+/* Fechas sin efecto en Próximamente: se ven, pero apagadas y sin responder. */
+.inactive { opacity: .45; pointer-events: none; }
 .view-toggle { margin-left: auto; display: flex; gap: 4px; }
 .view-toggle button { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--glass-strong); color: var(--blue); transition: background .25s, box-shadow .25s; }
 .view-toggle button:hover:not([aria-pressed='true']) { background: var(--accent-soft); box-shadow: 0 0 0 3px rgba(56, 189, 248, .18); }
@@ -36,8 +25,9 @@
 .choose h2 { font: 800 22px var(--font-title); }
 
 .movies { display: grid; gap: 22px; }
-/* En pantallas anchas las películas van en dos columnas para aprovechar el espacio. */
-.movies.lista { grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr)); align-items: start; }
+/* Una película por fila a todo el ancho, como la cartelera oficial: dos columnas dejaban huecos
+   cuando una película tenía más horarios que su vecina. */
+.movies.lista { grid-template-columns: minmax(0, 1fr); }
 .movies.cuadricula { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .movie { padding: 22px; display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 24px; transition: box-shadow .3s, border-color .3s, transform .3s var(--ease); }
 .movie:hover { border-color: rgba(56, 189, 248, .4); box-shadow: var(--shadow-hover); }
@@ -63,9 +53,6 @@
   .main > :not(.tools) { order: 3; }
   .sidebar { display: none; position: static; max-height: none; overflow: visible; }
   .sidebar.open { display: block; }
-  .filters { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); column-gap: 20px; }
-  .filters-head, .filters-help { grid-column: 1 / -1; }
-  .group { margin-top: 0; }
   .filters-toggle { display: inline-flex; }
 }
 @media (max-width: 640px) {

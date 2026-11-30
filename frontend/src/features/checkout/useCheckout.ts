@@ -26,7 +26,7 @@ export const STEPS: { id: Step; label: string }[] = [
   { id: 'payment', label: 'Pago' }
 ]
 
-interface Saved {
+export interface Saved {
   holdId: string | null
   step: Step
   types: Record<string, string>
@@ -34,6 +34,7 @@ interface Saved {
   items: CartLine[]
   pickup: 'before' | 'during'
   purchaseKey: string | null
+  promoCode?: string | null
 }
 
 export interface CheckoutState {
@@ -46,6 +47,8 @@ export interface CheckoutState {
   promotionId: string | null
   items: CartLine[]
   pickup: 'before' | 'during'
+  /** Código promocional de alimentos aplicado por el cliente. */
+  promoCode: string | null
   quote: Quote | null
   quoteError: ApiError | null
   quoting: boolean
@@ -66,6 +69,23 @@ export function forgetCheckout(screeningId: string) {
   session.remove(savedKey(screeningId))
 }
 
+/** Lo guardado de la compra en curso de una función (lo lee el carrito fuera de la pantalla de compra). */
+export function readSaved(screeningId: string): Saved | null {
+  return session.get<Saved | null>(savedKey(screeningId), null)
+}
+
+export function writeSaved(screeningId: string, saved: Saved) {
+  session.set(savedKey(screeningId), saved)
+}
+
+/** Empieza una compra nueva conservando los alimentos y el código de otra (al cambiar de horario). */
+export function seedCheckout(screeningId: string, from: Pick<Saved, 'items' | 'promoCode' | 'pickup'>) {
+  writeSaved(screeningId, {
+    holdId: null, step: 'seats', types: {}, promotionId: null, items: from.items, pickup: from.pickup,
+    purchaseKey: null, promoCode: from.promoCode ?? null
+  })
+}
+
 const initialState = (): CheckoutState => ({
   step: 'seats',
   selected: [],
@@ -74,6 +94,7 @@ const initialState = (): CheckoutState => ({
   promotionId: null,
   items: [],
   pickup: 'before',
+  promoCode: null,
   quote: null,
   quoteError: null,
   quoting: false,
@@ -94,7 +115,7 @@ function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexI
     const state = get()
     session.set(storageKey, {
       holdId: state.hold?.id ?? null, step: state.step, types: state.types, promotionId: state.promotionId,
-      items: state.items, pickup: state.pickup, purchaseKey: state.purchaseKey
+      items: state.items, pickup: state.pickup, purchaseKey: state.purchaseKey, promoCode: state.promoCode
     } satisfies Saved)
   }
 
@@ -102,8 +123,11 @@ function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexI
     session.remove(storageKey)
   }
 
-  /** Recupera la compra en curso. Devuelve el id de compra si ya se había pagado. */
-  async function restore(): Promise<string | null> {
+  /**
+   * Recupera la compra en curso. Devuelve el id de compra si ya se había pagado.
+   * `startStep` abre un paso concreto (el carrito manda a los asientos para editarlos).
+   */
+  async function restore(startStep?: Step): Promise<string | null> {
     const saved = session.get<Saved | null>(storageKey, null)
     try {
       if (saved?.purchaseKey) {
@@ -119,9 +143,12 @@ function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexI
           hold, selected: [...hold.seatIds],
           types: Object.fromEntries(hold.seatIds.map(id => [id, saved.types[id] ?? 'tt-general'])),
           promotionId: saved.promotionId,
-          items: saved.items, pickup: saved.pickup, step: saved.step, purchaseKey: null
+          items: saved.items, pickup: saved.pickup, promoCode: saved.promoCode ?? null, step: startStep ?? saved.step, purchaseKey: null
         })
         if (get().step !== 'seats') void requote()
+      } else if (saved?.items.length) {
+        // Sin asientos todavía, pero con alimentos traídos de otro horario.
+        set({ items: saved.items, pickup: saved.pickup, promoCode: saved.promoCode ?? null })
       }
     } catch {
       // El apartado venció o ya no existe: se empieza de nuevo sin mostrar error.
@@ -188,7 +215,8 @@ function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexI
       tickets: state.hold.seatIds.map(seatId => ({ seatId, ticketTypeId: state.types[seatId] ?? 'tt-general' })),
       items: state.items.map(({ productId, quantity, choices }) => ({ productId, quantity, choices })),
       promotionId: state.promotionId,
-      pickup: state.items.length ? state.pickup : null
+      pickup: state.items.length ? state.pickup : null,
+      promoCode: state.promoCode
     }
   }
 
@@ -219,7 +247,7 @@ function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexI
     let timer = 0
     const unsubscribe = store.subscribe((state, previous) => {
       if (state.types === previous.types && state.promotionId === previous.promotionId &&
-        state.items === previous.items && state.pickup === previous.pickup) return
+        state.items === previous.items && state.pickup === previous.pickup && state.promoCode === previous.promoCode) return
       if (state.step === 'seats' || !state.hold) return
       persist()
       clearTimeout(timer)

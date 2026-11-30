@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 import type { Movie, Screening } from '@/domain/models'
 import { formatTime } from '@/shared/lib/datetime'
@@ -122,4 +122,38 @@ export function facetOptions(
   for (const screening of pool) options.get(LABELED[group](screening).code)!.count++
   for (const value of filters[group]) if (!options.has(value)) options.set(value, { value, label: labelOf(value), count: 0 })
   return [...options.values()]
+}
+
+/**
+ * Los cuatro filtros de funciones guardados en la URL (`?sala=imax&horario=noche`).
+ * Usan los mismos parámetros en la portada, la cartelera y la ficha de película.
+ */
+export function useScreeningFilters() {
+  const [params, setParams] = useSearchParams()
+  const read = (name: string) => params.get(name)?.split(',').filter(Boolean) ?? []
+  const key = FILTER_GROUPS.map(group => params.get(group.param) ?? '').join('|')
+  const filters = useMemo<ScreeningFilters>(() => ({
+    roomTypes: read('sala'), projections: read('proyeccion'), languages: read('idioma'), dayparts: read('horario')
+  }), [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const activeCount = FILTER_GROUPS.reduce((sum, group) => sum + filters[group.key].length, 0)
+
+  const update = useCallback((change: (next: URLSearchParams) => void) => {
+    setParams(prev => {
+      const next = new URLSearchParams(prev)
+      change(next)
+      return next
+    }, { replace: true, preventScrollReset: true })
+  }, [setParams])
+
+  const toggle = useCallback((group: FilterGroup, value: string, checked: boolean) => update(next => {
+    const param = FILTER_GROUPS.find(item => item.key === group)!.param
+    const current = next.get(param)?.split(',').filter(Boolean) ?? []
+    const values = checked ? [...new Set([...current, value])] : current.filter(item => item !== value)
+    if (values.length) next.set(param, values.join(','))
+    else next.delete(param)
+  }), [update])
+
+  const clear = useCallback(() => update(next => FILTER_GROUPS.forEach(group => next.delete(group.param))), [update])
+
+  return { filters, activeCount, toggle, clear }
 }

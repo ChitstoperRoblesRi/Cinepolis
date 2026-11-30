@@ -5,7 +5,8 @@ import { serverNow } from '@/shared/lib/clock'
 import { cx } from '@/shared/lib/cx'
 import styles from './CountdownTimer.module.css'
 
-export default function CountdownTimer({ until, onExpired }: { until: Date; onExpired?: () => void }) {
+/** `light` es para fondos claros (el carrito); el predeterminado va sobre el encabezado oscuro de la compra. */
+export default function CountdownTimer({ until, onExpired, tone = 'dark' }: { until: Date; onExpired?: () => void; tone?: 'dark' | 'light' }) {
   const [now, setNow] = useState(serverNow)
   const expired = useRef(onExpired)
   useEffect(() => { expired.current = onExpired })
@@ -24,7 +25,7 @@ export default function CountdownTimer({ until, onExpired }: { until: Date; onEx
   const announcement = seconds === 60 ? 'Queda un minuto para completar tu compra.' : seconds === 0 ? 'Venció el tiempo de tu apartado.' : ''
 
   return (
-    <div className={cx(styles.countdown, seconds < 60 && styles.urgent)}>
+    <div className={cx(styles.countdown, tone === 'light' && styles.light, seconds < 60 && styles.urgent)}>
       <Clock size={18} aria-hidden="true" />
       <span><span className="visually-hidden">Tiempo restante: </span><time>{text}</time></span>
       <span className="visually-hidden" aria-live="assertive">{announcement}</span>

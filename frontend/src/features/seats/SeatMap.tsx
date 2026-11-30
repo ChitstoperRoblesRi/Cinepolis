@@ -3,9 +3,10 @@
  * se distingue por color, forma y texto, no solo por color.
  */
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { Accessibility, Armchair, Minus, Plus } from 'lucide-react'
+import { Accessibility, Minus, Plus } from 'lucide-react'
 import type { SeatCell, SeatLayout, SeatStatus } from '@/domain/models'
 import { cx } from '@/shared/lib/cx'
+import { columnNumbers, seatNumber } from './seatLabels'
 import styles from './SeatMap.module.css'
 
 interface Props {
@@ -49,6 +50,14 @@ export default function SeatMap({ layout, statuses, selected, limitReached, onTo
 
   // La simbología solo menciona silla de ruedas si el plano tiene esos lugares.
   const hasAccessible = layout.rows.some(row => row.cells.some(cell => cell?.kind === 'accessible'))
+  const columns = columnNumbers(layout)
+  const columnGuide = (
+    <div className={styles.columns} aria-hidden="true">
+      <span className={styles.rowLabel} />
+      {columns.map((number, index) => <span key={index} className={styles.column}>{number}</span>)}
+      <span className={styles.rowLabel} />
+    </div>
+  )
   const firstSeat = layout.rows.flatMap(row => row.cells).find(cell => cell && stateOf(cell) !== 'taken') ?? null
   const tabTarget = focusId ?? firstSeat?.id ?? null
 
@@ -96,9 +105,9 @@ export default function SeatMap({ layout, statuses, selected, limitReached, onTo
     <div>
       <div className={styles.toolbar}>
         <ul className={styles.legend} role="list" aria-label="Simbología">
-          <li><span className={cx(styles.seat, styles.key, styles.available)} aria-hidden="true"><Armchair /></span> Disponible</li>
-          <li><span className={cx(styles.seat, styles.key, styles.selected)} aria-hidden="true"><Armchair /></span> Tu selección</li>
-          <li><span className={cx(styles.seat, styles.key, styles.taken)} aria-hidden="true"><Armchair /></span> Ocupado</li>
+          <li><span className={cx(styles.seat, styles.key, styles.available)} aria-hidden="true" /> Disponible</li>
+          <li><span className={cx(styles.seat, styles.key, styles.selected)} aria-hidden="true" /> Tu selección</li>
+          <li><span className={cx(styles.seat, styles.key, styles.taken)} aria-hidden="true" /> Ocupado</li>
           {hasAccessible && <li><span className={cx(styles.seat, styles.key, styles.available, styles.accessible)} aria-hidden="true"><Accessibility /></span> Silla de ruedas</li>}
         </ul>
         <div className={styles.zoom} role="group" aria-label="Acercamiento">
@@ -110,6 +119,7 @@ export default function SeatMap({ layout, statuses, selected, limitReached, onTo
       <div ref={scroller} className={styles.scroller}>
         <div className={styles.room} style={{ '--zoom': ZOOMS[zoom] } as CSSProperties}>
           <div className={styles.screen} aria-hidden="true">PANTALLA</div>
+          {columnGuide}
           <div ref={grid} role="grid" aria-label="Asientos de la sala" className={styles.rows}>
             {layout.rows.map((row, rowIndex) => (
               <div key={row.label} role="row" className={styles.row}>
@@ -118,7 +128,6 @@ export default function SeatMap({ layout, statuses, selected, limitReached, onTo
                   if (!cell) return <span key={`${row.label}-gap-${cellIndex}`} className={styles.gap} role="presentation" />
                   const state = stateOf(cell)
                   const off = disabled(cell)
-                  const Icon = cell.kind === 'accessible' ? Accessibility : Armchair
                   return (
                     <span key={cell.id} role="gridcell">
                       <button type="button" className={cx(styles.seat, styles[state], styles[cell.kind])} data-seat={cell.id}
@@ -126,7 +135,10 @@ export default function SeatMap({ layout, statuses, selected, limitReached, onTo
                         aria-disabled={off || undefined}
                         onFocus={() => setFocusId(cell.id)} onKeyDown={event => onKey(event, rowIndex, cellIndex)}
                         onClick={() => { if (!off) onToggle(cell) }}>
-                        <Icon aria-hidden="true" />
+                        {/* El número facilita ubicarse; los lugares especiales conservan su ícono. */}
+                        {cell.kind === 'accessible'
+                          ? <Accessibility aria-hidden="true" />
+                          : <span className={styles.number} aria-hidden="true">{seatNumber(row.label, cell)}</span>}
                       </button>
                     </span>
                   )
@@ -135,6 +147,7 @@ export default function SeatMap({ layout, statuses, selected, limitReached, onTo
               </div>
             ))}
           </div>
+          {columnGuide}
         </div>
       </div>
     </div>

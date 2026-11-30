@@ -2,7 +2,8 @@
 .heading { display: grid; gap: 4px; }
 .where { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--muted); font-size: 15px; }
 .link { padding: 0; border: 0; background: none; color: var(--blue); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.date-card { margin-bottom: 30px; padding: 6px 12px; }
+.date-card { margin-bottom: 30px; padding: 6px 12px; display: flex; align-items: center; gap: 12px; }
+.date-card > :first-child { flex: 1; min-width: 0; }
 /* La cuadrícula llena el ancho disponible: más columnas en pantallas grandes. */
 .poster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 178px), 1fr)); gap: 36px 24px; transition: opacity .2s; }
 .poster-grid.refreshing { opacity: .6; }

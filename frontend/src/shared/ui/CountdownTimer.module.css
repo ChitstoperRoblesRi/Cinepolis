@@ -10,4 +10,6 @@
   font-variant-numeric: tabular-nums;
 }
 .urgent { background: rgba(239, 68, 68, .2); color: #ffd1d1; animation: pulse 1s ease-in-out infinite alternate; }
+.light { padding: 6px 12px; background: var(--accent-soft); color: var(--blue); font-size: 15px; }
+.light.urgent { background: var(--danger-soft); color: var(--danger); }
 @keyframes pulse { to { box-shadow: 0 0 18px rgba(239, 68, 68, .55); } }

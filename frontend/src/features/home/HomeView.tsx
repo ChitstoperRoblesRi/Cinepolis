@@ -4,7 +4,8 @@ import { ArrowRight, MapPin, Sparkles } from 'lucide-react'
 import HeroCarousel from './HeroCarousel'
 import DateStrip from '@/features/billboard/DateStrip'
 import { useScheduleDays } from '@/features/billboard/dates'
-import { useQueryParam } from '@/features/billboard/filters'
+import FilterButton from '@/features/billboard/FilterButton'
+import { matchesFilters, useQueryParam, useScreeningFilters } from '@/features/billboard/filters'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
 import { useHome, useMovies, useScreeningDates, useScreenings } from '@/app/queries'
@@ -31,9 +32,11 @@ export default function HomeView() {
   const movies = useMovies(selectedComplexIds)
   // Sin cines elegidos se muestra lo que hay en todos los complejos.
   const available = useScreeningDates(null, browseComplexIds)
-  const { today, days } = useScheduleDays(available.data)
+  const { today, days, timeZone } = useScheduleDays(available.data)
   const [date, setDate] = useQueryParam('fecha', today)
   const screenings = useScreenings(browseComplexIds, date)
+  const filterState = useScreeningFilters()
+  const { filters, activeCount } = filterState
 
   const featured = useMemo(() => {
     const ids = home.data?.featuredMovieIds ?? []
@@ -45,6 +48,7 @@ export default function HomeView() {
     const byMovie = new Map<string, { count: number; formats: Set<string> }>()
     for (const screening of screenings.data ?? []) {
       if (screening.status === 'closed' || screening.status === 'cancelled') continue
+      if (!matchesFilters(screening, filters, timeZone)) continue
       const entry = byMovie.get(screening.movieId) ?? { count: 0, formats: new Set<string>() }
       entry.count++
       if (screening.room.type.code !== 'traditional') entry.formats.add(screening.room.type.name)
@@ -52,7 +56,7 @@ export default function HomeView() {
       byMovie.set(screening.movieId, entry)
     }
     return byMovie
-  }, [screenings.data])
+  }, [screenings.data, filters, timeZone])
   const showing = (movies.data ?? []).filter(movie => daily.has(movie.id)).map(movie => ({ movie, ...daily.get(movie.id)! }))
   // Preventas y eventos sin funciones ese día siguen visibles aquí.
   const upcoming = (movies.data ?? []).filter(movie =>
@@ -83,9 +87,11 @@ export default function HomeView() {
           </div>
           <div className={`card ${styles.dateCard}`}>
             <DateStrip value={date} onChange={setDate} days={days} today={today} available={available.data} />
+            <FilterButton screenings={screenings.data ?? []} timeZone={timeZone} state={filterState} />
           </div>
           <StateView loading={screenings.isPending || movies.isPending} error={screenings.error} empty={!showing.length} skeleton="cards"
-            emptyTitle={`No hay funciones el ${formatDate(date)}`} emptyText={where ? 'Prueba con otra fecha u otros cines.' : 'Prueba con otra fecha.'}
+            emptyTitle={activeCount ? 'Ninguna función cumple estos filtros' : `No hay funciones el ${formatDate(date)}`}
+            emptyText={activeCount ? 'Desmarca algún filtro o prueba con otra fecha.' : where ? 'Prueba con otra fecha u otros cines.' : 'Prueba con otra fecha.'}
             onRetry={() => void screenings.refetch()}>
             <ul className={cx(styles.posterGrid, screenings.isPlaceholderData && styles.refreshing)} role="list">
               {showing.map(item => (

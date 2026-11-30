@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { LayoutGrid, List, MapPin, SlidersHorizontal, X } from 'lucide-react'
 import DateStrip from './DateStrip'
 import ShowtimeGroups from './ShowtimeGroups'
+import FilterPanel from './FilterPanel'
 import { CATEGORIES, DAYPARTS, FILTER_GROUPS, facetOptions, matchesCategory, matchesFilters, useQueryList, useQueryParam, type FilterGroup, type FilterOption, type ScreeningFilters } from './filters'
 import { useScheduleDays } from './dates'
 import PosterArt from '@/shared/ui/PosterArt'
@@ -89,7 +90,9 @@ export default function BillboardView() {
     void movies.refetch()
     void screenings.refetch()
   }
-  const withFilters = !comingSoon && !needsComplex
+  // La estructura (filtros, fechas, vista) es la misma en todas las categorías para que la página no salte;
+  // en Próximamente no hay funciones, así que fechas y filtros se muestran desactivados.
+  const withFilters = !needsComplex
 
   return (
     <div className="container page">
@@ -107,31 +110,25 @@ export default function BillboardView() {
                 <h2><SlidersHorizontal size={18} aria-hidden="true" /> Filtros</h2>
                 {activeCount > 0 && <button type="button" className="btn btn-ghost btn-small" onClick={clearFilters}>Quitar todos</button>}
               </div>
-              <p className={styles.filtersHelp}>Marca varias opciones a la vez.</p>
-              {FILTER_GROUPS.map(group => (
-                <fieldset key={group.key} className={styles.group}>
-                  <legend>{group.title}</legend>
-                  {facets[group.key].map(option => {
-                    const checked = filters[group.key].includes(option.value)
-                    const off = !option.count && !checked
-                    return (
-                      <label key={option.value} className={cx(styles.check, checked && styles.checked, off && styles.off)}>
-                        <input type="checkbox" checked={checked} disabled={off} onChange={event => toggle(group.key, option.value, event.target.checked)} />
-                        <span className={styles.text}>{option.label}{option.hint && <small>{option.hint}</small>}</span>
-                        <span className={styles.count} aria-label={`${option.count} funciones`}>{option.count}</span>
-                      </label>
-                    )
-                  })}
-                  {!facets[group.key].length && <p className={`muted ${styles.none}`}>Sin opciones este día.</p>}
-                </fieldset>
-              ))}
+              {comingSoon
+                ? <p className={styles.filtersHelp}>Estas películas aún no tienen funciones. Los filtros se aplican a los horarios de las demás categorías.</p>
+                : (
+                  <>
+                    <p className={styles.filtersHelp}>Marca varias opciones a la vez.</p>
+                    <FilterPanel facets={facets} filters={filters} onToggle={toggle} columns />
+                  </>
+                )}
             </div>
           </aside>
         )}
 
         <div className={styles.main}>
           <div className={`card ${styles.tools}`}>
-            {withFilters && <DateStrip value={date} onChange={setDate} days={days} today={today} available={available.data} />}
+            {withFilters && (
+              <div className={cx(comingSoon && styles.inactive)} aria-disabled={comingSoon || undefined} title={comingSoon ? 'Próximamente no tiene funciones por fecha' : undefined}>
+                <DateStrip value={date} onChange={setDate} days={days} today={today} available={comingSoon ? [] : available.data} />
+              </div>
+            )}
             <div className="chip-row" role="group" aria-label="Categoría">
               {CATEGORIES.map(item => (
                 <button key={item.value} type="button" className="chip" aria-pressed={category === item.value} onClick={() => setCategory(item.value)}>{item.label}</button>
@@ -139,17 +136,21 @@ export default function BillboardView() {
             </div>
             {withFilters && (
               <div className={styles.bottom}>
-                <button type="button" className={`btn btn-small btn-secondary ${styles.filtersToggle}`} aria-expanded={showFilters} aria-controls="filtros" onClick={() => setShowFilters(!showFilters)}>
-                  <SlidersHorizontal size={16} /> Filtros{activeCount > 0 && <span> ({activeCount})</span>}
-                </button>
-                <span className="muted">{formatDate(date)} · {rows.length} {rows.length === 1 ? 'película' : 'películas'}</span>
+                {!comingSoon && (
+                  <button type="button" className={`btn btn-small btn-secondary ${styles.filtersToggle}`} aria-expanded={showFilters} aria-controls="filtros" onClick={() => setShowFilters(!showFilters)}>
+                    <SlidersHorizontal size={16} /> Filtros{activeCount > 0 && <span> ({activeCount})</span>}
+                  </button>
+                )}
+                <span className="muted">
+                  {comingSoon ? 'Próximos estrenos' : formatDate(date)} · {rows.length} {rows.length === 1 ? 'película' : 'películas'}
+                </span>
                 <div className={styles.viewToggle} role="group" aria-label="Vista">
                   <button type="button" aria-pressed={view === 'lista'} aria-label="Vista de lista" onClick={() => setView('lista')}><List size={18} /></button>
                   <button type="button" aria-pressed={view === 'cuadricula'} aria-label="Vista de cuadrícula" onClick={() => setView('cuadricula')}><LayoutGrid size={18} /></button>
                 </div>
               </div>
             )}
-            {activeChips.length > 0 && !needsComplex && (
+            {activeChips.length > 0 && !needsComplex && !comingSoon && (
               <ul className={styles.active} role="list" aria-label="Filtros aplicados">
                 {activeChips.map(chip => (
                   <li key={`${chip.group}-${chip.value}`}>

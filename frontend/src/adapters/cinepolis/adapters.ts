@@ -294,6 +294,10 @@ export function createCinepolisAdapters(transport: Transport): Services {
           promotion: request.promotionId
             ? { id: request.promotionId, title: '', applied: false, reason: 'Las promociones aún no se aplican en compras en línea.' }
             : null,
+          // La API aún no tiene códigos promocionales: se acepta el campo y se explica por qué no descuenta.
+          promoCode: request.promoCode?.trim()
+            ? { code: request.promoCode.trim().toUpperCase(), title: `Código ${request.promoCode.trim().toUpperCase()}`, applied: false, reason: 'Los códigos promocionales aún no se aplican en compras en línea.', discountCents: 0 }
+            : null,
           expiresAt: new Date(Math.min(Date.now() + QUOTE_MINUTES * 60_000, hold?.expiresAt.getTime() ?? Infinity))
         }
         quotes.set(quote.id, { quote, request, screeningId: hold?.screeningId ?? null, tickets, products: items })

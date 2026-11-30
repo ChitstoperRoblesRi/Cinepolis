@@ -1,11 +1,13 @@
 /** Logo animado del sitio para las esperas. La animación viene de `logo/loader-cine.html`. */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { cx } from '@/shared/lib/cx'
 import styles from './CineLoader.module.css'
 
 /** Duración de la animación completa y pausa final con el logo armado. */
 const TOTAL = 4800
 const INTRO_HOLD = 500
+/** Con el sitio listo, lo que falte de la animación se reproduce en este tiempo. */
+const HURRY_MS = 450
 /** En las cargas se repite la misma animación al doble de velocidad. */
 const LOOP_SPEED = 2
 const LOOP_HOLD = 450
@@ -38,11 +40,13 @@ const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce
 interface LogoProps {
   /** `once` se reproduce una vez y avisa al terminar; `loop` se repite mientras dura la espera. */
   mode: 'once' | 'loop'
+  /** Solo en `once`: el sitio ya está listo, así que la animación acelera para terminar pronto. */
+  hurry?: boolean
   onDone?: () => void
   className?: string
 }
 
-export function CineLogo({ mode, onDone, className }: LogoProps) {
+export function CineLogo({ mode, hurry = false, onDone, className }: LogoProps) {
   const id = useId()
   const svg = useRef<SVGSVGElement>(null)
   const wipe = useRef<SVGPathElement>(null)
@@ -50,7 +54,11 @@ export function CineLogo({ mode, onDone, className }: LogoProps) {
   const plane = useRef<SVGGElement>(null)
   const done = useRef(onDone)
 
+  const hurried = useRef(hurry)
+
   useEffect(() => { done.current = onDone }, [onDone])
+  // De diseño y no pasivo: con el sitio dibujándose, un efecto normal llegaba casi un segundo tarde.
+  useLayoutEffect(() => { hurried.current = hurry }, [hurry])
 
   useEffect(() => {
     /** Dibuja el cuadro que corresponde al milisegundo `ms` de la animación completa. */
@@ -86,18 +94,23 @@ export function CineLogo({ mode, onDone, className }: LogoProps) {
 
     const speed = mode === 'loop' ? LOOP_SPEED : 1
     const cycle = TOTAL / speed + LOOP_HOLD
-    let start: number | null = null
+    // El avance se acumula cuadro por cuadro para poder cambiar de velocidad a medio camino.
+    let last: number | null = null
+    let elapsed = 0
+    let rate = 1
     const tick = (now: number) => {
-      start ??= now
-      const elapsed = Math.max(0, now - start)
+      elapsed += last === null ? 0 : Math.max(0, now - last) * rate
+      last = now
       if (mode === 'loop') {
         const t = elapsed % cycle
         draw(Math.min(TOTAL, t * speed))
         if (svg.current) svg.current.style.opacity = String(Math.min(1, (cycle - t) / LOOP_FADE))
       } else {
+        // En cuanto el sitio está listo, lo que falta se reparte en HURRY_MS: la carga rápida no espera la animación completa.
+        if (hurried.current && rate === 1) rate = Math.max(1, (TOTAL - elapsed) / HURRY_MS)
         draw(Math.min(TOTAL, elapsed))
         if (elapsed >= TOTAL) {
-          timer = window.setTimeout(() => done.current?.(), INTRO_HOLD)
+          timer = window.setTimeout(() => done.current?.(), rate > 1 ? 0 : INTRO_HOLD)
           return
         }
       }

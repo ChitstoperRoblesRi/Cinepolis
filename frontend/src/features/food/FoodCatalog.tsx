@@ -10,6 +10,7 @@ import ProductCustomizer from './ProductCustomizer'
 import StateView from '@/shared/ui/StateView'
 import { useProducts } from '@/app/queries'
 import { normalizeText } from '@/shared/lib/text'
+import { inCategories } from './selection'
 import type { CartLine } from '@/app/stores/cart'
 import type { Product } from '@/domain/models'
 import styles from './FoodCatalog.module.css'
@@ -30,7 +31,7 @@ export default function FoodCatalog({ complexId, excludeCategories = NONE, categ
   const [customizing, setCustomizing] = useState<Product | null>(null)
   const [term, setTerm] = useState('')
 
-  const available = (products.data ?? []).filter(product => !excludeCategories.includes(product.category.code))
+  const available = (products.data ?? []).filter(product => !inCategories(product.category, excludeCategories))
   const seen = new Map<string, { label: string; count: number }>()
   for (const product of available) {
     const entry = seen.get(product.category.code) ?? { label: product.category.name, count: 0 }

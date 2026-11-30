@@ -1,0 +1,12 @@
+.button { position: relative; flex: none; min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--glass-strong); color: var(--blue); font: 700 14px var(--font-title); transition: background .25s, box-shadow .25s; }
+.button:hover { background: var(--accent-soft); box-shadow: 0 0 0 3px rgba(56, 189, 248, .18); }
+.button[aria-pressed='true'] { border-color: var(--blue); background: var(--accent-soft); }
+.badge { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--grad-blue); color: #fff; font-size: 12px; text-align: center; }
+.title { display: flex; align-items: center; gap: 8px; font: 800 20px var(--font-title); }
+.title svg { color: var(--blue); }
+.footer { display: flex; justify-content: flex-end; gap: 10px; }
+/* En celular el botón queda en ícono para dejarle espacio a la barra de fechas; el texto sigue para lectores de pantalla. */
+@media (max-width: 640px) {
+  .button { padding: 0 12px; }
+  .text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

@@ -4,11 +4,21 @@
  */
 import type { ItemSelection, ModifierRule, Product } from '@/domain/models'
 import type { Cents } from '@/shared/lib/money'
+import { normalizeText } from '@/shared/lib/text'
 
 /** Folio que llega desde la confirmación de una compra; se usa al pagar alimentos. */
 export const PENDING_TICKET_CODE_KEY = 'cp-pending-ticket-code'
 
 export type Choices = Record<string, string[]>
+
+/**
+ * Categoría excluida por código o por nombre. La API del equipo usa como código el id numérico
+ * de la categoría, así que «promocionales» se reconoce por el nombre.
+ */
+export function inCategories(category: { code: string; name: string }, list: readonly string[]): boolean {
+  const name = normalizeText(category.name)
+  return list.some(item => item === category.code || normalizeText(item) === name)
+}
 
 /** Opciones predeterminadas: las marcadas por el catálogo o, si la regla es obligatoria y única, la primera disponible. */
 export function defaultChoices(product: Product): Choices {

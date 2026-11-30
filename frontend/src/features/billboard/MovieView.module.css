@@ -29,6 +29,8 @@
 .choose svg { color: var(--blue); }
 .choose h3 { font: 800 20px var(--font-title); }
 .schedule-card { padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.date-row { display: flex; align-items: center; gap: 12px; }
+.date-row > :first-child { flex: 1; min-width: 0; }
 @media (max-width: 1180px) {
   .hero-grid { grid-template-columns: minmax(160px, 240px) minmax(0, 1fr); }
   .facts { grid-column: 1 / -1; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
