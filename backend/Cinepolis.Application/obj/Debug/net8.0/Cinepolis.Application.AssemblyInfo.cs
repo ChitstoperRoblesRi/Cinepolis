@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Cinepolis.Application")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+fb59da3c18b58c5a5d63e6196ffb8ea4c32fccdd")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+3de63f0143a4f8cb620da8ceb2422a2aa1332e7b")]
 [assembly: System.Reflection.AssemblyProductAttribute("Cinepolis.Application")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Cinepolis.Application")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
