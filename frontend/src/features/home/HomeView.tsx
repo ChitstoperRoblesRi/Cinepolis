@@ -5,6 +5,7 @@ import HeroCarousel from './HeroCarousel'
 import DateStrip from '@/features/billboard/DateStrip'
 import { useScheduleDays } from '@/features/billboard/dates'
 import FilterButton from '@/features/billboard/FilterButton'
+import UpcomingMovies from '@/features/billboard/UpcomingMovies'
 import { matchesFilters, useQueryParam, useScreeningFilters } from '@/features/billboard/filters'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
@@ -109,6 +110,7 @@ export default function HomeView() {
               ))}
             </ul>
           </StateView>
+          <UpcomingMovies movies={movies.data ?? []} complexIds={browseComplexIds} date={date} shownIds={new Set((screenings.data ?? []).map(item => item.movieId))} />
         </section>
 
         {upcoming.length > 0 && (

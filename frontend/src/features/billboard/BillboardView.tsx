@@ -4,6 +4,7 @@ import { LayoutGrid, List, MapPin, SlidersHorizontal, X } from 'lucide-react'
 import DateStrip from './DateStrip'
 import ShowtimeGroups from './ShowtimeGroups'
 import FilterPanel from './FilterPanel'
+import UpcomingMovies from './UpcomingMovies'
 import { CATEGORIES, DAYPARTS, FILTER_GROUPS, facetOptions, matchesCategory, matchesFilters, useQueryList, useQueryParam, type FilterGroup, type FilterOption, type ScreeningFilters } from './filters'
 import { useScheduleDays } from './dates'
 import PosterArt from '@/shared/ui/PosterArt'
@@ -14,6 +15,7 @@ import { STAGE_LABELS, durationLabel } from '@/domain/labels'
 import { formatDate } from '@/shared/lib/datetime'
 import { cx } from '@/shared/lib/cx'
 import type { Screening } from '@/domain/models'
+import ComplexName from '@/shared/ui/ComplexName'
 import styles from './BillboardView.module.css'
 
 export default function BillboardView() {
@@ -99,7 +101,7 @@ export default function BillboardView() {
       <p className="eyebrow">Cartelera</p>
       <h1 className="page-title">Elige tu función</h1>
       {selectedComplexes.length > 0 && (
-        <p className={`page-lead ${styles.where}`}><MapPin size={16} aria-hidden="true" /> {selectedComplexes.map(complex => complex.name).join(' · ')}</p>
+        <p className={`page-lead ${styles.where}`}><MapPin size={16} aria-hidden="true" /> {selectedComplexes.map((complex, index) => <span key={complex.id}>{index > 0 && ' · '}<ComplexName complex={complex} /></span>)}</p>
       )}
 
       <div className={cx(styles.layout, withFilters && styles.withFilters)}>
@@ -199,6 +201,9 @@ export default function BillboardView() {
                 </ul>
               </StateView>
             )}
+          {!needsComplex && !comingSoon && !loading && (
+            <UpcomingMovies movies={movies.data ?? []} complexIds={selectedComplexIds} date={date} shownIds={new Set((screenings.data ?? []).map(item => item.movieId))} />
+          )}
         </div>
       </div>
     </div>

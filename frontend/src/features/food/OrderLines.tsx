@@ -20,7 +20,12 @@ export default function OrderLines({ lines, onQuantity, onEdit, canEdit = () => 
         <li key={line.key}>
           <div className={styles.info}>
             <strong>{line.name}</strong>
-            {line.detail && <small>{line.detail}</small>}
+            {/* Cada parte del producto (tamaño, sabores, bebida del combo…) en su viñeta, como en el carrito oficial. */}
+            {line.detail && (
+              <ul className={styles.parts}>
+                {line.detail.split(' · ').map((part, index) => <li key={`${index}-${part}`}>{part}</li>)}
+              </ul>
+            )}
             <span>{formatMoney(line.estimateCents * line.quantity)}</span>
           </div>
           <div className={styles.controls}>

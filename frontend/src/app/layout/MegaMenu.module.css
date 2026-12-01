@@ -70,6 +70,13 @@
 .movie strong, .tile strong, .promo strong { font: 700 15px var(--font-title); }
 .movie small, .promo small { color: #9fb6da; font-size: 12px; }
 .tile { grid-template-columns: auto 1fr; align-items: center; }
+/* La imagen del producto ocupa el ancho de la tarjeta: sin alto fijo, o se sale y tapa a las vecinas. */
+.movie { min-width: 0; }
+.movie .product-art { width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; font-size: 36px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 6px 12px; border: 1px solid rgba(120, 170, 255, .25); border-radius: 999px; color: #dce8fb; font: 700 13px var(--font-title); text-decoration: none; transition: border-color .2s, background .2s; }
+.chip:hover { border-color: #38bdf8; background: rgba(56, 189, 248, .12); color: #fff; }
+.panel.visible .chips { animation: rise .45s cubic-bezier(.22, 1, .36, 1) .18s backwards; }
 .initial { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--grad-action); color: var(--navy-900); font: 800 18px var(--font-title); }
 .promo :global(.badge) { justify-self: start; }
 .footer { display: flex; justify-content: flex-end; }

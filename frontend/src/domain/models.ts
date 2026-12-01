@@ -56,6 +56,8 @@ export interface CastMember {
 
 export interface Movie {
   id: Id
+  /** Tipos de sala y proyecciones con funciones (de la cartelera). Sirve al buscador cuando los cines no publican sus formatos. */
+  formats?: ComplexFormat[]
   slug: string
   title: string
   synopsis: string

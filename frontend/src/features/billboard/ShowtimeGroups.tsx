@@ -6,6 +6,7 @@ import { formatTime } from '@/shared/lib/datetime'
 import { formatMoney } from '@/shared/lib/money'
 import { cx } from '@/shared/lib/cx'
 import { OCCUPANCY_LEGEND, availabilityText, freeSeatsText, occupancyPercent, occupancyTone } from '@/domain/occupancy'
+import ComplexName from '@/shared/ui/ComplexName'
 import styles from './ShowtimeGroups.module.css'
 
 interface Props {
@@ -56,7 +57,7 @@ export default function ShowtimeGroups({ screenings, selectedId = null, showLege
     <div className={styles.showtimes}>
       {groups.map(group => (
         <section key={group.id} className={styles.complex}>
-          {multipleComplexes && <h3 className={styles.complexName}>{group.complex?.name}</h3>}
+          {multipleComplexes && <h3 className={styles.complexName}><ComplexName complex={group.complex} /></h3>}
           {group.formats.map(format => (
             <div key={format.label} className={styles.format}>
               <p className={styles.formatLabel}>{format.label}</p>

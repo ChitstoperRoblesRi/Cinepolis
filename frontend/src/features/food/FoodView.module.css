@@ -1,7 +1,6 @@
-.pending-code { margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .layout { margin-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
 .main { min-width: 0; display: grid; gap: 18px; }
-.where { width: min(100%, 420px); padding: 14px 16px; }
+.where { margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .choose { padding: 40px 24px; display: grid; justify-items: center; gap: 10px; text-align: center; }
 .choose svg { color: var(--blue); }
 .choose h2 { font: 800 20px var(--font-title); }
@@ -11,7 +10,10 @@
 .small { font-size: 14px; }
 .empty { padding: 18px 0; }
 .total { padding-top: 6px; display: flex; justify-content: space-between; font: 800 18px var(--font-title); }
+/* Con muchos productos, la lista se desplaza sola (sin mover la página) y el total queda a la vista. */
+.scroll { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-gutter: stable; }
 @media (max-width: 1100px) {
+  .scroll { max-height: none; overflow: visible; padding-right: 0; }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .order { position: static; }
 }

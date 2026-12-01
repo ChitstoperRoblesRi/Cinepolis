@@ -1,6 +1,9 @@
 /** Barra de cines: cada cine elegido en su propia burbuja, con botón para quitarlo. La preferencia se guarda en el navegador. */
 import { MapPin, Plus, X } from 'lucide-react'
-import { useAppStore } from '@/app/stores/app'
+import { appStore, useAppStore } from '@/app/stores/app'
+import { useServices } from '@/app/services'
+import { confirmComplexChange } from '@/features/checkout/orderGuard'
+import ComplexName from '@/shared/ui/ComplexName'
 import styles from './ComplexBar.module.css'
 
 export default function ComplexBar() {
@@ -8,6 +11,12 @@ export default function ComplexBar() {
   const city = useAppStore(state => state.selectedCity)
   const askForComplexes = useAppStore(state => state.askForComplexes)
   const removeComplex = useAppStore(state => state.removeComplex)
+  const { checkout } = useServices()
+
+  async function remove(id: string) {
+    const next = appStore.getState().selectedComplexIds.filter(item => item !== id)
+    if (await confirmComplexChange(next, checkout)) removeComplex(id)
+  }
 
   return (
     <div className={styles.bar}>
@@ -20,8 +29,8 @@ export default function ComplexBar() {
               <ul className={styles.bubbles} role="list" aria-label="Cines elegidos">
                 {selected.map(complex => (
                   <li key={complex.id} className={styles.bubble}>
-                    <button type="button" className={styles.name} aria-haspopup="dialog" title={`Cambiar cines (${complex.name})`} onClick={() => askForComplexes()}>{complex.name}</button>
-                    <button type="button" className={styles.remove} aria-label={`Quitar ${complex.name}`} onClick={() => removeComplex(complex.id)}><X size={14} /></button>
+                    <button type="button" className={styles.name} aria-haspopup="dialog" title={`Cambiar cines (${complex.name})`} onClick={() => askForComplexes()}><ComplexName complex={complex} /></button>
+                    <button type="button" className={styles.remove} aria-label={`Quitar ${complex.name}`} onClick={() => void remove(complex.id)}><X size={14} /></button>
                   </li>
                 ))}
               </ul>

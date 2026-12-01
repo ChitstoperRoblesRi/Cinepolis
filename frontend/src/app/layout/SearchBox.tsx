@@ -8,12 +8,15 @@ import { useNavigate } from 'react-router'
 import { MapPin, Search, X } from 'lucide-react'
 import PosterArt from '@/shared/ui/PosterArt'
 import { useMovies, usePopularMovies } from '@/app/queries'
-import { useAppStore } from '@/app/stores/app'
+import { appStore, useAppStore } from '@/app/stores/app'
+import { useServices } from '@/app/services'
+import { confirmComplexChange } from '@/features/checkout/orderGuard'
 import { toast } from '@/shared/feedback'
 import { normalizeText } from '@/shared/lib/text'
 import { cx } from '@/shared/lib/cx'
 import { STAGE_LABELS } from '@/domain/labels'
 import type { Complex, ComplexFormat, Movie } from '@/domain/models'
+import ComplexName from '@/shared/ui/ComplexName'
 import styles from './SearchBox.module.css'
 
 type Option =
@@ -37,6 +40,7 @@ export default function SearchBox({ mode = 'popover', className, onDone }: Props
   const selectedComplexIds = useAppStore(state => state.selectedComplexIds)
   const allFormats = useAppStore(state => state.allFormats)
   const addComplex = useAppStore(state => state.addComplex)
+  const { checkout } = useServices()
   const navigate = useNavigate()
   const listId = useId()
   const [term, setTermState] = useState('')
@@ -47,6 +51,13 @@ export default function SearchBox({ mode = 'popover', className, onDone }: Props
 
   const movies = useMovies(selectedComplexIds)
   const popular = usePopularMovies(selectedComplexIds, 5)
+  // La API no publica los formatos de cada cine: se juntan los de la cartelera (tipo de sala y proyección).
+  const formats = useMemo(() => {
+    if (allFormats.length) return allFormats
+    const seen = new Map<string, ComplexFormat>()
+    for (const movie of movies.data ?? []) for (const format of movie.formats ?? []) if (!seen.has(format.code)) seen.set(format.code, format)
+    return [...seen.values()].sort((a, b) => Number(a.kind === 'projection') - Number(b.kind === 'projection') || a.name.localeCompare(b.name))
+  }, [allFormats, movies.data])
 
   /** Cambiar el texto reinicia la opción resaltada. */
   function setTerm(value: string) {
@@ -61,20 +72,20 @@ export default function SearchBox({ mode = 'popover', className, onDone }: Props
     if (!searching) {
       return [
         { key: 'popular', title: 'Las más populares', options: (popular.data ?? []).slice(0, 5).map((movie, i) => movieOption(movie, i + 1)) },
-        { key: 'formats', title: 'Formatos en nuestros cines', options: allFormats.map(formatOption) }
+        { key: 'formats', title: 'Formatos en nuestros cines', options: formats.map(formatOption) }
       ].filter(group => group.options.length)
     }
     const foundMovies = (movies.data ?? [])
       .filter(movie => normalizeText(`${movie.title} ${movie.genres.join(' ')} ${movie.cast.map(person => person.name).join(' ')}`).includes(query))
       .slice(0, 6)
     const foundComplexes = complexes.filter(complex => normalizeText(`${complex.name} ${complex.city}`).includes(query)).slice(0, 6)
-    const foundFormats = allFormats.filter(format => normalizeText(format.name).includes(query))
+    const foundFormats = formats.filter(format => normalizeText(format.name).includes(query))
     return [
       { key: 'movies', title: 'Películas', options: foundMovies.map(movie => movieOption(movie, null)) },
       { key: 'complexes', title: 'Cines', options: foundComplexes.map((complex): Option => ({ kind: 'complex', key: `c-${complex.id}`, complex })) },
       { key: 'formats', title: 'Formatos', options: foundFormats.map(formatOption) }
     ].filter(group => group.options.length)
-  }, [searching, query, popular.data, movies.data, complexes, allFormats])
+  }, [searching, query, popular.data, movies.data, complexes, formats])
 
   const flat = groups.flatMap(group => group.options)
   const optionId = (option: Option) => `${listId}-${option.key}`
@@ -93,10 +104,13 @@ export default function SearchBox({ mode = 'popover', className, onDone }: Props
     onDone?.()
   }
 
-  function run(option: Option) {
+  async function run(option: Option) {
     if (option.kind === 'movie') {
       void navigate(`/peliculas/${option.movie.slug}`)
     } else if (option.kind === 'complex') {
+      const { selectedComplexIds: current, selectedCity } = appStore.getState()
+      const next = selectedCity && selectedCity !== option.complex.city ? [option.complex.id] : [...new Set([...current, option.complex.id])]
+      if (!await confirmComplexChange(next, checkout)) return
       const change = addComplex(option.complex.id)
       if (change === 'switched-city') toast(`Cambiamos tus cines a ${option.complex.name}, en ${option.complex.city}.`)
       else if (change === 'added') toast(`Agregamos ${option.complex.name} a tus cines.`)
@@ -120,7 +134,7 @@ export default function SearchBox({ mode = 'popover', className, onDone }: Props
       const option = flat[active] ?? (searching ? flat[0] : undefined)
       if (option) {
         event.preventDefault()
-        run(option)
+        void run(option)
       }
     } else if (event.key === 'Escape') {
       if (term) {
@@ -160,7 +174,7 @@ export default function SearchBox({ mode = 'popover', className, onDone }: Props
                   const index = flat.indexOf(option)
                   return (
                     <li key={option.key} id={optionId(option)} role="option" className={cx(styles.option, styles[option.kind], index === active && styles.active)}
-                      aria-selected={index === active} onMouseDown={event => event.preventDefault()} onMouseMove={() => setActive(index)} onClick={() => run(option)}>
+                      aria-selected={index === active} onMouseDown={event => event.preventDefault()} onMouseMove={() => setActive(index)} onClick={() => void run(option)}>
                       {option.kind === 'movie' && (
                         <>
                           {option.rank && <span className={styles.rank} aria-hidden="true">{option.rank}</span>}
@@ -176,7 +190,7 @@ export default function SearchBox({ mode = 'popover', className, onDone }: Props
                           <span className={styles.pin} aria-hidden="true"><MapPin size={18} /></span>
                           <span className={styles.text}>
                             <small className={styles.city}>{option.complex.city}</small>
-                            <strong>{option.complex.name}{selectedComplexIds.includes(option.complex.id) && <span className="badge">Elegido</span>}</strong>
+                            <strong><ComplexName complex={option.complex} />{selectedComplexIds.includes(option.complex.id) && <span className="badge">Elegido</span>}</strong>
                             {option.complex.formats.length > 0 && (
                               <span className={styles.complexFormats}>
                                 {option.complex.formats.map(format => <span key={format.code}>{format.name}</span>)}

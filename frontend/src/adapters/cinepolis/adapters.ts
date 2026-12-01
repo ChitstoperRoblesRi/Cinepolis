@@ -16,6 +16,7 @@
 import type { Services } from '@/domain/ports'
 import type { Bootstrap, Complex, Movie, Purchase, Quote, QuoteLine, QuoteRequest, Screening, Session } from '@/domain/models'
 import { ApiError, toApiError } from '@/shared/lib/errors'
+import { normalizeText } from '@/shared/lib/text'
 import { createApiClient, readToken, saveToken } from './client'
 import { createSalaHubClient, type HubLike } from './hub'
 import { CLUB_LEVELS, FAQ, HIGHLIGHTS, PAGES, promotions } from './content'
@@ -137,8 +138,15 @@ export function createCinepolisAdapters(transport: Transport): Services {
     return cached(productStore, complexId, PRODUCTS_TTL, async () => {
       const categories = await api.get<D.CategoriaDulceriaDto[]>('/dulceria', { query: { complejoId: Number(complexId) } })
       const entries = new Map<string, ProductEntry>()
-      for (const category of categories)
-        for (const dto of [...category.productos, ...category.combos]) entries.set(String(dto.productoId), { dto, category })
+      // La base tiene categorías repetidas que solo cambian en mayúsculas («Bebidas Frías» y «Bebidas frías»):
+      // se juntan en la primera para no partir los productos en dos pestañas.
+      const canonical = new Map<string, D.CategoriaDulceriaDto>()
+      for (const category of categories) {
+        const key = normalizeText(category.nombreCategoria)
+        if (!canonical.has(key)) canonical.set(key, category)
+        const shown = canonical.get(key)!
+        for (const dto of [...category.productos, ...category.combos]) entries.set(String(dto.productoId), { dto, category: shown })
+      }
       return entries
     })
   }
@@ -226,6 +234,18 @@ export function createCinepolisAdapters(transport: Transport): Services {
           .filter(screening => screening.status === 'on-sale' && (!wanted.size || wanted.has(screening.complexId)))
           .map(screening => screening.businessDate)
         return [...new Set(dates)].sort()
+      },
+
+      async listMovieDates(complexIds, signal) {
+        const wanted = new Set(complexIds)
+        const result: Record<string, string[]> = {}
+        for (const movie of await billboard(complexIds, undefined, signal)) {
+          const dates = index(movie.peliculaId, movie.formatos)
+            .filter(screening => screening.status === 'on-sale' && (!wanted.size || wanted.has(screening.complexId)))
+            .map(screening => screening.businessDate)
+          if (dates.length) result[String(movie.peliculaId)] = [...new Set(dates)].sort()
+        }
+        return result
       }
     },
 

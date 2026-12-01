@@ -5,15 +5,17 @@ import AppFooter from '@/app/layout/AppFooter'
 import FeedbackHost from '@/app/layout/FeedbackHost'
 import ComplexPicker from '@/app/layout/ComplexPicker'
 import CineLoader from '@/shared/ui/CineLoader'
-import { useConfig } from '@/app/services'
+import { useConfig, useServices } from '@/app/services'
 import { appStore } from '@/app/stores/app'
 import { blockReason, confirmLeave, type BlockReason } from '@/app/navigation'
+import { checkoutTarget, confirmOpenScreening } from '@/features/checkout/orderGuard'
 import type { RouteHandle } from '@/app/router'
 import styles from './App.module.css'
 
 /** Esqueleto: encabezado, contenido, pie y ventanas globales. */
 export default function App() {
   const config = useConfig()
+  const services = useServices()
   const location = useLocation()
   const matches = useMatches()
   // Cada vista se descarga al visitarla; mientras llega otra página se muestra el logo.
@@ -41,13 +43,17 @@ export default function App() {
       return
     }
     let active = true
-    void confirmLeave().then(ok => {
+    // Si el usuario conserva sus boletos, se queda en la página donde estaba.
+    const decide = reason.current === 'replace-order'
+      ? confirmOpenScreening(checkoutTarget(blocker.location.pathname) ?? '', services)
+      : confirmLeave()
+    void decide.then(ok => {
       if (!active) return
       if (ok) blocker.proceed()
       else blocker.reset()
     })
     return () => { active = false }
-  }, [blocker])
+  }, [blocker, services])
 
   return (
     <>

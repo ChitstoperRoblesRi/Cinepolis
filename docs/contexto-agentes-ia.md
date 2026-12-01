@@ -292,13 +292,16 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 - Cines de una sola ciudad a la vez; se permite no tener cine, y al abrir una película se pide elegirlo.
 - Filtros de selección múltiple: dentro de un grupo se suman; entre grupos se cumplen todos.
 - La dulcería se reutiliza dentro de la compra de boletos.
+- Sin folio para alimentos: cada compra se identifica por su QR y se pueden comprar solo alimentos. La Dulcería usa el cine de la compra en curso o el primero de la barra.
+- Todo el carrito es de un solo cine. Con boletos o con alimentos, elegir otro cine (o abrir una función de otro cine) pide confirmar y vacía el carrito. Abrir otra función avisa sin salir de la página. Al entrar a la Dulcería solo queda elegido el primer cine.
+- Las opciones que no son obligatorias se pueden dejar sin elegir.
+- Los cines VIP se muestran sin «VIP» en el nombre y con un distintivo al final, como en cinepolis.com.
+- Carrusel del inicio: tráiler en silencio en pantallas anchas e imagen en celular. «En otros días» (películas con funciones solo en días posteriores) va en Inicio y Cartelera.
 - Mezcla de sabores limitada por tamaño, cobrando solo el extra más caro.
 - Colores de ocupación: menos de 25 % azul, menos de 50 % verde, menos de 75 % naranja y 75 % o más rojo. Hoy no se muestran porque la API no envía la ocupación.
 - Marca Cinépolis con aviso de prototipo no oficial.
 
 **Definidas en los borradores, pendientes de soporte en la API** (no implementarlas sin acordarlo con backend):
-- Comprar alimentos en línea exige el folio de los boletos del mismo complejo; el folio sirve para varios pedidos hasta que termina la función, y los productos no tienen folio propio.
-- El folio se valida automáticamente al completarlo, sin botón de validar.
 - El inventario lo registra el personal del complejo.
 - Cancelación hasta 60 minutos antes de la función.
 - Promociones como 2×1 los martes, y los beneficios por nivel del Club (precios especiales, descuentos, 2×1 de cumpleaños). Hoy son informativos y no se aplican al cobro.
@@ -314,7 +317,7 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 | Configuración en tiempo de ejecución (`/config.json`) | La misma compilación sirve en cualquier ambiente. |
 | Una sola conexión al hub, compartida por el mapa y los apartados | Los apartados de la API pertenecen a la conexión. |
 | Simulador que imita la API del equipo, no un contrato propio | Lo probado en `mock` ejercita el mismo adaptador que producción. |
-| Carteles de película hechos con degradados, sin videos; los productos sí usan la imagen de la API | Decisión del responsable del frontend. Las imágenes de productos vienen del CDN público de Cinépolis; si no hay URL o no carga, se muestra la tarjeta de color. Si el proyecto no debe depender de ese dominio, hay que copiarlas a un almacenamiento propio. |
+| Carteles de película con la imagen de la API (degradado si falta) y tráiler solo en el carrusel de pantallas anchas; los productos usan la imagen de la API | Decisión del responsable del frontend. Las imágenes de productos vienen del CDN público de Cinépolis; si no hay URL o no carga, se muestra la tarjeta de color. Si el proyecto no debe depender de ese dominio, hay que copiarlas a un almacenamiento propio. |
 | Accesibilidad: `<dialog>`, mapa de asientos navegable con flechas, enlace para saltar al contenido y "reducir movimiento" | Requisito de calidad. |
 
 ---
@@ -354,6 +357,11 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 8. **Club:** confirmar que la base actualiza `puntos_acumulados` y `visitas_semestre_actual` al comprar; publicar `GET /club/niveles` y un historial de puntos; aplicar los beneficios por nivel al cobro.
 9. **Apartado por sesión:** hoy vive en el `ConnectionId`; al recargar se pierden los boletos del carrito.
 10. **Códigos promocionales de alimentos** en la cotización y el checkout.
+11. **Banners promocionales:** publicar `banner_promo` para el carrusel (`docs/solicitud-endpoint-banner-promo.md`).
+12. **Imagen por catálogo:** el catálogo VIP comparte productos con el tradicional y hereda sus imágenes; la imagen vive en `producto_dulceria`.
+13. **Íconos de opciones:** publicar `modificador_opcion.imagen_url`.
+14. **Asientos ocupados:** todos los asientos tienen `estado = 'disponible'`; el frontend ya pinta los ocupados.
+15. **Catálogo de productos** desactualizado (lo actualiza el responsable de la base).
 
 ### Del frontend
 
@@ -364,7 +372,7 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 ### Preguntas abiertas para el equipo
 
 1. ¿El modelo de base es definitivo?
-2. ¿Se implementarán el folio para alimentos, el inventario por complejo y las cancelaciones, o se descartan?
+2. ¿Se implementarán el inventario por complejo y las cancelaciones, o se descartan? (El folio para alimentos se descartó: la compra se identifica por su QR.)
 3. ¿Hay autorización para usar identificadores de la API de Cinépolis (Vista)?
 4. ¿Quién construye la taquilla, el control de acceso y la herramienta del personal de dulcería?
 5. ¿Cuándo se integra el sistema de gestión y con qué endpoints?

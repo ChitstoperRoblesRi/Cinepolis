@@ -6,6 +6,7 @@
 import type { Location } from 'react-router'
 import { appStore } from './stores/app'
 import { handleFor } from './router'
+import { checkoutTarget, needsOpenConfirm } from '@/features/checkout/orderGuard'
 
 type LeaveGuard = () => Promise<boolean>
 let leaveGuard: LeaveGuard | null = null
@@ -15,7 +16,7 @@ export function setLeaveGuard(guard: LeaveGuard | null) {
   leaveGuard = guard
 }
 
-export type BlockReason = 'leave' | 'needs-complex' | null
+export type BlockReason = 'leave' | 'needs-complex' | 'replace-order' | null
 
 /**
  * Por qué se detiene una navegación. La primera carga (un enlace directo) no pasa por aquí: la vista pide el cine.
@@ -24,6 +25,10 @@ export type BlockReason = 'leave' | 'needs-complex' | null
 export function blockReason(current: Location, next: Location): BlockReason {
   if (current.pathname === next.pathname) return null
   if (leaveGuard) return 'leave'
+  // Otra función con boletos en el carrito, o alimentos que pueden ser de otro cine:
+  // se pregunta antes de salir de la página actual.
+  const target = checkoutTarget(next.pathname)
+  if (target && needsOpenConfirm(target)) return 'replace-order'
   const toMovie = /^\/peliculas\/[^/]+\/?$/.test(next.pathname)
   if (toMovie && !handleFor(current.pathname).focused && !appStore.getState().selectedComplexIds.length) return 'needs-complex'
   return null

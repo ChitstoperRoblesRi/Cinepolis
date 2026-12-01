@@ -14,6 +14,7 @@ export const keys = {
   screenings: (complexIds: string[], date: string, movieId?: string) => ['screenings', complexIds, date, movieId ?? 'all'] as const,
   screeningDates: (movieId: string, complexIds: string[]) => ['screening-dates', movieId, complexIds] as const,
   screening: (id: string) => ['screening', id] as const,
+  movieDates: (complexIds: string[]) => ['movie-dates', complexIds] as const,
   products: (complexId: string) => ['products', complexId] as const,
   purchases: () => ['purchases'] as const,
   purchase: (id: string) => ['purchase', id] as const,
@@ -62,6 +63,16 @@ export function useScreenings(complexIds: string[], date: string, movieId?: stri
     placeholderData: keepPreviousData,
     // La ocupación cambia con las ventas: se refresca cada minuto mientras la vista está abierta.
     refetchInterval: 60_000
+  })
+}
+
+/** Fechas con funciones de cada película en esos cines: sirve para mostrar las que se proyectan otros días. */
+export function useMovieDates(complexIds: string[]) {
+  const { catalog } = useServices()
+  return useQuery({
+    queryKey: keys.movieDates(complexIds),
+    queryFn: ({ signal }) => catalog.listMovieDates(complexIds, signal),
+    enabled: complexIds.length > 0
   })
 }
 

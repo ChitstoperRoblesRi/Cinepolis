@@ -1,12 +1,13 @@
 /**
- * Portada con cartel pequeño y fondo animado del color de la película.
- * Sin imágenes ni video: cuando existan, el fondo usará `backdropUrl` y el tráiler un video propio.
+ * Portada con cartel pequeño y, de fondo, el tráiler (pantallas anchas) o la imagen de la película (celular).
+ * Sin tráiler ni imagen queda el fondo animado del color de la película.
  */
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { ChevronLeft, ChevronRight, Pause, Play, Ticket } from 'lucide-react'
 import PosterArt from '@/shared/ui/PosterArt'
 import QuickBuy from './QuickBuy'
+import HeroMedia from './HeroMedia'
 import { appStore } from '@/app/stores/app'
 import { STAGE_LABELS, durationLabel } from '@/domain/labels'
 import type { Movie } from '@/domain/models'
@@ -50,6 +51,7 @@ export default function HeroCarousel({ movies }: { movies: Movie[] }) {
       <section className={styles.hero} style={{ '--hero-accent': movie.accent } as CSSProperties} aria-roledescription="carrusel" aria-label="Destacados">
         <div className={styles.backdrop} aria-hidden="true">
           <span className={`${styles.orb} ${styles.a}`} /><span className={`${styles.orb} ${styles.b}`} /><span className={`${styles.orb} ${styles.c}`} />
+          <HeroMedia movie={movie} />
         </div>
         <div className={styles.shade} aria-hidden="true" />
         <div key={movie.id} className={`container ${styles.content}`} aria-roledescription="diapositiva" aria-label={`${index + 1} de ${count}`}>

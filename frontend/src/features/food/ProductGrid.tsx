@@ -7,17 +7,17 @@ import { cx } from '@/shared/lib/cx'
 import styles from './ProductGrid.module.css'
 
 /** Imagen del producto; si no hay o no carga, la tarjeta de color con la inicial. */
-export function ProductArt({ product }: { product: Product }) {
+export function ProductArt({ product, className }: { product: Product; className?: string }) {
   const [failed, setFailed] = useState<string | null>(null)
   const src = product.imageUrl && product.imageUrl !== failed ? product.imageUrl : null
   if (src) {
     return (
-      <div className={cx(styles.art, styles.photo)} aria-hidden="true">
+      <div className={cx(styles.art, styles.photo, className)} aria-hidden="true">
         <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
       </div>
     )
   }
-  return <div className={styles.art} style={{ '--hue': hashHue(product.category.code) } as CSSProperties} aria-hidden="true">{product.name.slice(0, 1)}</div>
+  return <div className={cx(styles.art, className)} style={{ '--hue': hashHue(product.category.code) } as CSSProperties} aria-hidden="true">{product.name.slice(0, 1)}</div>
 }
 
 export default function ProductGrid({ products, onChoose }: { products: Product[]; onChoose: (product: Product) => void }) {

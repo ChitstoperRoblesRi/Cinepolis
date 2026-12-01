@@ -19,6 +19,7 @@ import { errorMessage } from '@/shared/lib/messages'
 import { serverNow } from '@/shared/lib/clock'
 import { session } from '@/shared/lib/storage'
 import { PENDING_TICKET_CODE_KEY } from './selection'
+import ComplexName from '@/shared/ui/ComplexName'
 import styles from './FoodCheckoutView.module.css'
 
 type Pickup = 'before' | 'during'
@@ -138,7 +139,7 @@ export default function FoodCheckoutView() {
             : (
               <>
                 <div className={styles.panel}>
-                  <p>Recoges en <strong>{complex?.name}</strong></p>
+                  <p>Recoges en <strong><ComplexName complex={complex} /></strong></p>
                   {needsTicketCode && complexId
                     ? <TicketCodeInput complexId={complexId} initial={pendingCode} grant={grant} onValidated={setGrant} />
                     : <p className="notice">Tu pedido no requiere folio. Lo recoges con el nombre y correo de la compra.</p>}

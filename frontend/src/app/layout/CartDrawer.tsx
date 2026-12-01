@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Armchair, MapPin, Pencil, ShoppingCart, Trash2 } from 'lucide-react'
 import BaseDialog from '@/shared/ui/BaseDialog'
+import ComplexName from '@/shared/ui/ComplexName'
 import CountdownTimer from '@/shared/ui/CountdownTimer'
 import EditableOrderLines from '@/features/food/EditableOrderLines'
 import {
@@ -24,7 +25,7 @@ import styles from './CartDrawer.module.css'
 
 export default function CartDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { lines, complexId, needsTicketCode, estimateCents, setQuantity } = useCartStore(state => state)
-  const complexName = useAppStore(state => complexId ? state.complexById(complexId)?.name : null)
+  const complex = useAppStore(state => complexId ? state.complexById(complexId) : undefined)
   const order = useActiveOrder()
   const navigate = useNavigate()
   const empty = !lines.length && !order
@@ -53,7 +54,7 @@ export default function CartDrawer({ open, onClose }: { open: boolean; onClose: 
             {lines.length > 0 && (
               <section className={styles.section} aria-labelledby="carrito-dulceria">
                 <h3 id="carrito-dulceria">Dulcería</h3>
-                <p className={styles.where}>Recoges en <strong>{complexName}</strong></p>
+                <p className={styles.where}>Recoges en <strong><ComplexName complex={complex} /></strong></p>
                 <EditableOrderLines lines={lines} complexId={complexId} onQuantity={setQuantity} onReplace={(key, line) => cartStore.getState().replace(key, line)} />
                 {needsTicketCode && <p className={`notice ${styles.notice}`}>Para recoger alimentos necesitarás el folio de tus boletos de este complejo.</p>}
                 <div className={styles.total}><span>Total estimado</span><strong>{formatMoney(estimateCents)}</strong></div>
@@ -69,7 +70,8 @@ export default function CartDrawer({ open, onClose }: { open: boolean; onClose: 
 
 function TicketOrder({ order, go, onClose }: { order: ActiveOrder; go: (path: string) => void; onClose: () => void }) {
   const { checkout } = useServices()
-  const timeZone = useAppStore(state => state.complexById(order.complexId)?.timeZone)
+  const orderComplex = useAppStore(state => state.complexById(order.complexId))
+  const timeZone = orderComplex?.timeZone
   const [busy, setBusy] = useState(false)
   const setItemQuantity = (key: string, quantity: number) => setOrderItems(quantity <= 0
     ? order.items.filter(item => item.key !== key)
@@ -124,7 +126,7 @@ function TicketOrder({ order, go, onClose }: { order: ActiveOrder; go: (path: st
         <CountdownTimer until={new Date(order.expiresAt)} onExpired={expired} tone="light" />
       </div>
       <div className={styles.function}>
-        <p><MapPin size={15} aria-hidden="true" /> <strong>{order.complexName}</strong></p>
+        <p><MapPin size={15} aria-hidden="true" /> <strong>{orderComplex ? <ComplexName complex={orderComplex} /> : order.complexName}</strong></p>
         <p className="muted">{formatDateTime(new Date(order.startsAt), timeZone)} · {order.room}</p>
         <button type="button" className={styles.link} onClick={changeFunction}><Pencil size={14} /> Cambiar cine u horario</button>
       </div>

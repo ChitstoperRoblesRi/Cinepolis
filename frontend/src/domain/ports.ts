@@ -32,6 +32,8 @@ export interface CatalogPort {
   getScreening(id: Id, signal?: AbortSignal): Promise<Screening>
   /** Fechas con funciones a la venta de una película, o de toda la cartelera si `movieId` es null. */
   listScreeningDates(movieId: Id | null, complexIds: Id[], signal?: AbortSignal): Promise<string[]>
+  /** Fechas con funciones a la venta de cada película en esos cines (id de película → fechas ordenadas). */
+  listMovieDates(complexIds: Id[], signal?: AbortSignal): Promise<Record<Id, string[]>>
 }
 
 export interface SeatsPort {

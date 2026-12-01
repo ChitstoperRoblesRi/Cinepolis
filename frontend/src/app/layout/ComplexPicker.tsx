@@ -8,9 +8,12 @@ import { useNavigate } from 'react-router'
 import { Check, MapPin, Search, X } from 'lucide-react'
 import BaseDialog from '@/shared/ui/BaseDialog'
 import { useAppStore } from '@/app/stores/app'
+import { useServices } from '@/app/services'
+import { confirmComplexChange } from '@/features/checkout/orderGuard'
 import { normalizeText } from '@/shared/lib/text'
 import { cx } from '@/shared/lib/cx'
 import type { Complex } from '@/domain/models'
+import ComplexName from '@/shared/ui/ComplexName'
 import styles from './ComplexPicker.module.css'
 
 export default function ComplexPicker() {
@@ -20,6 +23,7 @@ export default function ComplexPicker() {
   const selectedCity = useAppStore(state => state.selectedCity)
   const pendingPath = useAppStore(state => state.pendingPath)
   const { complexById, selectComplexes, closePicker } = useAppStore(state => state)
+  const { checkout } = useServices()
   const navigate = useNavigate()
   const searchInput = useRef<HTMLInputElement>(null)
 
@@ -77,8 +81,10 @@ export default function ComplexPicker() {
     ? (continuing ? 'Elige al menos un cine' : 'Ver todos los cines')
     : (continuing ? 'Ver horarios' : 'Aplicar')
 
-  function apply() {
+  async function apply() {
     if (continuing && !draft.length) return
+    // Con boletos en el carrito, elegir otro cine pide confirmar en este momento y cancela el carrito.
+    if (!await confirmComplexChange(draft, checkout)) return
     const then = pendingPath
     selectComplexes(draft)
     closePicker()
@@ -97,7 +103,7 @@ export default function ComplexPicker() {
           {draft.length > 0 && (
             <button type="button" className="btn btn-ghost btn-small" onClick={() => { setDraft([]); setSwitchedTo(null) }}>Quitar todos</button>
           )}
-          <button type="button" className="btn btn-primary" disabled={continuing && !draft.length} onClick={apply}>{applyLabel}</button>
+          <button type="button" className="btn btn-primary" disabled={continuing && !draft.length} onClick={() => void apply()}>{applyLabel}</button>
         </div>
       )}>
       <div className={styles.searchArea}>
@@ -126,7 +132,7 @@ export default function ComplexPicker() {
             <label key={complex.id} className={cx(styles.option, draft.includes(complex.id) && styles.checked)}>
               <input type="checkbox" checked={draft.includes(complex.id)} onChange={event => toggle(complex, event.target.checked)} />
               <span className={styles.copy}>
-                <strong>{complex.name}</strong>
+                <strong><ComplexName complex={complex} /></strong>
                 {complex.formats.length > 0 && (
                   <span className={styles.formats}>
                     {complex.formats.map(format => <span key={format.code} className={styles.format}>{format.name}</span>)}

@@ -13,6 +13,7 @@ import { appStore, useAppStore } from '@/app/stores/app'
 import { STAGE_LABELS, durationLabel } from '@/domain/labels'
 import { formatDate } from '@/shared/lib/datetime'
 import type { Screening } from '@/domain/models'
+import ComplexName from '@/shared/ui/ComplexName'
 import styles from './MovieView.module.css'
 
 export default function MovieView() {
@@ -105,7 +106,7 @@ export default function MovieView() {
         <div className={styles.scheduleHead}>
           <h2 id="horarios">Horarios</h2>
           {hasComplexes && (
-            <p className={styles.where}><MapPin size={15} aria-hidden="true" /> {selectedComplexes.map(complex => complex.name).join(' · ')}
+            <p className={styles.where}><MapPin size={15} aria-hidden="true" /> {selectedComplexes.map((complex, index) => <span key={complex.id}>{index > 0 && ' · '}<ComplexName complex={complex} /></span>)}
               <button type="button" className={styles.link} onClick={() => askForComplexes()}>Cambiar</button>
             </p>
           )}

@@ -87,7 +87,7 @@ Se trajeron los commits `d213c` y `b94e5` de la rama `feat/animaciones-menu` del
 | «Salir» de la compra reemplaza la entrada del historial; «Volver» en la ficha lleva al inicio si vienes de una compra. | Igual. |
 | La barra de fechas centra el día sin mover la página. | Igual. |
 | Números en cada asiento y números de columna arriba y abajo del mapa. | Igual (`seatLabels.ts`, con prueba). |
-| La dulcería abre en el cine de los últimos boletos (`cp-last-ticket`). | El ticket de la API no trae el id del complejo: se busca por nombre en el catálogo. |
+| La dulcería abre en el cine de los últimos boletos (`cp-last-ticket`). | Reemplazado en `feat/ajustes-revision-cinepolis`: la Dulcería usa el cine de la compra en curso o el primero de la barra. |
 | La pantalla de carga acelera cuando el sitio está listo. | Igual. |
 | En el paso Alimentos se quita «¿Cuándo los recoges?» y se agrega un código promocional. | La API no tiene códigos: el adaptador responde «Los códigos promocionales aún no se aplican en compras en línea.», como con las promociones. |
 | Una película por fila en la cartelera y botón «Filtros» en el inicio y en la ficha. | Igual. |
@@ -100,6 +100,37 @@ Se trajeron los commits `d213c` y `b94e5` de la rama `feat/animaciones-menu` del
 | Dulcería con folio cancelado. | No aplica: la API del equipo no pide folio para alimentos. |
 
 Verificado con `npm run check` (79 pruebas en 17 archivos) y en el navegador en modo `mock`: menú desplegable, números de asiento, pestañas de horario, código promocional con su aviso, carrito con boletos y alimentos tras salir de la compra, alimentos de la Dulcería sumados a esa compra, aviso al recargar y Próximamente. **No probado contra la API real.**
+
+## Ajustes de la revisión contra cinepolis.com (rama `feat/ajustes-revision-cinepolis`)
+
+| Punto | Cambio |
+|---|---|
+| Nombres de cine | `complexDisplayName` quita «Cinépolis» y «VIP» del nombre de la API y corrige acentos; `ComplexName` agrega el distintivo **VIP** al final, como en el sitio oficial. |
+| Regla de negocio: sin folio | Los alimentos ya no piden folio: cada compra se identifica por su QR y se pueden comprar solo alimentos. Se quitó `lastTicket.ts` (la clave `cp-last-ticket` ya no se escribe). |
+| Dulcería | Usa el cine de la compra en curso o, si no hay, el primero de la barra; ya no tiene el selector «¿En qué complejo recoges?». Las categorías repetidas de la API («Bebidas Calientes» y «Bebidas calientes») se juntan. |
+| Alimentos en la compra | Se quitó «Agregado a tu compra»: los alimentos se editan en el resumen (`OrderSummary` con `foodEditor`). Las partes de cada producto van como viñetas. |
+| Un solo cine con boletos | Con boletos en el carrito la barra muestra solo ese cine. Elegir otro desde la barra, el selector o el buscador pide confirmar y vacía el carrito (`orderGuard.ts`). |
+| Cambiar de función | Abrir otra función con boletos en el carrito avisa en la página actual (bloqueo `replace-order`); «Conservar mis boletos» ya no lleva a la compra anterior. |
+| Tráiler en el carrusel | `HeroMedia` reproduce el tráiler (`.mp4`) en silencio en pantallas de 768 px o más; en celular, con «reducir movimiento» o con ahorro de datos, muestra la imagen. La CSP agrega `media-src` para el CDN de Cinépolis. |
+| Otros días | Inicio y Cartelera listan «En otros días»: películas sin funciones el día elegido pero con funciones después, con su próxima fecha (`listMovieDates`). |
+| Formatos en el buscador | Si los complejos no traen formatos, se toman de las películas (`formatsOf`). |
+| Mega menú de Dulcería | Muestra productos destacados con imagen (del catálogo VIP o tradicional según el cine) y las categorías. |
+| Imágenes del mega menú | La imagen toma el ancho de la tarjeta (antes tenía alto fijo y tapaba a las vecinas). |
+| Alimentos de un solo cine | Con alimentos en el carrito (sin boletos), elegir otro cine o abrir una función de otro cine pide confirmar y vacía el carrito (`confirmOpenScreening`). Una función del mismo cine abre sin aviso. |
+| Dulcería con un cine | Al entrar a la Dulcería solo queda elegido el primer cine de la barra. |
+| Opciones opcionales | Una opción única que no es obligatoria se quita tocándola otra vez, así que se puede dejar sin elegir. |
+| Personalizador | La imagen del producto va arriba de la ventana, con el nombre debajo, como en el sitio oficial. |
+| Resúmenes con muchos productos | La lista de alimentos de la Dulcería y del resumen de la compra se desplaza sola, sin mover la página (solo en pantallas anchas). |
+
+Verificado con `npm run check` (82 pruebas en 19 archivos); en el navegador con la API real (nombres, distintivo VIP, tráiler, imagen en 375 px, Dulcería, menú, buscador y «En otros días») y en modo `mock` (carrito de un solo cine, aviso al cambiar de cine, aviso al cambiar de función sin salir de la página, alimentos en el resumen con viñetas).
+
+### Pendientes de la revisión que dependen de backend o de datos
+
+1. **Banners promocionales en el carrusel:** falta el endpoint; ver `docs/solicitud-endpoint-banner-promo.md`.
+2. **Imágenes VIP:** 31 productos se comparten entre catálogos y el VIP usa las imágenes tradicionales, porque la imagen vive en `producto_dulceria`. Hace falta una imagen por catálogo (cambio de base, sin autorizar).
+3. **Íconos de opciones del personalizador:** `modificador_opcion.imagen_url` existe en la base, pero la API no lo publica.
+4. **Asientos ocupados:** todos los asientos de las 43 funciones tienen `estado = 'disponible'`. El frontend sí pinta los ocupados (probado en `mock`); la ocupación del sitio oficial viene de las ventas reales de Cinépolis, que la base no tiene.
+5. **Productos faltantes:** el responsable de la base aún no actualiza el catálogo de productos.
 
 ## Simulador (fase 1 de la refactorización)
 
@@ -178,7 +209,7 @@ Diferencias con el simulador anterior:
    - La cancelación se hace en taquilla.
    - El reintento de pago solo se protege en el navegador.
    - La ficha muestra como "Estreno" la primera fecha programada, porque la API no publica la fecha de estreno.
-7. **Formatos por complejo.** `Complex.formats` llega vacío. El filtro por formato del buscador y del selector de cines no tiene opciones.
+7. **Formatos por complejo.** `Complex.formats` llega vacío. El buscador toma los formatos de las películas; el filtro por formato del selector de cines sigue sin opciones.
 8. **Categorías de película.** Las 30 películas tienen `categoria = 'Cartelera'` y ninguna función tiene `es_preventa`. Por eso "Estreno", "Preventa" y "Próximamente" salen vacías, y una película que empieza en dos semanas aparece como "En cartelera". Se corrige con los datos de `pelicula.categoria` y `funcion.es_preventa`.
 9. **Club.**
    - **Saldo y visitas.** El checkout lee `cuenta_club.puntos_acumulados` y solo inserta en `detalle_puntos`. En el repositorio nada actualiza `puntos_acumulados` ni `visitas_semestre_actual`. Si la base no tiene un trigger que lo haga, el saldo y el nivel no cambian al comprar, aunque los movimientos sí aparezcan. Hay que confirmarlo en la base.

@@ -1,5 +1,6 @@
 /** Personalización de un producto con las reglas del catálogo (mínimo, máximo y opciones). */
 import { useState } from 'react'
+import { X } from 'lucide-react'
 import BaseDialog from '@/shared/ui/BaseDialog'
 import QuantityStepper from '@/shared/ui/QuantityStepper'
 import { formatMoney } from '@/shared/lib/money'
@@ -59,6 +60,12 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
     if (next && product) setChoices(fitChoices(product, next))
   }
 
+  /** Una opción única que no es obligatoria se quita al tocarla otra vez (un radio no lo hace solo). */
+  function unpick(rule: ModifierRule, optionId: string) {
+    if (rule.max !== 1 || rule.min > 0 || !picked(rule.id).includes(optionId) || !product) return
+    setChoices(fitChoices(product, { ...choices, [rule.id]: [] }))
+  }
+
   function add() {
     setTouched(true)
     if (!product || !ready) return
@@ -74,7 +81,7 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
 
   return (
     <BaseDialog open={!!product} label={product ? `${editing ? 'Editar' : 'Personalizar'} ${product.name}` : 'Personalizar'} onClose={onClose}
-      header={<h2>{editing ? `Editar ${product?.name ?? ''}` : product?.name}</h2>}
+      hideClose
       footer={
         <div className={styles.footer}>
           <p className={styles.same}>
@@ -90,7 +97,11 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
       }>
       {product && (
         <>
-          <div className={styles.banner} aria-hidden="true"><span>{product.category.name}</span></div>
+          <div className={styles.top}>
+            <ProductPicture product={product} />
+            <button type="button" className={styles.close} aria-label="Cerrar" onClick={onClose}><X size={20} /></button>
+          </div>
+          <h2 className={styles.name}>{editing ? `Editar ${product.name}` : product.name}</h2>
           <p className={styles.description}>{product.description}</p>
           {product.rules.map(rule => {
             const problem = touched ? ruleProblem(rule, choices[rule.id] ?? [], limit(rule)) : ''
@@ -100,6 +111,7 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                   {rule.title}
                   <small>{rule.min > 0 ? 'Obligatorio' : 'Opcional'}{rule.max > 1 ? ` · hasta ${limit(rule)}` : ''}</small>
                 </legend>
+                {rule.max === 1 && rule.min === 0 && <p className={styles.hint}>Puedes dejarlo sin elegir: toca otra vez la opción para quitarla.</p>}
                 {rule.allowSplit && <p className={styles.hint}>Si eliges dos, te servimos mitad y mitad.</p>}
                 <div className={styles.options}>
                   {rule.options.map(option => {
@@ -108,7 +120,7 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                     return (
                       <label key={option.id} className={cx(styles.option, checked && styles.checked, off && styles.off)}>
                         <input type={rule.max === 1 ? 'radio' : 'checkbox'} name={rule.id} checked={checked}
-                          disabled={off} aria-disabled={off} onChange={() => toggle(rule, option.id)} />
+                          disabled={off} aria-disabled={off} onChange={() => toggle(rule, option.id)} onClick={() => unpick(rule, option.id)} />
                         <span>{option.name}</span>
                         {option.extraCents > 0 && <small>+{formatMoney(option.extraCents)}</small>}
                         {!option.available && <small>Agotado</small>}
@@ -125,4 +137,12 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
       )}
     </BaseDialog>
   )
+}
+
+/** Imagen del producto arriba de la ventana, como en el sitio oficial; sin imagen, la franja con la categoría. */
+function ProductPicture({ product }: { product: Product }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  const src = product.imageUrl && product.imageUrl !== failed ? product.imageUrl : null
+  if (src) return <img className={styles.picture} src={src} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
+  return <div className={styles.banner} aria-hidden="true"><span>{product.category.name}</span></div>
 }

@@ -8,6 +8,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { ArrowRight, ChevronDown } from 'lucide-react'
 import PosterArt from '@/shared/ui/PosterArt'
+import { ProductArt } from '@/features/food/ProductGrid'
+import { useActiveOrder } from '@/features/checkout/activeOrder'
+import { formatMoney } from '@/shared/lib/money'
+import type { Product } from '@/domain/models'
 import { useClubProgram, useMovies, useProducts, usePromotions } from '@/app/queries'
 import { useAppStore } from '@/app/stores/app'
 import { STAGE_LABELS } from '@/domain/labels'
@@ -136,22 +140,42 @@ function MoviesPanel() {
   )
 }
 
+/**
+ * Dulcería del cine elegido (o el de los boletos del carrito): un producto destacado por categoría, con la
+ * imagen de ese catálogo, y debajo las categorías. Un cine VIP muestra su propio catálogo.
+ */
 function FoodPanel() {
-  const complexId = useAppStore(state => state.primaryComplex?.id ?? null)
+  const order = useActiveOrder()
+  const complexId = useAppStore(state => order?.complexId ?? state.primaryComplex?.id ?? null)
   const products = useProducts(complexId)
   const seen = new Map<string, string>()
-  for (const product of products.data ?? []) seen.set(product.category.code, product.category.name)
+  const featured: Product[] = []
+  for (const product of products.data ?? []) {
+    if (!seen.has(product.category.code)) {
+      seen.set(product.category.code, product.category.name)
+      const pick = (products.data ?? []).find(item => item.category.code === product.category.code && item.available && item.imageUrl)
+      if (pick && featured.length < 6) featured.push(pick)
+    }
+  }
   const categories = seen.size ? [...seen].map(([code, name]) => ({ code, name })) : FOOD_CATEGORIES
   return (
     <>
-      <Cards>
+      {featured.length > 0 && (
+        <Cards>
+          {featured.map(product => (
+            <Link key={product.id} to={`/dulceria?categoria=${product.category.code}`} className={styles.movie}>
+              <ProductArt product={product} className={styles.productArt} />
+              <strong>{product.name}</strong>
+              <small>{product.category.name} · desde {formatMoney(product.basePriceCents)}</small>
+            </Link>
+          ))}
+        </Cards>
+      )}
+      <div className={styles.chips}>
         {categories.map(category => (
-          <Link key={category.code} to={`/dulceria?categoria=${category.code}`} className={styles.tile}>
-            <span className={styles.initial} aria-hidden="true">{category.name[0]}</span>
-            <strong>{category.name}</strong>
-          </Link>
+          <Link key={category.code} to={`/dulceria?categoria=${category.code}`} className={styles.chip}>{category.name}</Link>
         ))}
-      </Cards>
+      </div>
       <Footer to="/dulceria" label="Ir a la dulcería" />
     </>
   )

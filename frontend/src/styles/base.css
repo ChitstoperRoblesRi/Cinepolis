@@ -122,6 +122,8 @@ ul[role='list'], ol[role='list'] { padding: 0; list-style: none; }
   display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 8px;
   background: var(--accent-soft); color: var(--blue); font: 700 11px var(--font-title); letter-spacing: .02em;
 }
+/* Distintivo VIP junto al nombre del cine, como en el sitio oficial. */
+.vip-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #0b0f1a; color: #fff; font: 800 10px/1.6 var(--font-title); letter-spacing: .06em; vertical-align: middle; }
 .badge-rating { border: 1px solid currentColor; background: transparent; }
 
 .notice { padding: 12px 14px; border-radius: var(--radius-m); background: var(--accent-soft); color: #204a89; font-size: 14px; }

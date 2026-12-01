@@ -13,14 +13,15 @@ import TicketTypePicker from './TicketTypePicker'
 import PromoCodeField from './PromoCodeField'
 import { promotionApplies } from './promotions'
 import ShowtimeTabs from './ShowtimeTabs'
-import { STEPS, readSaved, seedCheckout, useCheckout, type Step } from './useCheckout'
+import { STEPS, seedCheckout, useCheckout, type Step } from './useCheckout'
 import { activeOrderStore, clearActiveOrder, currentOrder } from './activeOrder'
+import { confirmOpenScreening, needsOpenConfirm } from './orderGuard'
 import BaseSelect from '@/shared/ui/BaseSelect'
 import CountdownTimer from '@/shared/ui/CountdownTimer'
 import StateView from '@/shared/ui/StateView'
 import { useClubMembership, usePromotions, useScreening, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
-import { useAppStore } from '@/app/stores/app'
+import { appStore, useAppStore } from '@/app/stores/app'
 import { confirmAction, toast } from '@/shared/feedback'
 import { formatMoney } from '@/shared/lib/money'
 import { formatTime } from '@/shared/lib/datetime'
@@ -78,24 +79,13 @@ export default function CheckoutView() {
    * se pregunta antes de liberarlos; los alimentos pasan a esta función si es del mismo cine.
    */
   async function prepare(): Promise<boolean> {
+    // Al navegar dentro del sitio esto ya se preguntó antes de salir de la página (`App`);
+    // aquí solo queda el caso de abrir la dirección directamente o recargar.
+    if (!needsOpenConfirm(screeningId)) return true
     const other = currentOrder()
-    if (!other || other.screeningId === screeningId) return true
-    const ok = await confirmAction({
-      title: 'Ya tienes boletos en tu carrito',
-      text: `Tienes ${other.seats.length} ${other.seats.length === 1 ? 'boleto' : 'boletos'} para ${other.movieTitle} a las ${formatTime(new Date(other.startsAt))}. Si continúas con esta función, esos asientos se liberan.`,
-      cancelLabel: 'Conservar mis boletos',
-      confirmLabel: 'Cambiar de función'
-    })
-    if (!ok) {
-      void navigate(`/compra/${other.screeningId}`, { replace: true })
-      return false
-    }
-    const saved = readSaved(other.screeningId)
-    await checkoutPort.releaseHold(other.holdId).catch(() => undefined)
-    clearActiveOrder(other.screeningId)
-    const target = await catalog.getScreening(screeningId).catch(() => null)
-    if (saved && target?.complexId === other.complexId) seedCheckout(screeningId, saved)
-    return true
+    const ok = await confirmOpenScreening(screeningId, { checkout: checkoutPort, catalog })
+    if (!ok) void navigate(other && other.screeningId !== screeningId ? `/compra/${other.screeningId}` : '/cartelera', { replace: true })
+    return ok
   }
 
   // Una sola preparación aunque StrictMode monte dos veces; la compra se recupera una vez por pantalla.
@@ -243,6 +233,9 @@ export default function CheckoutView() {
       return
     }
     if (!data || !movie.data || !prices.data) return
+    // Con boletos en el carrito solo queda elegido el cine de esos boletos.
+    const { selectedComplexIds } = appStore.getState()
+    if (selectedComplexIds.length !== 1 || selectedComplexIds[0] !== data.complexId) appStore.getState().selectComplexes([data.complexId])
     const priceOf = (type: string) => prices.data.find(price => price.ticketTypeId === type)
     activeOrderStore.getState().set({
       screeningId, holdId: state.hold.id, expiresAt: state.hold.expiresAt.toISOString(),
@@ -347,14 +340,7 @@ export default function CheckoutView() {
                       ? (
                         <div className={styles.panel}>
                           <h1>¿Quieres algo de la dulcería?</h1>
-                          <p className="muted">El mismo menú de la dulcería. Se entrega con tus boletos, sin necesidad de folio. Es opcional.</p>
-                          {state.items.length > 0 && (
-                            <div className={styles.added}>
-                              <h2>Agregado a tu compra</h2>
-                              <EditableOrderLines lines={state.items} complexId={complexId} onQuantity={setItemQuantity}
-                                onReplace={(key, line) => set({ items: replaceLine(checkout.store.getState().items, key, line) })} />
-                            </div>
-                          )}
+                          <p className="muted">El mismo menú de la Dulcería. Se entrega con tus boletos y lo recoges con el código QR de tu compra. Es opcional; lo que agregues aparece en tu resumen, donde puedes editarlo.</p>
                           {/* Los alimentos de la compra se entregan antes de la función: no hay nada que elegir. */}
                           <PromoCodeField code={state.promoCode} result={state.quote?.promoCode ?? null}
                             onApply={code => set({ promoCode: code })} onRemove={() => set({ promoCode: null })} />
@@ -371,7 +357,12 @@ export default function CheckoutView() {
               </section>
 
               <OrderSummary movie={movie.data} screening={data} layout={layout}
-                seatIds={shownIds} quote={state.step === 'seats' ? null : state.quote} quoting={state.quoting}>
+                seatIds={shownIds} quote={state.step === 'seats' ? null : state.quote} quoting={state.quoting}
+                // Los alimentos se editan en el resumen, igual que en el panel «Tu pedido» de la Dulcería.
+                foodEditor={state.step !== 'seats' && state.items.length > 0 && (
+                  <EditableOrderLines lines={state.items} complexId={complexId} onQuantity={setItemQuantity}
+                    onReplace={(key, line) => set({ items: replaceLine(checkout.store.getState().items, key, line) })} />
+                )}>
                 {nextButton(`btn btn-primary btn-block ${styles.wideOnly}`)}
                 {stepIndex > 0 && <button type="button" className="btn btn-ghost btn-block" onClick={() => goTo(STEPS[stepIndex - 1]!.id)}>Atrás</button>}
               </OrderSummary>

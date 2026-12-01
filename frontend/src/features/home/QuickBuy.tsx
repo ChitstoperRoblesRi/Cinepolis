@@ -34,7 +34,7 @@ export default function QuickBuy({ movie, onClose }: { movie: Movie; onClose: ()
     setScreeningId(null)
   }
 
-  const complexOptions = selectedComplexes.map(complex => ({ value: complex.id, label: complex.name, hint: complex.city }))
+  const complexOptions = selectedComplexes.map(complex => ({ value: complex.id, label: complex.kind === 'vip' ? `${complex.name} VIP` : complex.name, hint: complex.city }))
   const dateOptions = (dates.data ?? []).map(value => ({ value, label: formatDate(value) }))
   const timeOptions = (screenings.data ?? []).map(item => ({
     value: item.id,

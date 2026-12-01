@@ -5,8 +5,6 @@ import { CircleAlert, CircleCheck, LoaderCircle, Popcorn } from 'lucide-react'
 import TicketCard from './TicketCard'
 import { forgetCheckout } from './useCheckout'
 import { clearActiveOrder } from './activeOrder'
-import { forgetTicket, rememberTicket } from '@/features/food/lastTicket'
-import { useAppStore } from '@/app/stores/app'
 import StateView from '@/shared/ui/StateView'
 import { keys, usePurchase } from '@/app/queries'
 import { useServices } from '@/app/services'
@@ -31,8 +29,6 @@ export default function PurchaseView() {
   const [cancelling, setCancelling] = useState(false)
   const cancelKey = useRef<string | null>(null)
   const data = purchase.data
-  // El ticket de la API trae el nombre del complejo, no su id: se busca en el catálogo.
-  const complexId = useAppStore(state => data ? data.complex.id || state.complexes.find(item => item.name === data.complex.name)?.id || '' : '')
 
   // Con el pago resuelto ya no hay nada que reintentar en esa función.
   useEffect(() => {
@@ -40,12 +36,7 @@ export default function PurchaseView() {
       forgetCheckout(data.screening.id)
       clearActiveOrder(data.screening.id)
     }
-    // La dulcería abre en el cine de los últimos boletos; si se cancelan, se olvidan.
-    if (data?.screening && data.ticketCode) {
-      if (data.status === 'confirmed' && complexId) rememberTicket({ ticketCode: data.ticketCode, complexId, startsAt: new Date(data.screening.startsAt).toISOString() })
-      else if (data.status === 'refund-pending' || data.status === 'refunded') forgetTicket(data.ticketCode)
-    }
-  }, [data, complexId])
+  }, [data])
 
   async function cancel() {
     if (!data) return
@@ -112,8 +103,8 @@ export default function PurchaseView() {
 
             <div className={styles.actions}>
               {data.ticketCode && data.status === 'confirmed' && (
-                <Link to={`/dulceria?${new URLSearchParams({ folio: data.ticketCode, complejo: complexId }).toString()}`} className="btn btn-secondary">
-                  <Popcorn size={18} /> Pedir alimentos con este folio
+                <Link to="/dulceria" className="btn btn-secondary">
+                  <Popcorn size={18} /> Pedir alimentos
                 </Link>
               )}
               <Link to="/mi-cuenta" className="btn btn-ghost">Ver mis compras</Link>

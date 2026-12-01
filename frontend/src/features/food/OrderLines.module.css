@@ -4,6 +4,9 @@
 .info { display: grid; gap: 2px; }
 .info strong { font: 700 15px var(--font-title); }
 .info small { color: var(--muted); }
+.parts { margin: 2px 0 4px; padding-left: 18px; list-style: disc; color: var(--muted); font-size: 13px; }
+.parts li::marker { color: var(--blue); }
+.lines .parts li { display: list-item; padding: 0; border: 0; }
 .info span { font-weight: 700; }
 .controls { display: flex; align-items: center; justify-content: space-between; }
 .remove { width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--danger); }

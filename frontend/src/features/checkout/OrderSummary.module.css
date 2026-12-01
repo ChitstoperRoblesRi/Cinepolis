@@ -12,6 +12,11 @@
 .lines li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .lines small { display: block; color: var(--muted); font-size: 12px; }
 .discount { color: var(--success); font-weight: 700; }
+.food { margin: 4px 0 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+/* Con muchos productos, la lista se desplaza sola (sin mover la página) y el total queda a la vista. */
+.food-list { max-height: min(38vh, 340px); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-gutter: stable; }
+@media (max-width: 960px) { .food-list { max-height: none; overflow: visible; padding-right: 0; } }
+.food-title { color: var(--blue); font: 700 12px var(--font-title); letter-spacing: .1em; text-transform: uppercase; }
 .total { display: flex; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--line); font: 800 20px var(--font-title); }
 .small { font-size: 13px; }
 .actions { padding: 0 18px 18px; display: grid; gap: 10px; }

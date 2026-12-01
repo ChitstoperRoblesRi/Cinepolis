@@ -3,7 +3,7 @@
  * Funciones puras: no hacen peticiones ni guardan estado.
  */
 import type {
-  ClubMembership, Complex, Movie, MovieStage, Product, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
+  ClubMembership, Complex, ComplexFormat, Movie, MovieStage, Product, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
 } from '@/domain/models'
 import { DEFAULT_TIME_ZONE, addDays, dateInZone, zonedInstant } from '@/shared/lib/datetime'
 import { hashHue, normalizeText } from '@/shared/lib/text'
@@ -13,11 +13,29 @@ export const cents = (pesos: number) => Math.round(pesos * 100)
 
 /* Ubicaciones */
 
+/** La base guarda los nombres sin acentos; se corrigen al mostrarlos. */
+const ACCENTS: Record<string, string> = {
+  americas: 'Américas', minatitlan: 'Minatitlán', martinez: 'Martínez', rio: 'Río'
+}
+
+/**
+ * Nombre para mostrar, como en el sitio oficial: sin la marca «Cinepolis», con acentos y sin «VIP»,
+ * que se muestra como distintivo aparte (`ComplexName`). «Cinepolis VIP Las Americas Xalapa» → «Las Américas Xalapa».
+ */
+export function complexDisplayName(raw: string): string {
+  return raw.trim()
+    .replace(/^cin[eé]polis\s+/i, '')
+    .replace(/\bvip\b\s*/i, '')
+    .split(/\s+/)
+    .map(word => ACCENTS[word.toLowerCase()] ?? word)
+    .join(' ')
+}
+
 export function toComplex(dto: D.ComplejoDto, cityName: string): Complex {
   return {
     id: String(dto.complejoId),
     slug: dto.slug,
-    name: dto.nombreComercial,
+    name: complexDisplayName(dto.nombreComercial),
     city: cityName,
     kind: dto.tipoComplejo.trim().toUpperCase() === 'VIP' ? 'vip' : 'traditional',
     address: dto.direccion,
@@ -98,7 +116,8 @@ export function toMovie(source: MovieSource): Movie {
     accent: `hsl(${hashHue(source.titulo)} 55% 38%)`,
     posterUrl: source.posterUrl,
     backdropUrl: source.bannerUrl ?? null,
-    trailerUrl: source.trailerUrl
+    trailerUrl: source.trailerUrl,
+    formats: formatsOf(source.formatos)
   }
 }
 
@@ -112,6 +131,19 @@ const ROOM_CODES: Record<string, string> = {
   'tradicional': 'traditional', 'vip': 'vip', 'imax': 'imax', 'macro xe': 'macro-xe', '4dx': '4dx', 'junior': 'junior'
 }
 const LANGUAGE_CODES: Record<string, string> = { 'espanol': 'es', 'subtitulada': 'sub', 'doblada': 'dub' }
+
+/** Tipos de sala y proyecciones de una película, con los mismos códigos que usan los filtros de la cartelera. */
+export function formatsOf(formatos: D.FormatoDto[]): ComplexFormat[] {
+  const seen = new Map<string, ComplexFormat>()
+  for (const formato of formatos) {
+    const roomType = formato.tipoSala.trim()
+    const projection = formato.nombreFormato.trim()
+    const room: ComplexFormat = { code: ROOM_CODES[roomType.toLowerCase()] ?? slugify(roomType), name: roomType, kind: 'room-type' }
+    const proj: ComplexFormat = { code: slugify(projection), name: PROJECTIONS[projection.toLowerCase()] ?? projection, kind: 'projection' }
+    for (const format of [room, proj]) if (format.code && !seen.has(format.code)) seen.set(format.code, format)
+  }
+  return [...seen.values()]
+}
 
 export function toScreenings(movieId: number, formatos: D.FormatoDto[]): Screening[] {
   return formatos.flatMap(formato => formato.horarios.flatMap(horario => horario.funciones.map(funcion => {
@@ -309,7 +341,7 @@ export function toPurchase(digital: D.TicketDigital, complexName?: string): Purc
     id: ticket.orden.folio,
     status: PURCHASE_STATUS[ticket.orden.estado.trim().toLowerCase()] ?? 'confirmed',
     createdAt: localInstant(ticket.orden.fechaVenta),
-    complex: { id: '', name: first?.nombreComercial ?? complexName ?? 'Dulcería' },
+    complex: { id: '', name: first ? complexDisplayName(first.nombreComercial) : complexName ?? 'Dulcería' },
     ticketCode: first ? ticket.orden.folio : null,
     admissionToken: digital.qrPayload,
     screening: first
