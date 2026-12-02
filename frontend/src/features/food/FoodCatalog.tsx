@@ -2,13 +2,15 @@
  * Catálogo de dulcería: categorías, productos y personalización.
  * Es el mismo en la pestaña Dulcería y en el paso de alimentos de la compra de boletos;
  * cada vista decide qué hacer con el producto elegido (carrito o compra en curso).
+ * Sin cine (`browseComplexIds`) muestra el menú de varios cines juntos y, al elegir un producto, pide el cine.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import ProductGrid from './ProductGrid'
 import ProductCustomizer from './ProductCustomizer'
 import StateView from '@/shared/ui/StateView'
-import { useProducts } from '@/app/queries'
+import { useProducts, useProductsIn } from '@/app/queries'
+import { toast } from '@/shared/feedback'
 import { normalizeText } from '@/shared/lib/text'
 import { inCategories } from './selection'
 import type { CartLine } from '@/app/stores/cart'
@@ -17,6 +19,12 @@ import styles from './FoodCatalog.module.css'
 
 interface Props {
   complexId: string | null
+  /** Sin cine elegido: se muestra el menú de estos cines y elegir un producto llama a `onNeedComplex`. */
+  browseComplexIds?: string[]
+  onNeedComplex?: (product: Product, complexIds: string[]) => void
+  /** Producto que se abre en cuanto carga el menú del cine (se eligió antes de tener cine). */
+  openProductId?: string | null
+  onOpened?: () => void
   /** Categorías que no aplican en este contexto. */
   excludeCategories?: string[]
   category: string
@@ -26,10 +34,37 @@ interface Props {
 
 const NONE: string[] = []
 
-export default function FoodCatalog({ complexId, excludeCategories = NONE, category, onCategory, onAdd }: Props) {
-  const products = useProducts(complexId)
+export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeedComplex, openProductId = null, onOpened, excludeCategories = NONE, category, onCategory, onAdd }: Props) {
+  const browsing = !complexId && browseComplexIds.length > 0
+  const single = useProducts(complexId)
+  const merged = useProductsIn(browsing ? browseComplexIds : NONE)
+  const products = browsing
+    ? { data: merged.products, loading: merged.isPending, error: merged.error, refetch: merged.refetch }
+    : { data: single.data, loading: single.isPending && Boolean(complexId), error: single.error, refetch: single.refetch }
   const [customizing, setCustomizing] = useState<Product | null>(null)
   const [term, setTerm] = useState('')
+
+  // El producto elegido antes de tener cine se abre al cargar el menú de ese cine (se ajusta durante el render).
+  const [opened, setOpened] = useState<{ id: string; found: boolean } | null>(null)
+  // Al quitarse el parámetro se olvida, para poder volver a abrir el mismo producto más tarde.
+  if (!openProductId && opened) setOpened(null)
+  if (openProductId && !browsing && single.data && opened?.id !== openProductId) {
+    const product = single.data.find(item => item.id === openProductId && item.available) ?? null
+    setOpened({ id: openProductId, found: Boolean(product) })
+    if (product) setCustomizing(product)
+  }
+  const openedChange = useRef(onOpened)
+  useEffect(() => { openedChange.current = onOpened })
+  useEffect(() => {
+    if (!opened) return
+    if (!opened.found) toast('Ese producto no está disponible en este cine. Elige otro del menú.')
+    openedChange.current?.()
+  }, [opened])
+
+  function choose(product: Product) {
+    if (browsing) onNeedComplex?.(product, merged.offeredBy[product.id] ?? [])
+    else setCustomizing(product)
+  }
 
   const available = (products.data ?? []).filter(product => !inCategories(product.category, excludeCategories))
   const seen = new Map<string, { label: string; count: number }>()
@@ -49,14 +84,15 @@ export default function FoodCatalog({ complexId, excludeCategories = NONE, categ
     .map(([code, { label }]) => ({ code, label, items: shown.filter(product => product.category.code === code) }))
     .filter(section => section.items.length > 0)
 
-  // Cambiar de cine regresa a todas las categorías.
+  // Cambiar de cine regresa a todas las categorías; al elegir el primero (desde el menú de todos los cines) se conserva.
   const lastComplex = useRef(complexId)
   const categoryChange = useRef(onCategory)
   useEffect(() => { categoryChange.current = onCategory })
   useEffect(() => {
     if (lastComplex.current === complexId) return
+    const hadComplex = lastComplex.current !== null
     lastComplex.current = complexId
-    categoryChange.current('todas')
+    if (hadComplex) categoryChange.current('todas')
   }, [complexId])
 
   function add(line: Omit<CartLine, 'key'>) {
@@ -82,7 +118,7 @@ export default function FoodCatalog({ complexId, excludeCategories = NONE, categ
         </label>
       </div>
 
-      <StateView loading={products.isPending && Boolean(complexId)} error={products.error} empty={!shown.length} skeleton="cards"
+      <StateView loading={products.loading} error={products.error} empty={!shown.length} skeleton="cards"
         emptyTitle={term ? `No hay productos con «${term}»` : 'No hay productos en esta categoría'} onRetry={() => void products.refetch()}>
         {category === 'todas'
           ? (
@@ -90,12 +126,12 @@ export default function FoodCatalog({ complexId, excludeCategories = NONE, categ
               {sections.map(section => (
                 <section key={section.code} aria-labelledby={`dulceria-${section.code}`}>
                   <h2 id={`dulceria-${section.code}`} className={styles.sectionTitle}>{section.label}</h2>
-                  <ProductGrid products={section.items} onChoose={setCustomizing} />
+                  <ProductGrid products={section.items} onChoose={choose} fromPrice={browsing} />
                 </section>
               ))}
             </div>
           )
-          : <ProductGrid products={shown} onChoose={setCustomizing} />}
+          : <ProductGrid products={shown} onChoose={choose} fromPrice={browsing} />}
       </StateView>
 
       <ProductCustomizer product={customizing} onClose={() => setCustomizing(null)} onAdd={add} />

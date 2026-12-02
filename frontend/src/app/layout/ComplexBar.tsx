@@ -1,5 +1,5 @@
 /** Barra de cines: cada cine elegido en su propia burbuja, con botón para quitarlo. La preferencia se guarda en el navegador. */
-import { MapPin, Plus, X } from 'lucide-react'
+import { MapPin, Plus, RefreshCw, X } from 'lucide-react'
 import { appStore, useAppStore } from '@/app/stores/app'
 import { useServices } from '@/app/services'
 import { confirmComplexChange } from '@/features/checkout/orderGuard'
@@ -11,6 +11,8 @@ export default function ComplexBar() {
   const city = useAppStore(state => state.selectedCity)
   const askForComplexes = useAppStore(state => state.askForComplexes)
   const removeComplex = useAppStore(state => state.removeComplex)
+  // En la Dulcería se compra en un solo cine: el botón cambia el cine en lugar de agregar otro.
+  const single = useAppStore(state => state.singleComplex)
   const { checkout } = useServices()
 
   async function remove(id: string) {
@@ -25,7 +27,7 @@ export default function ComplexBar() {
         {selected.length
           ? (
             <>
-              <span className={`${styles.label} ${styles.cityLabel}`}>Tus cines en <strong>{city}</strong>:</span>
+              <span className={`${styles.label} ${styles.cityLabel}`}>{single ? 'Tu cine' : 'Tus cines'} en <strong>{city}</strong>:</span>
               <ul className={styles.bubbles} role="list" aria-label="Cines elegidos">
                 {selected.map(complex => (
                   <li key={complex.id} className={styles.bubble}>
@@ -34,8 +36,8 @@ export default function ComplexBar() {
                   </li>
                 ))}
               </ul>
-              <button type="button" className={styles.add} aria-haspopup="dialog" aria-label="Agregar o cambiar cines" onClick={() => askForComplexes()}>
-                <Plus size={16} /> <span className={styles.addText}>Agregar o cambiar</span>
+              <button type="button" className={styles.add} aria-haspopup="dialog" aria-label={single ? 'Cambiar cine' : 'Agregar o cambiar cines'} onClick={() => askForComplexes()}>
+                {single ? <RefreshCw size={15} /> : <Plus size={16} />} <span className={styles.addText}>{single ? 'Cambiar cine' : 'Agregar o cambiar'}</span>
               </button>
             </>
           )

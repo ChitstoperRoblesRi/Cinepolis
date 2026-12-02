@@ -5,6 +5,7 @@ import { formatDate, formatTime } from '@/shared/lib/datetime'
 import { formatMoney } from '@/shared/lib/money'
 import { useAppStore } from '@/app/stores/app'
 import ComplexName from '@/shared/ui/ComplexName'
+import RatingBadge from '@/shared/ui/RatingBadge'
 import styles from './OrderSummary.module.css'
 
 interface Props {
@@ -36,7 +37,7 @@ export default function OrderSummary({ movie, screening, layout, seatIds, quote,
         {movie && <PosterArt className={styles.poster} title={movie.title} accent={movie.accent} src={movie.posterUrl} decorative />}
         <div>
           <strong className={styles.title}>{movie?.title ?? 'Función'}</strong>
-          {movie && <span className="badge badge-rating">{movie.rating.code}</span>}
+          {movie && <RatingBadge rating={movie.rating} />}
           <p><ComplexName complex={complex} /></p>
           <p>{formatDate(screening.businessDate)} · {formatTime(screening.startsAt, complex?.timeZone)}</p>
           <p>{screening.room.label} · {screening.room.type.name} · {screening.projection.name} · {screening.language.name}</p>

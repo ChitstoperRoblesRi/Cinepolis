@@ -104,7 +104,20 @@ ul[role='list'], ol[role='list'] { padding: 0; list-style: none; }
 }
 /* Distintivo VIP junto al nombre del cine, como en el sitio oficial. */
 .vip-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #0b0f1a; color: #fff; font: 800 10px/1.6 var(--font-title); letter-spacing: .06em; vertical-align: middle; }
-.badge-rating { border-color: currentColor; background: transparent; }
+.badge-rating { border-color: transparent; background: var(--rating-bg); color: var(--rating-ink); font-weight: 800; letter-spacing: .02em; }
+
+/*
+ * Colores de clasificación: de verde (todo público) a rojo (solo adultos), pasando por amarillo y naranja.
+ * Sin clasificación asignada (TBC, S/C) o con un valor desconocido queda en gris, como en el sitio oficial.
+ * La tinta cambia a oscura sobre los tonos claros para conservar el contraste.
+ */
+[data-rating] { --rating-bg: #e5e7eb; --rating-ink: #374151; }
+[data-rating='AA'] { --rating-bg: #15803d; --rating-ink: #fff; }
+[data-rating='A'] { --rating-bg: #84cc16; --rating-ink: #111827; }
+[data-rating='B'] { --rating-bg: #facc15; --rating-ink: #111827; }
+[data-rating='B15'] { --rating-bg: #f97316; --rating-ink: #111827; }
+[data-rating='C'] { --rating-bg: #dc2626; --rating-ink: #fff; }
+[data-rating='D'] { --rating-bg: #991b1b; --rating-ink: #fff; }
 
 .notice { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface-soft); color: var(--ink); font-size: 14px; }
 .notice-warning { border-color: transparent; background: var(--warning-soft); color: var(--warning); }
@@ -131,6 +144,8 @@ ul[role='list'], ol[role='list'] { padding: 0; list-style: none; }
   font: 500 13px var(--font-title);
   transition: background .2s, border-color .2s, color .2s;
 }
+/* Un chip que lleva a otra página (por ejemplo, Próximamente en la cartelera). */
+a.chip { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .chip:hover { border-color: var(--blue); color: var(--blue); }
 .chip[aria-pressed='true'] { background: var(--blue); border-color: var(--blue); color: #fff; }
 

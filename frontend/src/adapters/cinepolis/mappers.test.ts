@@ -30,9 +30,20 @@ describe('adaptador de la API del equipo', () => {
   it('convierte horarios locales y cruza la medianoche', () => {
     const [screening] = M.toScreenings(5, formatos)
     expect(screening).toMatchObject({ id: '7', movieId: '5', complexId: '11', businessDate: '2030-03-10', projection: { name: '3D' }, language: { code: 'es' } })
-    expect(screening!.room.type).toEqual({ code: 'macro-xe', name: 'MACRO XE' })
+    expect(screening!.room.type).toEqual({ code: 'macro-xe', name: 'Macro XE' })
     expect(screening!.startsAt.toISOString()).toBe('2030-03-11T05:10:00.000Z')
     expect(screening!.endsAt.toISOString()).toBe('2030-03-11T07:20:00.000Z')
+  })
+
+  it('deduce los tipos de sala de cada cine con las experiencias primero', () => {
+    const cartelera = [{ peliculaId: 1, formatos: [
+      ...formatos,
+      { tipoSala: 'Tradicional', nombreFormato: '2D', horarios: formatos[0]!.horarios },
+      { tipoSala: 'IMAX', nombreFormato: '2D', horarios: [{ ...formatos[0]!.horarios[0]!, funciones: [{ ...formatos[0]!.horarios[0]!.funciones[0]!, complejoId: 12 }] }] }
+    ] }] as unknown as D.CarteleraDto[]
+    const result = M.complexFormatsOf(cartelera)
+    expect(result['11']!.map(format => format.name)).toEqual(['Macro XE', '3D', 'Tradicional'])
+    expect(result['12']!.map(format => format.code)).toEqual(['imax'])
   })
 
   it('arma el plano con la columna 1 a la derecha y pasillos vacíos', () => {

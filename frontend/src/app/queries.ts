@@ -2,10 +2,11 @@
  * Consultas al servidor con caché (TanStack Query). Las vistas usan estos hooks
  * y nunca llaman a los puertos directamente para leer datos.
  */
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import type { MovieStage } from '@/domain/models'
 import { useServices } from './services'
 import { useAppStore } from './stores/app'
+import { mergeCatalogs } from '@/features/food/browse'
 
 export const keys = {
   movies: (complexIds: string[], stage?: MovieStage, special?: boolean) => ['movies', complexIds, stage ?? 'all', special ?? 'all'] as const,
@@ -15,6 +16,7 @@ export const keys = {
   screeningDates: (movieId: string, complexIds: string[]) => ['screening-dates', movieId, complexIds] as const,
   screening: (id: string) => ['screening', id] as const,
   movieDates: (complexIds: string[]) => ['movie-dates', complexIds] as const,
+  complexFormats: () => ['complex-formats'] as const,
   products: (complexId: string) => ['products', complexId] as const,
   purchases: () => ['purchases'] as const,
   purchase: (id: string) => ['purchase', id] as const,
@@ -76,6 +78,16 @@ export function useMovieDates(complexIds: string[]) {
   })
 }
 
+/** Tipos de sala de cada cine. Se deducen de la cartelera completa, así que se piden una vez cada 10 minutos. */
+export function useComplexFormats() {
+  const { catalog } = useServices()
+  return useQuery({
+    queryKey: keys.complexFormats(),
+    queryFn: ({ signal }) => catalog.listComplexFormats(signal),
+    staleTime: 10 * 60_000
+  })
+}
+
 /** Fechas con funciones de una película; con `null`, las de toda la cartelera de esos cines. `undefined` espera. */
 export function useScreeningDates(movieId: string | null | undefined, complexIds: string[]) {
   const { catalog } = useServices()
@@ -100,6 +112,31 @@ export function useProducts(complexId: string | null) {
     queryKey: keys.products(complexId ?? ''),
     queryFn: ({ signal }) => food.listProducts(complexId!, signal),
     enabled: Boolean(complexId)
+  })
+}
+
+/**
+ * Menú de varios cines juntos (Dulcería sin cine elegido). Usa la misma caché que `useProducts`,
+ * así que al elegir uno de esos cines su menú ya está descargado. Espera a todos para no reordenar la lista.
+ */
+export function useProductsIn(complexIds: string[]) {
+  const { food } = useServices()
+  return useQueries({
+    queries: complexIds.map(complexId => ({
+      queryKey: keys.products(complexId),
+      queryFn: ({ signal }: { signal: AbortSignal }) => food.listProducts(complexId, signal)
+    })),
+    combine: results => {
+      const loaded = results.flatMap((result, i) => result.data ? [{ complexId: complexIds[i]!, products: result.data }] : [])
+      const settled = results.every(result => !result.isPending)
+      return {
+        ...mergeCatalogs(settled ? loaded : []),
+        isPending: !settled,
+        // Solo es error si ningún cine respondió.
+        error: settled && !loaded.length ? results.find(result => result.error)?.error ?? null : null,
+        refetch: () => Promise.all(results.map(result => result.refetch()))
+      }
+    }
   })
 }
 

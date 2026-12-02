@@ -108,13 +108,15 @@ export default function SearchBox({ mode = 'popover', className, onDone }: Props
     if (option.kind === 'movie') {
       void navigate(`/peliculas/${option.movie.slug}`)
     } else if (option.kind === 'complex') {
-      const { selectedComplexIds: current, selectedCity } = appStore.getState()
-      const next = selectedCity && selectedCity !== option.complex.city ? [option.complex.id] : [...new Set([...current, option.complex.id])]
+      const { selectedComplexIds: current, selectedCity, singleComplex } = appStore.getState()
+      const next = singleComplex || (selectedCity && selectedCity !== option.complex.city) ? [option.complex.id] : [...new Set([...current, option.complex.id])]
       if (!await confirmComplexChange(next, checkout)) return
       const change = addComplex(option.complex.id)
       if (change === 'switched-city') toast(`Cambiamos tus cines a ${option.complex.name}, en ${option.complex.city}.`)
+      else if (change === 'replaced') toast(`Cambiamos tu cine a ${option.complex.name}.`)
       else if (change === 'added') toast(`Agregamos ${option.complex.name} a tus cines.`)
-      void navigate('/cartelera')
+      // En la Dulcería se queda en el menú del cine elegido; en lo demás se va a la cartelera.
+      if (!singleComplex) void navigate('/cartelera')
     } else {
       const param = option.format.kind === 'projection' ? 'proyeccion' : 'sala'
       void navigate({ pathname: '/cartelera', search: `?${new URLSearchParams({ [param]: option.format.code })}` })

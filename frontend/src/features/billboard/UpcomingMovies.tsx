@@ -5,6 +5,7 @@
 import { Link } from 'react-router'
 import { CalendarDays } from 'lucide-react'
 import PosterArt from '@/shared/ui/PosterArt'
+import SynopsisButton from './SynopsisButton'
 import { useMovieDates } from '@/app/queries'
 import { formatDate } from '@/shared/lib/datetime'
 import type { Movie } from '@/domain/models'
@@ -46,6 +47,7 @@ export default function UpcomingMovies({ movies, complexIds, date, shownIds }: P
               <strong>{movie.title}</strong>
               <span className={styles.when}>Desde el {formatDate(next, 'short')}</span>
             </Link>
+            <SynopsisButton slug={movie.slug} title={movie.title} />
           </li>
         ))}
       </ul>

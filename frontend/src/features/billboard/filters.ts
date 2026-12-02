@@ -11,13 +11,15 @@ export function useQueryParam(name: string, fallback: string): [string, (value: 
   const [params, setParams] = useSearchParams()
   const raw = params.get(name)
   const set = useCallback((value: string) => {
+    // Sin cambio no se navega: una navegación de más podría reemplazar otros parámetros recién agregados.
+    if ((raw || fallback) === value) return
     setParams(prev => {
       const next = new URLSearchParams(prev)
       if (value === fallback) next.delete(name)
       else next.set(name, value)
       return next
     }, { replace: true, preventScrollReset: true })
-  }, [name, fallback, setParams])
+  }, [name, fallback, raw, setParams])
   return [raw || fallback, set]
 }
 

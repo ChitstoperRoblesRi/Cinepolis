@@ -1,10 +1,9 @@
-/* Portada del Club en el tono oscuro de la marca, con el acento como detalle. */
-.hero { padding: 36px; border-radius: var(--radius-m); background: var(--navy-950); color: #fff; }
-.hero :global(.eyebrow) { color: var(--accent); }
+/* Portada del Club en blanco con texto negro, como el resto del sitio; la línea superior lleva el azul de la marca. */
+.hero { position: relative; overflow: hidden; padding: 36px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); color: var(--ink); }
+.hero::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--blue); }
 .hero h1 { margin: 8px 0 12px; font: 800 clamp(34px, 4.4vw, 52px)/1.02 var(--font-display); text-transform: uppercase; overflow-wrap: anywhere; }
-.hero p { max-width: 70ch; color: rgba(255, 255, 255, .78); }
+.hero p { max-width: 70ch; color: var(--ink); }
 .hero a { margin-top: 18px; }
-.hero :focus-visible { outline-color: #fff; }
 
 .section { margin-top: 40px; }
 .section > h2 { font: 800 28px/1.1 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }

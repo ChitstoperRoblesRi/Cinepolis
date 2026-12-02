@@ -2,6 +2,7 @@
 .section h2 { display: flex; align-items: center; gap: 10px; font: 800 28px/1.1 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
 .section h2 svg { color: var(--blue); }
 .grid { margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 26px 16px; }
+.grid > li { display: grid; align-content: start; gap: 4px; }
 .card { display: grid; gap: 6px; text-decoration: none; }
 .card :global(.poster-art) { border-radius: 4px; transition: transform .25s var(--ease), box-shadow .25s var(--ease); }
 .card:hover :global(.poster-art) { transform: translateY(-4px); box-shadow: var(--shadow-hover); }

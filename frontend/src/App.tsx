@@ -4,9 +4,11 @@ import AppHeader from '@/app/layout/AppHeader'
 import AppFooter from '@/app/layout/AppFooter'
 import FeedbackHost from '@/app/layout/FeedbackHost'
 import ComplexPicker from '@/app/layout/ComplexPicker'
+import SynopsisDialog from '@/features/billboard/SynopsisDialog'
 import CineLoader from '@/shared/ui/CineLoader'
 import { useConfig, useServices } from '@/app/services'
 import { appStore } from '@/app/stores/app'
+import { useComplexFormats } from '@/app/queries'
 import { blockReason, confirmLeave, type BlockReason } from '@/app/navigation'
 import { checkoutTarget, confirmOpenScreening } from '@/features/checkout/orderGuard'
 import type { RouteHandle } from '@/app/router'
@@ -23,6 +25,15 @@ export default function App() {
   const changingPage = navigation.state === 'loading' && navigation.location.pathname !== location.pathname
   const handle = (matches.at(-1)?.handle ?? {}) as RouteHandle
   const focused = handle.focused === true
+
+  // La sinopsis abierta se cierra al cambiar de página.
+  useEffect(() => { appStore.getState().showSynopsis(null) }, [location.pathname])
+
+  // Los formatos de cada cine (buscador, selector y experiencias) se deducen de la cartelera.
+  const complexFormats = useComplexFormats()
+  useEffect(() => {
+    if (complexFormats.data) appStore.getState().setComplexFormats(complexFormats.data)
+  }, [complexFormats.data])
 
   // Efecto de diseño: corre antes que los de las vistas, que pueden poner un título más específico (la película).
   useLayoutEffect(() => {
@@ -69,6 +80,7 @@ export default function App() {
       {!focused && <AppFooter />}
       {changingPage && <CineLoader variant="overlay" />}
       <ComplexPicker />
+      <SynopsisDialog />
       <FeedbackHost />
       <ScrollRestoration />
     </>

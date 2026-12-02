@@ -1,9 +1,10 @@
 .layout { margin-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
 .main { min-width: 0; display: grid; gap: 18px; }
 .where { margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.choose { padding: 40px 24px; display: grid; justify-items: center; gap: 10px; text-align: center; }
-.choose svg { color: var(--blue); }
-.choose h2 { font: 800 26px/1.05 var(--font-display); text-transform: uppercase; }
+/* Menú de todos los cines: aviso de que el cine se elige al agregar un producto. */
+.browse { margin-bottom: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.browse > svg { flex: none; color: var(--blue); }
+.browse > span { flex: 1 1 280px; }
 .order { position: sticky; top: calc(var(--header-height) + 16px); padding: 24px; display: grid; gap: 10px; background: var(--surface-soft); }
 .order h2 { display: flex; align-items: center; gap: 8px; font: 800 24px/1.05 var(--font-display); text-transform: uppercase; }
 .order h2 svg { color: var(--blue); }

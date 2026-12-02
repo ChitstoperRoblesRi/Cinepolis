@@ -22,10 +22,11 @@
 .accent-green { --tint: 16, 160, 120; --deep: #046249; }
 .tag { padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--deep); font: 600 11px var(--font-title); text-transform: uppercase; letter-spacing: .1em; }
 .promo h2 { font: 800 30px/1.02 var(--font-display); text-transform: uppercase; }
-.benefit { align-self: stretch; padding: 22px; display: grid; justify-items: start; gap: 10px; border-radius: var(--radius-m); background: var(--navy-950); color: #fff; }
-.figure { color: var(--accent); font: 800 clamp(52px, 5vw, 72px)/1 var(--font-display); }
-.figure-icon { height: clamp(48px, 4.4vw, 64px); color: var(--accent); }
-.benefit p { color: rgba(255, 255, 255, .85); font-weight: 500; line-height: 1.45; }
+/* Beneficio en blanco con texto negro, como el resto del estilo nuevo; la cifra toma el color de la promoción. */
+.benefit { align-self: stretch; padding: 22px; display: grid; justify-items: start; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); color: var(--ink); }
+.figure { color: var(--deep); font: 800 clamp(52px, 5vw, 72px)/1 var(--font-display); }
+.figure-icon { height: clamp(48px, 4.4vw, 64px); color: var(--deep); }
+.benefit p { color: var(--ink); font-weight: 500; line-height: 1.45; }
 .conditions { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .valid { margin-top: auto; padding-top: 14px; align-self: stretch; display: flex; align-items: center; gap: 7px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .valid svg { flex: none; color: var(--deep); }

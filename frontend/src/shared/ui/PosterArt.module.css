@@ -37,7 +37,7 @@
   left: 8px;
   padding: 1px 7px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, .94);
-  color: var(--ink);
-  font: 700 12px var(--font-title);
+  background: var(--rating-bg);
+  color: var(--rating-ink);
+  font: 800 12px var(--font-title);
 }

@@ -70,6 +70,34 @@ describe('cines elegidos', () => {
     expect(app.pendingPath).toBeNull()
   })
 
+  it('en modo de un solo cine (Dulcería) deja el primero y agregar otro lo reemplaza', () => {
+    const app = store(['xal-1', 'xal-2'])
+    app.setSingleComplex(true)
+    expect(app.selectedComplexIds).toEqual(['xal-1'])
+    expect(app.addComplex('xal-2')).toBe('replaced')
+    expect(app.selectedComplexIds).toEqual(['xal-2'])
+    app.selectComplexes(['xal-1', 'xal-2'])
+    expect(app.selectedComplexIds).toEqual(['xal-1'])
+    app.setSingleComplex(false)
+    app.selectComplexes(['xal-1', 'xal-2'])
+    expect(app.selectedComplexIds).toEqual(['xal-1', 'xal-2'])
+  })
+
+  it('el selector puede abrirse filtrado y el filtro se olvida al cerrarse', () => {
+    const app = store()
+    app.askForComplexes('/cartelera?sala=imax', { only: ['xal-1', 'ver-1'], reason: 'Cines con IMAX' })
+    expect(app.pickerFilter).toEqual({ only: ['xal-1', 'ver-1'], reason: 'Cines con IMAX' })
+    app.closePicker()
+    expect(app.pickerFilter).toBeNull()
+  })
+
+  it('completa los formatos de los cines que no los traen', () => {
+    const app = store()
+    app.setComplexFormats({ 'xal-2': [{ code: 'junior', name: 'Junior', kind: 'room-type' }], 'ver-1': [] })
+    expect(app.complexById('xal-2')!.formats.map(format => format.code)).toEqual(['vip'])
+    expect(app.allFormats.map(format => format.code)).toContain('imax')
+  })
+
   it('reúne los formatos de todos los complejos sin repetir y deja las proyecciones al final', () => {
     const app = store()
     expect(app.allFormats.map(format => format.code)).toEqual(['imax', 'vip', '4dx', '3d'])

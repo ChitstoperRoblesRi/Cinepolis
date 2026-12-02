@@ -31,7 +31,7 @@ export default function PosterArt({ title, accent, rating, src = null, variant =
             <span className={styles.title} aria-hidden="true">{title}</span>
           </>
         )}
-      {rating && <span className={styles.rating} aria-hidden="true">{rating}</span>}
+      {rating && <span className={styles.rating} data-rating={rating} aria-hidden="true">{rating}</span>}
     </div>
   )
 }

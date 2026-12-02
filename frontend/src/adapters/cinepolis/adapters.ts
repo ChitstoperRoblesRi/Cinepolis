@@ -17,6 +17,7 @@ import type { Services } from '@/domain/ports'
 import type { Bootstrap, Complex, Movie, Purchase, Quote, QuoteLine, QuoteRequest, Screening, Session } from '@/domain/models'
 import { ApiError, toApiError } from '@/shared/lib/errors'
 import { normalizeText } from '@/shared/lib/text'
+import { addDays, dateInZone } from '@/shared/lib/datetime'
 import { createApiClient, readToken, saveToken } from './client'
 import { createSalaHubClient, type HubLike } from './hub'
 import { CLUB_LEVELS, FAQ, HIGHLIGHTS, PAGES, promotions } from './content'
@@ -188,13 +189,19 @@ export function createCinepolisAdapters(transport: Transport): Services {
         }
       },
       async listMovies(query, signal) {
-        // La API no publica próximos estrenos ni popularidad: se devuelven las películas con funciones.
-        if (query.stage === 'coming-soon') return []
+        // La API no publica popularidad ni fecha de estreno: se devuelven las películas con funciones.
         let movies: Movie[] = (await billboard(query.complexIds, undefined, signal)).map(item => {
           index(item.peliculaId, item.formatos)
           return M.toMovie(item)
         })
-        if (query.stage) movies = movies.filter(movie => movie.stage === query.stage)
+        // Próximos estrenos, de la fecha más cercana a la más lejana. La API no publica la fecha de estreno ni películas
+        // sin funciones, así que cuentan las de preventa y las que tienen su primera función después de mañana:
+        // la API omite las funciones que ya pasaron, y de noche una película en cartelera solo tiene funciones mañana.
+        if (query.stage === 'coming-soon') {
+          const tomorrow = addDays(dateInZone(new Date()), 1)
+          movies = movies.filter(movie => movie.stage === 'coming-soon' || movie.stage === 'presale' || movie.releaseDate > tomorrow)
+            .sort((a, b) => a.releaseDate.localeCompare(b.releaseDate) || a.title.localeCompare(b.title))
+        } else if (query.stage) movies = movies.filter(movie => movie.stage === query.stage)
         if (query.specialEvents !== undefined) movies = movies.filter(movie => movie.isSpecialEvent === query.specialEvents)
         return query.limit ? movies.slice(0, query.limit) : movies
       },
@@ -234,6 +241,10 @@ export function createCinepolisAdapters(transport: Transport): Services {
           .filter(screening => screening.status === 'on-sale' && (!wanted.size || wanted.has(screening.complexId)))
           .map(screening => screening.businessDate)
         return [...new Set(dates)].sort()
+      },
+
+      async listComplexFormats(signal) {
+        return M.complexFormatsOf(await billboard([], undefined, signal))
       },
 
       async listMovieDates(complexIds, signal) {

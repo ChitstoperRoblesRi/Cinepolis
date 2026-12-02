@@ -4,8 +4,16 @@ import { local } from '@/shared/lib/storage'
 
 const SELECTED_KEY = 'cp-selected-complexes'
 
-/** Resultado de agregar un cine: si era de otra ciudad, la selección se reemplaza. */
-export type ComplexChange = 'added' | 'already' | 'switched-city'
+/** Resultado de agregar un cine: si era de otra ciudad (o solo se admite uno), la selección se reemplaza. */
+export type ComplexChange = 'added' | 'already' | 'switched-city' | 'replaced'
+
+/** Opciones del selector de cines al abrirlo. */
+export interface PickerOptions {
+  /** Solo se ofrecen estos cines (por ejemplo, los que tienen IMAX o los que venden un producto). */
+  only?: string[] | null
+  /** Por qué se filtró la lista, para explicarlo arriba de ella. */
+  reason?: string | null
+}
 
 /** Valores derivados de los complejos y la selección. Se recalculan solo cuando cambian, para que las vistas no se redibujen de más. */
 interface Derived {
@@ -28,15 +36,26 @@ export interface AppState extends Derived {
   pickerOpen: boolean
   /** Ruta a la que se continúa al elegir cines, por ejemplo la película que se quería ver. */
   pendingPath: string | null
+  /** Filtro del selector abierto; `null` muestra todos los cines. */
+  pickerFilter: { only: string[]; reason: string | null } | null
+  /** Solo se admite un cine (en la Dulcería, porque se compra en un solo lugar). */
+  singleComplex: boolean
+  /** Película cuya sinopsis está abierta (slug), como «Ver sinopsis» de cinepolis.com; `null` si no hay ventana. */
+  synopsisSlug: string | null
 
   setComplexes: (list: Complex[], limits: Limits) => void
+  /** Completa los formatos de cada cine cuando el servidor no los envía con el cine (se deducen de la cartelera). */
+  setComplexFormats: (formats: Record<string, ComplexFormat[]>) => void
   setSession: (session: Session) => void
   selectComplexes: (ids: string[]) => void
   addComplex: (id: string) => ComplexChange
   removeComplex: (id: string) => void
   complexById: (id: string) => Complex | undefined
-  askForComplexes: (then?: string | null) => void
+  askForComplexes: (then?: string | null, options?: PickerOptions) => void
   closePicker: () => void
+  /** Lo activa la vista que admite un solo cine mientras está abierta; al activarlo queda solo el primero. */
+  setSingleComplex: (on: boolean) => void
+  showSynopsis: (slug: string | null) => void
 }
 
 function derive(complexes: Complex[], selectedIds: string[]): Derived {
@@ -57,15 +76,16 @@ function derive(complexes: Complex[], selectedIds: string[]): Derived {
 
 /**
  * Datos de arranque, cines elegidos y sesión. Solo guarda en el navegador la preferencia de cines.
- * Se pueden elegir varios cines, siempre de una misma ciudad, o ninguno.
+ * Se pueden elegir varios cines, siempre de una misma ciudad, o ninguno; en la Dulcería, solo uno (`singleComplex`).
  */
 export function createAppStore() {
   return createStore<AppState>((set, get) => {
-    /** Deja solo cines existentes y de una misma ciudad (la del primero). */
+    /** Deja solo cines existentes y de una misma ciudad (la del primero); en modo de un solo cine, solo el primero. */
     function sanitize(ids: string[]) {
       const known = [...new Set(ids)].map(id => get().complexById(id)).filter(complex => complex !== undefined)
       const city = known[0]?.city
-      return known.filter(complex => complex.city === city).map(complex => complex.id)
+      const list = known.filter(complex => complex.city === city).map(complex => complex.id)
+      return get().singleComplex ? list.slice(0, 1) : list
     }
 
     function persist(ids: string[]) {
@@ -82,12 +102,22 @@ export function createAppStore() {
       selectedIds,
       pickerOpen: false,
       pendingPath: null,
+      pickerFilter: null,
+      singleComplex: false,
+      synopsisSlug: null,
       ...derive([], selectedIds),
 
       setComplexes(list, limits) {
         set({ complexes: list, limits })
         const ids = sanitize(get().selectedIds)
         set({ selectedIds: ids, ...derive(list, ids) })
+      },
+      setComplexFormats(formats) {
+        const complexes = get().complexes.map(complex => {
+          const found = formats[complex.id]
+          return complex.formats.length || !found?.length ? complex : { ...complex, formats: found }
+        })
+        set({ complexes, ...derive(complexes, get().selectedIds) })
       },
       setSession(session) {
         set({ session })
@@ -99,6 +129,10 @@ export function createAppStore() {
         const complex = get().complexById(id)
         const { selectedIds, selectedCity } = get()
         if (!complex || selectedIds.includes(id)) return 'already'
+        if (get().singleComplex && selectedIds.length) {
+          persist([id])
+          return 'replaced'
+        }
         if (selectedCity && selectedCity !== complex.city) {
           persist([id])
           return 'switched-city'
@@ -112,11 +146,20 @@ export function createAppStore() {
       complexById(id) {
         return get().complexes.find(complex => complex.id === id)
       },
-      askForComplexes(then = null) {
-        set({ pendingPath: then, pickerOpen: true })
+      askForComplexes(then = null, options = {}) {
+        const pickerFilter = options.only ? { only: options.only, reason: options.reason ?? null } : null
+        set({ pendingPath: then, pickerFilter, pickerOpen: true })
       },
       closePicker() {
-        set({ pickerOpen: false, pendingPath: null })
+        set({ pickerOpen: false, pendingPath: null, pickerFilter: null })
+      },
+      showSynopsis(slug) {
+        set({ synopsisSlug: slug })
+      },
+      setSingleComplex(on) {
+        if (get().singleComplex === on) return
+        set({ singleComplex: on })
+        if (on && get().selectedIds.length > 1) persist(get().selectedIds)
       }
     }
   })

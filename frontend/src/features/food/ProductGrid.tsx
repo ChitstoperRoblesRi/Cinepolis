@@ -20,7 +20,8 @@ export function ProductArt({ product, className }: { product: Product; className
   return <div className={cx(styles.art, className)} style={{ '--hue': hashHue(product.category.code) } as CSSProperties} aria-hidden="true">{product.name.slice(0, 1)}</div>
 }
 
-export default function ProductGrid({ products, onChoose }: { products: Product[]; onChoose: (product: Product) => void }) {
+/** `fromPrice`: el precio cambia según el cine (menú de todos los cines), así que se muestra «Desde». */
+export default function ProductGrid({ products, onChoose, fromPrice = false }: { products: Product[]; onChoose: (product: Product) => void; fromPrice?: boolean }) {
   const sorted = [...products].sort((a, b) => Number(b.available) - Number(a.available))
   return (
     <ul className={styles.grid} role="list">
@@ -30,7 +31,7 @@ export default function ProductGrid({ products, onChoose }: { products: Product[
           <div className={styles.copy}>
             <h3>{product.name}</h3>
             <p>{product.description}</p>
-            <strong>{product.rules.length ? 'Desde ' : ''}{formatMoney(product.basePriceCents)}</strong>
+            <strong>{fromPrice || product.rules.length ? 'Desde ' : ''}{formatMoney(product.basePriceCents)}</strong>
           </div>
           <button type="button" className={`btn btn-small ${product.available ? 'btn-primary' : 'btn-secondary'}`} disabled={!product.available}
             aria-label={product.available ? `Agregar ${product.name}` : `${product.name} agotado`} onClick={() => onChoose(product)}>

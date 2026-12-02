@@ -1,0 +1,38 @@
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.link { padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.count { margin: 22px 0 14px; font-size: 14px; }
+
+/* Misma distribución que la vista de cuadrícula de la cartelera. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 18px; }
+.movie { padding: 0; overflow: hidden; display: grid; grid-template-rows: auto 1fr; transition: border-color .2s, box-shadow .25s var(--ease), transform .25s var(--ease); }
+.movie:hover { transform: translateY(-4px); border-color: var(--line-strong); box-shadow: var(--shadow-hover); }
+.poster-link { position: relative; display: block; }
+.poster-link :global(.poster-art) { border-radius: 0; }
+.date {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 3px;
+  background: var(--blue);
+  color: #fff;
+  font: 700 12px var(--font-title);
+}
+.info { min-width: 0; padding: 12px 14px 16px; display: grid; align-content: start; justify-items: start; gap: 8px; }
+.info h2 { font: 800 24px/1.02 var(--font-display); letter-spacing: .01em; text-transform: uppercase; }
+.info h2 a { text-decoration: none; }
+.info h2 a:hover { color: var(--blue); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.release { color: var(--muted); font-size: 13px; }
+.release strong { color: var(--ink); font-weight: 600; }
+.info :global(.btn) { margin-top: auto; }
+
+@media (max-width: 640px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .info { padding: 10px 10px 12px; }
+  .info h2 { font-size: 19px; }
+  .info :global(.btn) { width: 100%; justify-content: center; }
+}

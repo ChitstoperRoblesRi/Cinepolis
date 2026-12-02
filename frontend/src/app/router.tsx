@@ -16,6 +16,7 @@ const view = (load: () => ViewModule) => async () => ({ Component: (await load()
 const pages: RouteObject[] = [
   { index: true, lazy: view(() => import('@/features/home/HomeView')), handle: { title: 'Cartelera, boletos y dulcería' } },
   { path: 'cartelera', lazy: view(() => import('@/features/billboard/BillboardView')), handle: { title: 'Cartelera' } },
+  { path: 'proximamente', lazy: view(() => import('@/features/billboard/ComingSoonView')), handle: { title: 'Próximos estrenos' } },
   { path: 'peliculas/:slug', lazy: view(() => import('@/features/billboard/MovieView')), handle: { title: 'Película' } },
   { path: 'compra/:screeningId', lazy: view(() => import('@/features/checkout/CheckoutView')), handle: { title: 'Compra de boletos', focused: true } },
   { path: 'compras/:purchaseId', lazy: view(() => import('@/features/checkout/PurchaseView')), handle: { title: 'Tu compra' } },

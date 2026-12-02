@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { LayoutGrid, List, MapPin, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowRight, LayoutGrid, List, MapPin, SlidersHorizontal, X } from 'lucide-react'
 import DateStrip from './DateStrip'
 import ShowtimeGroups from './ShowtimeGroups'
 import FilterPanel from './FilterPanel'
 import UpcomingMovies from './UpcomingMovies'
+import SynopsisButton from './SynopsisButton'
 import { CATEGORIES, DAYPARTS, FILTER_GROUPS, facetOptions, matchesCategory, matchesFilters, useQueryList, useQueryParam, type FilterGroup, type FilterOption, type ScreeningFilters } from './filters'
 import { useScheduleDays } from './dates'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
+import RatingBadge from '@/shared/ui/RatingBadge'
 import { useMovies, useScreeningDates, useScreenings } from '@/app/queries'
 import { useAppStore } from '@/app/stores/app'
 import { STAGE_LABELS, durationLabel } from '@/domain/labels'
@@ -132,9 +134,10 @@ export default function BillboardView() {
               </div>
             )}
             <div className="chip-row" role="group" aria-label="Categoría">
-              {CATEGORIES.map(item => (
-                <button key={item.value} type="button" className="chip" aria-pressed={category === item.value} onClick={() => setCategory(item.value)}>{item.label}</button>
-              ))}
+              {CATEGORIES.map(item => item.value === 'coming-soon'
+                // Los próximos estrenos tienen su propia página, con todas las películas por estrenarse.
+                ? <Link key={item.value} to="/proximamente" className="chip">{item.label} <ArrowRight size={14} aria-hidden="true" /></Link>
+                : <button key={item.value} type="button" className="chip" aria-pressed={category === item.value} onClick={() => setCategory(item.value)}>{item.label}</button>)}
             </div>
             {withFilters && (
               <div className={styles.bottom}>
@@ -186,9 +189,10 @@ export default function BillboardView() {
                         <span className="badge">{movie.isSpecialEvent ? 'Evento especial' : STAGE_LABELS[movie.stage]}</span>
                         <h2><Link to={`/peliculas/${movie.slug}`}>{movie.title}</Link></h2>
                         <p className={styles.meta}>
-                          <span className="badge badge-rating">{movie.rating.code}</span>
+                          <RatingBadge rating={movie.rating} />
                           {movie.genres.join(', ')} · {durationLabel(movie.durationMinutes)}
                         </p>
+                        <SynopsisButton slug={movie.slug} title={movie.title} />
                         {view === 'lista' && <p className={styles.synopsis}>{movie.synopsis}</p>}
                         {!items.length
                           ? <p className="notice">Estreno el {formatDate(movie.releaseDate)}. La venta aún no inicia.</p>

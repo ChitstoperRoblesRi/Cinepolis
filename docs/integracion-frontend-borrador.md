@@ -144,6 +144,30 @@ Se adoptó la estética del prototipo `prototipo-ui-cinepolis` sin tocar la lóg
 
 - **Logotipos** (entregados por el administrador del proyecto): el logotipo de Cinépolis va en el encabezado, el menú de celular, las barras de compra y el pie (`Wordmark`, fijo y del color del texto: azul principal, o blanco sobre la portada y el pie). La pantalla de carga lo dibuja una vez (`Wordmark animated`, acelera si el sitio ya está listo) y las esperas usan la «C» animada (`LoadingC` en `CineLoader`). Los trazos están en `shared/ui/brandShapes.ts`, copiados de `cinepolis-wordmark-animado.svg` y `cinepolis-C-loading.svg`; el ícono de la pestaña es la «C». Se quitaron el logotipo anterior y su animación del avión.
 
+## Mejoras de experiencia (rama `feature-mejoras-ux`)
+
+Revisión del responsable del frontend contra cinepolis.com. Cada punto, su causa y lo que se hizo:
+
+| Punto | Causa | Cambio |
+|---|---|---|
+| La Dulcería dejaba tener dos cines | Al entrar se quitaba el segundo, pero la barra, el selector y el buscador permitían volver a agregarlo. | Modo de un solo cine (`singleComplex` en `app/stores/app.ts`): mientras la Dulcería está abierta, el selector usa botones de opción y oculta «Elegir todos», la barra dice «Cambiar cine» y el buscador reemplaza el cine. |
+| Dulcería sin cine | Pedía elegir cine antes de ver productos. | Menú de todos los cines tradicionales juntos (`features/food/browse.ts`, `useProductsIn`), con «Desde» el precio más bajo. Al agregar un producto se abre el selector filtrado a los cines que lo venden y, al elegir, la personalización (`/dulceria?producto=`). |
+| Tráileres que se quedan en un cuadro fijo | 6 de 20 tráileres están en HEVC (H.265): sin soporte del equipo, el navegador solo reproduce el audio. Otros tienen el índice al final del archivo, y FLYWHEEL pesa 403 MB en 4K. | `HeroMedia` vigila el video: sin imagen (`videoWidth` 0), más alto que 1080 px, sin arrancar en 8 s o sin cuadros nuevos en 2.5 s, muestra la imagen de la película. La corrección de fondo es de datos (pendiente 17). |
+| Formatos bajo el nombre del cine | El buscador y el selector ya los mostraban, pero `GET /complejos` no los envía. | Se deducen de la cartelera completa (`complexFormatsOf`, `listComplexFormats`) y se guardan en los cines al arrancar. El selector también busca por formato. «MACRO XE» se muestra como «Macro XE». |
+| Colores de clasificación | Todas las clasificaciones se veían iguales. | `data-rating` y `RatingBadge`: de verde (AA) a rojo (D) pasando por lima, amarillo y naranja; TBC y S/C en gris. La tinta cambia a oscura sobre los tonos claros para cumplir el contraste. |
+| Promociones con fondo negro | El recuadro del beneficio conservaba el fondo oscuro anterior. | Fondo blanco con borde, texto negro y la cifra del color de la promoción. |
+| Próximos estrenos | La API no publica películas por estrenarse; la categoría «Próximamente» de la cartelera siempre quedaba vacía. | Página `/proximamente` con tarjetas (cartel, fecha, clasificación, género y duración). Cuentan las películas en preventa o con su primera función después de mañana: «mañana» no basta porque la API omite las funciones que ya pasaron y, de noche, una película en cartelera solo tiene funciones mañana. Enlaces desde la cartelera, el menú desplegable («Ver todos los próximos estrenos») y el inicio («Ver todo»). |
+| Clasificación TBC | Los datos: la base guarda «A» en películas que cinepolis.com muestra como «TBC». La columna y el backend ya admiten `TBC` y `S/C`. | El frontend muestra «TBC» en gris con «Clasificación por confirmar». Falta corregir los datos (lista abajo). |
+| Sinopsis como en cinepolis.com | La ficha ya tenía sinopsis, dirección y reparto, pero no había forma de verla sin salir de la página, ni formatos, idiomas o tráiler. | «Ver sinopsis» en las tarjetas (inicio, cartelera, próximos estrenos y «En otros días») abre `SynopsisDialog` (vive en `App`, se abre con `showSynopsis(slug)`): cartel, clasificación, duración, género, estreno, sinopsis, dirección, reparto, salas, proyección e idiomas, con «Ver horarios» y «Ver tráiler». La ficha de película suma salas, proyección, idiomas (`Movie.languages`) y «Ver tráiler». `TrailerDialog` reproduce con sonido y, si el navegador no puede mostrar el video (HEVC), lo explica. Todo sale de `GET /peliculas/{id}`, sin cambios en el backend. |
+| Tarjetas del inicio | Sin cine elegido, el número de funciones sumaba todos los complejos; VIP aparecía como formato de la película; 3D podía quedar fuera por el límite de tres etiquetas. | Sin cines elegidos solo se muestran los formatos. VIP ya no se muestra (es el tipo de cine). Se muestran todas las etiquetas, con 3D al final. |
+| 3D en el selector y el buscador | Los formatos de cada cine solo incluían el tipo de sala. | `complexFormatsOf` agrega la proyección 3D (el 2D se omite porque lo tienen todos): experiencias, después 3D y Tradicional al final. |
+| Portada del Club | Conservaba el fondo oscuro anterior. | Fondo blanco con borde, línea superior azul y texto negro. |
+| Experiencias del inicio | Eran tarjetas informativas. | Cada una abre el selector con solo los cines que tienen ese tipo de sala y lleva a `/cartelera?sala=…`. VIP incluye los complejos VIP. |
+
+**Películas con «A» en la base y «TBC» en cinepolis.com** (1 de diciembre de 2026): Avengers: Doomsday, Avengers: Doomsday Infinity Vision, Duna: Parte Tres, FLYWHEEL: Vida con propósito, Last Christmas: Otra Oportunidad Para Amar, El Descanso, Realmente Amor, Operación Regalo, El Grinch y BTS WORLD TOUR «ARIRANG» IN JAKARTA: EN VIVO.
+
+**Tráileres en HEVC** (`pelicula_id`): 698, 708, 1030, 1060, 1125 y 1126. **Muy pesado:** 1051 (4K, 403 MB). **Índice al final del archivo** (tardan más en empezar): 795, 883, 1030, 1045, 1051, 963, 1060 y 1039.
+
 ## Simulador (fase 1 de la refactorización)
 
 El borrador traía un contrato propio (modo `http`, `adapters/http`, esquemas zod, `adapters/realtime` y un simulador de ese contrato), unas 2,500 líneas que el backend del equipo no usa. Se quitaron.

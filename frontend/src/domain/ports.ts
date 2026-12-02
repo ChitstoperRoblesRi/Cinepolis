@@ -3,7 +3,7 @@
  * con el transporte real o el simulado (`src/mocks`). Las vistas solo conocen estas interfaces.
  */
 import type {
-  Bootstrap, Complex, FaqItem, HomeContent, Hold, Id, InfoPage, ItemSelection, Movie, MovieStage, Product, Promotion,
+  Bootstrap, Complex, ComplexFormat, FaqItem, HomeContent, Hold, Id, InfoPage, ItemSelection, Movie, MovieStage, Product, Promotion,
   Purchase, Quote, QuoteRequest, Registration, Screening, SeatEvent, SeatLayout, SeatSnapshot, Session, TicketCodeGrant, TicketPrice,
   Customer, ClubMembership, ClubProgram
 } from './models'
@@ -34,6 +34,8 @@ export interface CatalogPort {
   listScreeningDates(movieId: Id | null, complexIds: Id[], signal?: AbortSignal): Promise<string[]>
   /** Fechas con funciones a la venta de cada película en esos cines (id de película → fechas ordenadas). */
   listMovieDates(complexIds: Id[], signal?: AbortSignal): Promise<Record<Id, string[]>>
+  /** Tipos de sala de cada cine (id del cine → formatos), para el buscador, el selector y las experiencias. */
+  listComplexFormats(signal?: AbortSignal): Promise<Record<Id, ComplexFormat[]>>
 }
 
 export interface SeatsPort {

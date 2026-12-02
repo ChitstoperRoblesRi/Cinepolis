@@ -1,9 +1,11 @@
 /**
- * Dulcería. Usa el primer cine elegido en la barra de cines (no hay selector propio): al entrar se quitan
- * los demás, y con boletos en el carrito solo queda el cine de esos boletos.
+ * Dulcería. Se compra en un solo cine: mientras la vista está abierta la barra y el selector admiten uno solo
+ * (al entrar se quitan los demás), y con boletos en el carrito el cine es el de esos boletos.
+ * Sin cine elegido se muestra el menú de todos los cines tradicionales; al elegir un producto se pide el cine
+ * (solo los que lo venden) y después se abre su personalización.
  * No se pide folio: cada compra tiene su código QR, que sirve para recoger, y se pueden comprar productos solos.
  */
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Link } from 'react-router'
 import { MapPin, ShoppingBag } from 'lucide-react'
 import FoodCatalog from './FoodCatalog'
@@ -15,11 +17,15 @@ import { orderEstimate, setOrderItems, useActiveOrder } from '@/features/checkou
 import { confirmAction, toast } from '@/shared/feedback'
 import { useQueryParam } from '@/features/billboard/filters'
 import { formatMoney } from '@/shared/lib/money'
+import type { Product } from '@/domain/models'
 import styles from './FoodView.module.css'
 
 export default function FoodView() {
   const primary = useAppStore(state => state.primaryComplex)
   const askForComplexes = useAppStore(state => state.askForComplexes)
+  const complexes = useAppStore(state => state.complexes)
+  const traditionalIds = useMemo(() => complexes.filter(item => item.kind === 'traditional').map(item => item.id), [complexes])
+  const [productId, setProductId] = useQueryParam('producto', '')
   const lines = useCartStore(state => state.lines)
   const cartComplexId = useCartStore(state => state.complexId)
   const estimateCents = useCartStore(state => state.estimateCents)
@@ -27,11 +33,20 @@ export default function FoodView() {
   const cartComplex = useAppStore(state => cartComplexId ? state.complexById(cartComplexId) ?? null : null)
   const [category, setCategory] = useQueryParam('categoria', 'todas')
 
-  // Se compra en un solo cine: al entrar a la Dulcería solo queda elegido el primero.
+  // Se compra en un solo cine: al entrar a la Dulcería solo queda elegido el primero y no se pueden agregar más.
   useEffect(() => {
-    const { selectedComplexIds, selectComplexes } = appStore.getState()
-    if (selectedComplexIds.length > 1) selectComplexes(selectedComplexIds.slice(0, 1))
+    appStore.getState().setSingleComplex(true)
+    return () => appStore.getState().setSingleComplex(false)
   }, [])
+
+  /** Producto elegido sin cine: el selector muestra solo los cines que lo venden y luego se abre el producto. */
+  function needComplex(product: Product, complexIds: string[]) {
+    if (!complexIds.length) {
+      toast(`${product.name} está agotado en todos los cines.`)
+      return
+    }
+    askForComplexes(`/dulceria?producto=${encodeURIComponent(product.id)}`, { only: complexIds, reason: `Solo mostramos los cines donde puedes pedir ${product.name}.` })
+  }
 
   // Con boletos en el carrito, el cine es el de esos boletos; si no, el primero elegido.
   const order = useActiveOrder()
@@ -80,16 +95,20 @@ export default function FoodView() {
                 <p className={`muted ${styles.where}`}>
                   <MapPin size={16} aria-hidden="true" /> Menú de <strong><ComplexName complex={complex} /></strong>
                 </p>
-                <FoodCatalog category={category} onCategory={setCategory} complexId={complex.id} onAdd={line => void add(line)} />
+                <FoodCatalog category={category} onCategory={setCategory} complexId={complex.id} onAdd={line => void add(line)}
+                  openProductId={productId || null} onOpened={() => setProductId('')} />
               </>
             )
             : (
-              <div className={`card ${styles.choose}`}>
-                <MapPin size={30} aria-hidden="true" />
-                <h2>Elige tu cine para ver su menú</h2>
-                <p className="muted">Cada cine tiene su propio menú y existencias.</p>
-                <button type="button" className="btn btn-primary" onClick={() => askForComplexes()}>Elegir cine</button>
-              </div>
+              <>
+                <div className={`notice ${styles.browse}`}>
+                  <MapPin size={18} aria-hidden="true" />
+                  <span>Estás viendo los productos de todos nuestros cines. Al agregar uno te pediremos el cine donde lo recogerás; precios y existencias dependen de cada cine.</span>
+                  <button type="button" className="btn btn-small btn-secondary" onClick={() => askForComplexes()}>Elegir cine</button>
+                </div>
+                <FoodCatalog category={category} onCategory={setCategory} complexId={null} browseComplexIds={traditionalIds}
+                  onNeedComplex={needComplex} onAdd={line => void add(line)} />
+              </>
             )}
         </section>
 

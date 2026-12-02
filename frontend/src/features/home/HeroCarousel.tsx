@@ -91,7 +91,7 @@ export default function HeroCarousel({ movies }: { movies: Movie[] }) {
             <p className={styles.kicker}>{movie.isSpecialEvent ? 'Evento especial' : STAGE_LABELS[movie.stage]} <Star size={14} fill="currentColor" aria-hidden="true" className={styles.star} /></p>
             <h1>{movie.title}</h1>
             <p className={styles.meta}>
-              <span className={styles.tag}>{movie.rating.code}</span>
+              <span className={styles.tag} data-rating={movie.rating.code} title={movie.rating.description}>{movie.rating.code}</span>
               {movie.genres.join(', ')} · {durationLabel(movie.durationMinutes)}
             </p>
             <p className={styles.synopsis}>{movie.synopsis}</p>

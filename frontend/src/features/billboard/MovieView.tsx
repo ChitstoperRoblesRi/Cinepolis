@@ -1,13 +1,16 @@
-import { useEffect, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Clock, Film, MapPin } from 'lucide-react'
+import { ArrowLeft, Clock, Film, MapPin, Play } from 'lucide-react'
 import DateStrip from './DateStrip'
 import ShowtimeGroups from './ShowtimeGroups'
 import FilterButton from './FilterButton'
+import TrailerDialog from './TrailerDialog'
+import { castOf } from './SynopsisDialog'
 import { matchesFilters, useQueryParam, useScreeningFilters } from './filters'
 import { useScheduleDays } from './dates'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
+import RatingBadge from '@/shared/ui/RatingBadge'
 import { useMovie, useScreeningDates, useScreenings } from '@/app/queries'
 import { appStore, useAppStore } from '@/app/stores/app'
 import { STAGE_LABELS, durationLabel } from '@/domain/labels'
@@ -31,6 +34,7 @@ export default function MovieView() {
   const filterState = useScreeningFilters()
   const shown = (screenings.data ?? []).filter(item => matchesFilters(item, filterState.filters, timeZone))
   const hasComplexes = selectedComplexIds.length > 0
+  const [trailerOpen, setTrailerOpen] = useState(false)
 
   // Si el día elegido no tiene funciones, se salta al primero disponible.
   useEffect(() => {
@@ -67,8 +71,10 @@ export default function MovieView() {
   }
 
   const data = movie.data
-  const directors = data.cast.filter(person => person.role === 'director').map(person => person.name)
-  const actors = data.cast.filter(person => person.role !== 'director').map(person => person.name)
+  const { directors, actors } = castOf(data)
+  const roomTypes = (data.formats ?? []).filter(format => format.kind === 'room-type')
+  const projections = (data.formats ?? []).filter(format => format.kind === 'projection')
+  const languages = data.languages ?? []
 
   return (
     <div className={styles.moviePage}>
@@ -81,23 +87,30 @@ export default function MovieView() {
               <span className="badge">{data.isSpecialEvent ? 'Evento especial' : STAGE_LABELS[data.stage]}</span>
               <h1>{data.title}</h1>
               <p className={styles.meta}>
-                <span className="badge badge-rating">{data.rating.code}</span>
+                <RatingBadge rating={data.rating} />
                 <span>{data.genres.join(', ')}</span>
                 <span><Clock size={15} aria-hidden="true" /> {durationLabel(data.durationMinutes)}</span>
                 <span>Estreno: {formatDate(data.releaseDate, 'short')}</span>
               </p>
               <p className={styles.synopsis}>{data.synopsis}</p>
               {!data.trailerUrl && <p className={styles.trailerNote}><Film size={16} aria-hidden="true" /> Tráiler disponible próximamente.</p>}
-              <a href="#horarios" className="btn btn-primary">Ver horarios</a>
+              <div className={styles.actions}>
+                <a href="#horarios" className="btn btn-primary">Ver horarios</a>
+                {data.trailerUrl && <button type="button" className="btn btn-secondary" onClick={() => setTrailerOpen(true)}><Play size={17} /> Ver tráiler</button>}
+              </div>
             </div>
             <dl className={styles.facts}>
-              <div><dt>Clasificación</dt><dd>{data.rating.code} · {data.rating.description}</dd></div>
+              <div><dt>Clasificación</dt><dd><RatingBadge rating={data.rating} /> {data.rating.description}</dd></div>
               <div><dt>Duración</dt><dd>{durationLabel(data.durationMinutes)}</dd></div>
               <div><dt>Estreno</dt><dd>{formatDate(data.releaseDate)}</dd></div>
               <div><dt>Género</dt><dd>{data.genres.join(', ')}</dd></div>
               {directors.length > 0 && <div><dt>Dirección</dt><dd>{directors.join(', ')}</dd></div>}
               {actors.length > 0 && <div><dt>Reparto</dt><dd>{actors.join(', ')}</dd></div>}
+              {roomTypes.length > 0 && <div><dt>Salas</dt><dd className={styles.tags}>{roomTypes.map(format => <span key={format.code}>{format.name}</span>)}</dd></div>}
+              {projections.length > 0 && <div><dt>Proyección</dt><dd className={styles.tags}>{projections.map(format => <span key={format.code}>{format.name}</span>)}</dd></div>}
+              {languages.length > 0 && <div><dt>Idiomas</dt><dd className={styles.tags}>{languages.map(language => <span key={language.code}>{language.name}</span>)}</dd></div>}
             </dl>
+            <TrailerDialog title={data.title} url={data.trailerUrl} open={trailerOpen} onClose={() => setTrailerOpen(false)} />
           </div>
         </div>
       </section>

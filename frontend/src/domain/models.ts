@@ -58,6 +58,8 @@ export interface Movie {
   id: Id
   /** Tipos de sala y proyecciones con funciones (de la cartelera). Sirve al buscador cuando los cines no publican sus formatos. */
   formats?: ComplexFormat[]
+  /** Idiomas con funciones (español, subtitulada…), de la cartelera. */
+  languages?: Labeled[]
   slug: string
   title: string
   synopsis: string

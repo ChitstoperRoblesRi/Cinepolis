@@ -1,7 +1,7 @@
 # Contexto del proyecto para agentes de IA
 
 > **Para qué sirve:** que cualquier integrante del equipo pueda dárselo a su agente de IA y este entienda el proyecto, su historia y su estado sin tener que reconstruirlo.
-> **Actualizado:** 28 de noviembre de 2026.
+> **Actualizado:** 1 de diciembre de 2026.
 > **Cómo leerlo:** primero las secciones 0 a 3. Lo demás es referencia.
 > **Rutas:** todas son relativas a la raíz de este repositorio (por ejemplo, `frontend/src/mocks`). Cada quien tiene el repositorio en una carpeta distinta.
 
@@ -292,11 +292,18 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 - Cines de una sola ciudad a la vez; se permite no tener cine, y al abrir una película se pide elegirlo.
 - Filtros de selección múltiple: dentro de un grupo se suman; entre grupos se cumplen todos.
 - La dulcería se reutiliza dentro de la compra de boletos.
-- Sin folio para alimentos: cada compra se identifica por su QR y se pueden comprar solo alimentos. La Dulcería usa el cine de la compra en curso o el primero de la barra.
-- Todo el carrito es de un solo cine. Con boletos o con alimentos, elegir otro cine (o abrir una función de otro cine) pide confirmar y vacía el carrito. Abrir otra función avisa sin salir de la página. Al entrar a la Dulcería solo queda elegido el primer cine.
+- Sin folio para alimentos: cada compra se identifica por su QR y se pueden comprar solo alimentos. La Dulcería usa el cine de la compra en curso o el de la barra.
+- Todo el carrito es de un solo cine. Con boletos o con alimentos, elegir otro cine (o abrir una función de otro cine) pide confirmar y vacía el carrito. Abrir otra función avisa sin salir de la página.
+- En la Dulcería se elige un solo cine: al entrar queda solo el primero, y la barra, el selector (botones de opción) y el buscador reemplazan el cine en lugar de agregar otro. Sin cine, muestra el menú de todos los cines tradicionales («Desde» el precio más bajo); al elegir un producto se abre el selector con solo los cines que lo venden y después su personalización.
+- Las experiencias del inicio (IMAX, Macro XE, 4DX, VIP, Junior) abren el selector con solo los cines que tienen ese tipo de sala y llevan a la cartelera filtrada.
+- Los cines muestran sus tipos de sala y el 3D (buscador y selector). La API no los publica: se deducen de la cartelera completa, así que solo aparecen las salas con funciones.
+- Tarjetas del inicio: sin cines elegidos no se muestra el número de funciones; VIP no se muestra como formato de la película; 3D va con los demás formatos.
+- Clasificación con color de verde (AA) a rojo (D): AA verde, A lima, B amarillo, B15 naranja, C rojo, D rojo oscuro. TBC y S/C (sin clasificación oficial) en gris, como en cinepolis.com.
+- «Ver sinopsis» en las tarjetas abre la ficha en una ventana (sinopsis, reparto, salas, proyección, idiomas, horarios y tráiler con sonido); la página de la película también tiene «Ver tráiler».
+- «Próximos estrenos» (`/proximamente`): películas en preventa o con su primera función después de mañana (la API no publica fecha de estreno ni películas sin funciones).
 - Las opciones que no son obligatorias se pueden dejar sin elegir.
 - Los cines VIP se muestran sin «VIP» en el nombre y con un distintivo al final, como en cinepolis.com.
-- Carrusel del inicio: tráiler en silencio en pantallas anchas e imagen en celular. «En otros días» (películas con funciones solo en días posteriores) va en Inicio y Cartelera.
+- Carrusel del inicio: tráiler en silencio en pantallas anchas e imagen en celular. Si el navegador no puede mostrar el video (HEVC sin soporte, más de 1080 px, no arranca en 8 s o no pinta cuadros), se usa la imagen. «En otros días» (películas con funciones solo en días posteriores) va en Inicio y Cartelera.
 - Mezcla de sabores limitada por tamaño, cobrando solo el extra más caro.
 - Colores de ocupación: menos de 25 % azul, menos de 50 % verde, menos de 75 % naranja y 75 % o más rojo. Hoy no se muestran porque la API no envía la ocupación.
 - Marca Cinépolis con aviso de prototipo no oficial.
@@ -363,6 +370,11 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 13. **Íconos de opciones:** publicar `modificador_opcion.imagen_url`.
 14. **Asientos ocupados:** todos los asientos tienen `estado = 'disponible'`; el frontend ya pinta los ocupados.
 15. **Catálogo de productos** desactualizado (lo actualiza el responsable de la base).
+16. **Clasificación TBC:** la base tiene «A» en películas que cinepolis.com muestra como «TBC» (sin clasificación oficial). La columna ya admite `TBC` y `S/C`; hay que corregir los datos (lista en `docs/integracion-frontend-borrador.md`).
+17. **Tráileres en HEVC:** 6 de 20 tráileres están en H.265 y muchos navegadores solo reproducen su audio; uno pesa 403 MB (4K). Conviene publicar versiones H.264 de hasta 1080p con `faststart`. El frontend ya usa la imagen cuando el video no se ve.
+18. **Próximos estrenos:** `pelicula` no tiene fecha de estreno y la API solo lista películas con funciones. Para igualar «Próximamente» de cinepolis.com se necesita la fecha de estreno (DDL) y un endpoint con las películas por estrenarse aunque no tengan funciones.
+19. **Formatos por complejo** en `GET /complejos` (desde `sala.tipo_sala`), para no deducirlos de la cartelera completa (~1 MB).
+20. **Menú general de dulcería:** sin cine se piden los menús de los 16 cines tradicionales (~3.5 MB). Un endpoint del catálogo general (producto, precio mínimo y cines que lo venden) lo reduciría a una consulta.
 
 ### Del frontend
 

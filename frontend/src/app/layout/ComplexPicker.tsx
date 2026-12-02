@@ -1,6 +1,8 @@
 /**
  * Selector de cines. Se pueden elegir varios complejos de una misma ciudad, o ninguno.
  * Al marcar un cine de otra ciudad, la selección cambia a esa ciudad.
+ * En la Dulcería (`singleComplex`) se elige uno solo. Puede abrirse filtrado (`pickerFilter`), por ejemplo
+ * con los cines que tienen IMAX o los que venden un producto.
  * Está en `App` para abrirse desde cualquier vista (barra, buscador o al elegir una película).
  */
 import { useMemo, useRef, useState } from 'react'
@@ -22,6 +24,8 @@ export default function ComplexPicker() {
   const selectedComplexIds = useAppStore(state => state.selectedComplexIds)
   const selectedCity = useAppStore(state => state.selectedCity)
   const pendingPath = useAppStore(state => state.pendingPath)
+  const filter = useAppStore(state => state.pickerFilter)
+  const single = useAppStore(state => state.singleComplex)
   const { complexById, selectComplexes, closePicker } = useAppStore(state => state)
   const { checkout } = useServices()
   const navigate = useNavigate()
@@ -38,7 +42,8 @@ export default function ComplexPicker() {
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setDraft([...selectedComplexIds])
+      const allowed = selectedComplexIds.filter(id => !filter || filter.only.includes(id))
+      setDraft(single ? allowed.slice(0, 1) : allowed)
       setFirstCity(selectedCity)
       setTerm('')
       setSwitchedTo(null)
@@ -52,13 +57,19 @@ export default function ComplexPicker() {
     const query = normalizeText(term)
     const groups = new Map<string, Complex[]>()
     for (const complex of complexes) {
-      if (query && !normalizeText(`${complex.name} ${complex.city}`).includes(query)) continue
+      if (filter && !filter.only.includes(complex.id)) continue
+      if (query && !normalizeText(`${complex.name} ${complex.city} ${complex.formats.map(format => format.name).join(' ')}`).includes(query)) continue
       groups.set(complex.city, [...(groups.get(complex.city) ?? []), complex])
     }
     return [...groups].sort(([a], [b]) => Number(b === firstCity) - Number(a === firstCity))
-  }, [complexes, term, firstCity])
+  }, [complexes, term, firstCity, filter])
 
   function toggle(complex: Complex, checked: boolean) {
+    if (single) {
+      if (checked) setDraft([complex.id])
+      setSwitchedTo(null)
+      return
+    }
     if (!checked) {
       setDraft(draft.filter(id => id !== complex.id))
       return
@@ -77,9 +88,10 @@ export default function ComplexPicker() {
   }
 
   const continuing = Boolean(pendingPath)
+  const continueLabel = pendingPath?.startsWith('/peliculas') ? 'Ver horarios' : pendingPath?.startsWith('/cartelera') ? 'Ver cartelera' : 'Continuar'
   const applyLabel = !draft.length
-    ? (continuing ? 'Elige al menos un cine' : 'Ver todos los cines')
-    : (continuing ? 'Ver horarios' : 'Aplicar')
+    ? (continuing ? (single ? 'Elige un cine' : 'Elige al menos un cine') : 'Ver todos los cines')
+    : (continuing ? continueLabel : 'Aplicar')
 
   async function apply() {
     if (continuing && !draft.length) return
@@ -92,7 +104,7 @@ export default function ComplexPicker() {
   }
 
   return (
-    <BaseDialog open={open} label="Elige tus cines" onClose={closePicker} header={<h2>Elige tus cines</h2>}
+    <BaseDialog open={open} label={single ? 'Elige tu cine' : 'Elige tus cines'} onClose={closePicker} header={<h2>{single ? 'Elige tu cine' : 'Elige tus cines'}</h2>}
       footer={(
         <div className={styles.footer}>
           <p className={styles.status}>
@@ -109,28 +121,31 @@ export default function ComplexPicker() {
       <div className={styles.searchArea}>
         <label className={styles.search}>
           <Search size={19} aria-hidden="true" />
-          <span className="visually-hidden">Buscar por cine o ciudad</span>
-          <input ref={searchInput} value={term} onChange={event => setTerm(event.target.value)} type="search" placeholder="Busca por cine o ciudad" autoComplete="off" />
+          <span className="visually-hidden">Buscar por cine, ciudad o formato</span>
+          <input ref={searchInput} value={term} onChange={event => setTerm(event.target.value)} type="search" placeholder="Busca por cine, ciudad o formato" autoComplete="off" />
           {term && (
             <button type="button" className={styles.clear} aria-label="Borrar búsqueda" onClick={() => { setTerm(''); searchInput.current?.focus() }}><X size={16} /></button>
           )}
         </label>
-        {continuing
-          ? <p className="notice">Elige dónde quieres verla para mostrarte los horarios.</p>
-          : <p className={styles.help}>Puedes elegir varios cines de una misma ciudad para comparar horarios.</p>}
+        {filter?.reason && <p className="notice" role="status">{filter.reason}</p>}
+        {single
+          ? <p className={styles.help}>En la Dulcería compras en un solo cine: elige dónde recogerás tu pedido.</p>
+          : continuing && !filter
+            ? <p className="notice">Elige dónde quieres verla para mostrarte los horarios.</p>
+            : <p className={styles.help}>Puedes elegir varios cines de una misma ciudad para comparar horarios.</p>}
         {switchedTo && <p className="notice notice-warning" role="status">Cambiamos a {switchedTo}: solo puedes elegir cines de una ciudad a la vez.</p>}
       </div>
 
-      {!cities.length && <p className={`muted ${styles.empty}`}>No encontramos cines ni ciudades con «{term}».</p>}
+      {!cities.length && <p className={`muted ${styles.empty}`}>{term ? `No encontramos cines ni ciudades con «${term}».` : 'No hay cines disponibles.'}</p>}
       {cities.map(([city, list]) => (
         <fieldset key={city} className={cx(styles.city, city === draftCity && styles.current)}>
           <legend>
             <MapPin size={15} aria-hidden="true" /> {city}
-            {list.length > 1 && <button type="button" className={styles.all} onClick={() => selectCity(list)}>Elegir todos</button>}
+            {list.length > 1 && !single && <button type="button" className={styles.all} onClick={() => selectCity(list)}>Elegir todos</button>}
           </legend>
           {list.map(complex => (
             <label key={complex.id} className={cx(styles.option, draft.includes(complex.id) && styles.checked)}>
-              <input type="checkbox" checked={draft.includes(complex.id)} onChange={event => toggle(complex, event.target.checked)} />
+              <input type={single ? 'radio' : 'checkbox'} name={single ? 'cine' : undefined} checked={draft.includes(complex.id)} onChange={event => toggle(complex, event.target.checked)} />
               <span className={styles.copy}>
                 <strong><ComplexName complex={complex} /></strong>
                 {complex.formats.length > 0 && (
@@ -139,7 +154,7 @@ export default function ComplexPicker() {
                   </span>
                 )}
               </span>
-              {draftCity && city !== draftCity && <small className={styles.switch}>Cambiar a esta ciudad</small>}
+              {!single && draftCity && city !== draftCity && <small className={styles.switch}>Cambiar a esta ciudad</small>}
             </label>
           ))}
         </fieldset>

@@ -1,0 +1,2 @@
+.button { justify-self: start; padding: 2px 0; display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; color: var(--blue); font: 600 13px var(--font-title); cursor: pointer; }
+.button:hover { text-decoration: underline; text-underline-offset: 3px; }

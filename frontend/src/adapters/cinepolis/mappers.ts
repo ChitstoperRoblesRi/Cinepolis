@@ -3,7 +3,7 @@
  * Funciones puras: no hacen peticiones ni guardan estado.
  */
 import type {
-  ClubMembership, Complex, ComplexFormat, Movie, MovieStage, Product, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
+  ClubMembership, Complex, ComplexFormat, Labeled, Movie, MovieStage, Product, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
 } from '@/domain/models'
 import { DEFAULT_TIME_ZONE, addDays, dateInZone, zonedInstant } from '@/shared/lib/datetime'
 import { hashHue, normalizeText } from '@/shared/lib/text'
@@ -70,7 +70,10 @@ const RATINGS: Record<string, string> = {
   B: 'Adolescentes de 12 años en adelante',
   B15: 'No recomendada para menores de 15 años',
   C: 'Solo adultos de 18 años en adelante',
-  D: 'Solo adultos, contenido extremo'
+  D: 'Solo adultos, contenido extremo',
+  // Valores por defecto mientras la película no tiene clasificación oficial (el sitio de Cinépolis muestra «TBC»).
+  TBC: 'Clasificación por confirmar',
+  'S/C': 'Sin clasificación'
 }
 
 interface MovieSource {
@@ -104,7 +107,7 @@ export function toMovie(source: MovieSource): Movie {
     title: source.titulo,
     synopsis: source.sinopsis ?? '',
     durationMinutes: source.duracionMin,
-    rating: { code: source.clasificacion, description: RATINGS[source.clasificacion] ?? 'Clasificación por confirmar' },
+    rating: { code: source.clasificacion?.trim() || 'TBC', description: RATINGS[source.clasificacion?.trim()] ?? 'Clasificación por confirmar' },
     genres: source.genero.split(/[,/]/).map(genre => genre.trim()).filter(Boolean),
     isSpecialEvent: SPECIAL.has(normalizeText(categoria)),
     releaseDate: firstDate(source.formatos),
@@ -117,8 +120,24 @@ export function toMovie(source: MovieSource): Movie {
     posterUrl: source.posterUrl,
     backdropUrl: source.bannerUrl ?? null,
     trailerUrl: source.trailerUrl,
-    formats: formatsOf(source.formatos)
+    formats: formatsOf(source.formatos),
+    languages: languagesOf(source.formatos)
   }
+}
+
+/** Idiomas de las funciones de una película, sin repetir. */
+export function languagesOf(formatos: D.FormatoDto[]): Labeled[] {
+  const seen = new Map<string, Labeled>()
+  for (const formato of formatos) {
+    for (const horario of formato.horarios) {
+      for (const funcion of horario.funciones) {
+        const name = funcion.idioma.trim()
+        const code = LANGUAGE_CODES[normalizeText(name)] ?? slugify(name)
+        if (code && !seen.has(code)) seen.set(code, { code, name })
+      }
+    }
+  }
+  return [...seen.values()]
 }
 
 /* Funciones */
@@ -131,18 +150,59 @@ const ROOM_CODES: Record<string, string> = {
   'tradicional': 'traditional', 'vip': 'vip', 'imax': 'imax', 'macro xe': 'macro-xe', '4dx': '4dx', 'junior': 'junior'
 }
 const LANGUAGE_CODES: Record<string, string> = { 'espanol': 'es', 'subtitulada': 'sub', 'doblada': 'dub' }
+/** La base guarda «MACRO XE» en mayúsculas; el sitio oficial lo escribe «Macro XE». */
+const ROOM_NAMES: Record<string, string> = { 'macro xe': 'Macro XE' }
+/** Orden de los tipos de sala al listarlos en un cine: las experiencias primero y la sala tradicional al final. */
+const ROOM_ORDER = ['imax', 'macro-xe', '4dx', 'vip', 'junior', 'traditional']
+
+/** Tipo de sala con el código de los filtros de la cartelera y el nombre para mostrar. */
+export function roomTypeOf(tipoSala: string): ComplexFormat {
+  const raw = tipoSala.trim()
+  return { code: ROOM_CODES[raw.toLowerCase()] ?? slugify(raw), name: ROOM_NAMES[raw.toLowerCase()] ?? raw, kind: 'room-type' }
+}
 
 /** Tipos de sala y proyecciones de una película, con los mismos códigos que usan los filtros de la cartelera. */
 export function formatsOf(formatos: D.FormatoDto[]): ComplexFormat[] {
   const seen = new Map<string, ComplexFormat>()
   for (const formato of formatos) {
-    const roomType = formato.tipoSala.trim()
     const projection = formato.nombreFormato.trim()
-    const room: ComplexFormat = { code: ROOM_CODES[roomType.toLowerCase()] ?? slugify(roomType), name: roomType, kind: 'room-type' }
     const proj: ComplexFormat = { code: slugify(projection), name: PROJECTIONS[projection.toLowerCase()] ?? projection, kind: 'projection' }
-    for (const format of [room, proj]) if (format.code && !seen.has(format.code)) seen.set(format.code, format)
+    for (const format of [roomTypeOf(formato.tipoSala), proj]) if (format.code && !seen.has(format.code)) seen.set(format.code, format)
   }
   return [...seen.values()]
+}
+
+/**
+ * Tipos de sala de cada cine y su proyección 3D (id del cine → formatos), deducidos de la cartelera completa
+ * porque `/complejos` no los publica. Solo aparecen las salas con funciones programadas; el 2D se omite porque
+ * lo tienen todos.
+ */
+export function complexFormatsOf(cartelera: D.CarteleraDto[]): Record<string, ComplexFormat[]> {
+  const byComplex = new Map<string, Map<string, ComplexFormat>>()
+  for (const movie of cartelera) {
+    for (const formato of movie.formatos) {
+      const room = roomTypeOf(formato.tipoSala)
+      const raw = formato.nombreFormato.trim()
+      const projection: ComplexFormat = { code: slugify(raw), name: PROJECTIONS[raw.toLowerCase()] ?? raw, kind: 'projection' }
+      for (const horario of formato.horarios) {
+        for (const funcion of horario.funciones) {
+          const key = String(funcion.complejoId)
+          const formats = byComplex.get(key) ?? new Map<string, ComplexFormat>()
+          formats.set(room.code, room)
+          if (projection.code && projection.code !== '2d') formats.set(projection.code, projection)
+          byComplex.set(key, formats)
+        }
+      }
+    }
+  }
+  // Experiencias, después la proyección (3D) y la sala tradicional al final.
+  const rank = (format: ComplexFormat) => {
+    if (format.kind === 'projection') return ROOM_ORDER.length - 1.5
+    const index = ROOM_ORDER.indexOf(format.code)
+    return index < 0 ? ROOM_ORDER.length - 2 : index
+  }
+  return Object.fromEntries([...byComplex].map(([id, formats]) =>
+    [id, [...formats.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))]))
 }
 
 export function toScreenings(movieId: number, formatos: D.FormatoDto[]): Screening[] {
@@ -150,7 +210,7 @@ export function toScreenings(movieId: number, formatos: D.FormatoDto[]): Screeni
     const startsAt = zonedInstant(horario.fecha, hhmm(horario.horaInicio))
     // Una función que cruza la medianoche termina al día siguiente.
     const endDate = hhmm(funcion.horaTermino) < hhmm(horario.horaInicio) ? addDays(horario.fecha, 1) : horario.fecha
-    const roomType = formato.tipoSala.trim()
+    const roomType = roomTypeOf(formato.tipoSala)
     const projection = formato.nombreFormato.trim()
     return {
       id: String(funcion.funcionId),
@@ -162,7 +222,7 @@ export function toScreenings(movieId: number, formatos: D.FormatoDto[]): Screeni
       room: {
         id: String(funcion.salaId),
         label: funcion.nombreSala,
-        type: { code: ROOM_CODES[roomType.toLowerCase()] ?? slugify(roomType), name: roomType }
+        type: { code: roomType.code, name: roomType.name }
       },
       projection: { code: slugify(projection), name: PROJECTIONS[projection.toLowerCase()] ?? projection },
       language: { code: LANGUAGE_CODES[normalizeText(funcion.idioma)] ?? slugify(funcion.idioma), name: funcion.idioma },
