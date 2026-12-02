@@ -270,7 +270,7 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
       id: String(rule.reglaId),
       title: rule.grupoTitulo && rule.grupoTitulo !== rule.titulo ? `${rule.grupoTitulo}: ${rule.titulo}` : rule.titulo,
       kind: RULE_KINDS[rule.tipoModificador] ?? 'choice',
-      min: rule.min,
+      min: /\bhielos?\b/i.test([rule.titulo,rule.grupoTitulo].join(' ')) || (rule.opciones.length > 0 && rule.opciones.every(o => /\bhielos?\b/i.test(o.nombre))) ? 0 : rule.min,
       max: rule.max,
       allowSplit: false,
       // `NormalizadorLimitesSaboresHandler`: el máximo de sabores depende del tamaño elegido.

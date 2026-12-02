@@ -1,70 +1,49 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
-import { Outlet, ScrollRestoration, useBlocker, useLocation, useMatches, useNavigation } from 'react-router'
-import AppHeader from '@/app/layout/AppHeader'
-import AppFooter from '@/app/layout/AppFooter'
-import FeedbackHost from '@/app/layout/FeedbackHost'
-import ComplexPicker from '@/app/layout/ComplexPicker'
-import CineLoader from '@/shared/ui/CineLoader'
-import { useConfig } from '@/app/services'
-import { appStore } from '@/app/stores/app'
-import { blockReason, confirmLeave, type BlockReason } from '@/app/navigation'
-import type { RouteHandle } from '@/app/router'
-import styles from './App.module.css'
+import { useState,useEffect } from 'react'
+import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
+import { MapPin, Search, ShoppingBag } from 'lucide-react'
+import { useAppStore, appStore } from './app/stores/app'
+import Home from './Home'
+import Detail from './Detail'
+import { Order, Receipt } from './Order'
+import type { Complex } from './domain/models'
 
-/** Esqueleto: encabezado, contenido, pie y ventanas globales. */
+function OrderRoute({cine,max}:{cine:Complex;max:number}) {
+  const {id}=useParams()
+  return <Order key={id ?? cine.id} cine={cine} max={max}/>
+}
 export default function App() {
-  const config = useConfig()
-  const location = useLocation()
-  const matches = useMatches()
-  // Cada vista se descarga al visitarla; mientras llega otra página se muestra el logo.
-  const navigation = useNavigation()
-  const changingPage = navigation.state === 'loading' && navigation.location.pathname !== location.pathname
-  const handle = (matches.at(-1)?.handle ?? {}) as RouteHandle
-  const focused = handle.focused === true
-
-  // Efecto de diseño: corre antes que los de las vistas, que pueden poner un título más específico (la película).
-  useLayoutEffect(() => {
-    document.title = `${handle.title ?? 'Cinépolis'} · Cinépolis`
-  }, [handle.title, location.pathname])
-
-  // El único bloqueo de navegación de la aplicación (ver `app/navigation.ts`).
-  const reason = useRef<BlockReason>(null)
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    reason.current = blockReason(currentLocation, nextLocation)
-    return reason.current !== null
-  })
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    if (reason.current === 'needs-complex') {
-      appStore.getState().askForComplexes(blocker.location.pathname + blocker.location.search)
-      blocker.reset()
-      return
-    }
-    let active = true
-    void confirmLeave().then(ok => {
-      if (!active) return
-      if (ok) blocker.proceed()
-      else blocker.reset()
-    })
-    return () => { active = false }
-  }, [blocker])
-
-  return (
-    <>
-      <a className="skip-link" href="#contenido">Saltar al contenido</a>
-      {config.apiMode === 'mock' && (
-        <div className={styles.demoBar} role="note">Ambiente de demostración: datos simulados, sin cobros reales.</div>
-      )}
-      {!focused && <AppHeader />}
-      <main id="contenido" tabIndex={-1} className={styles.main}>
-        {/* La clave por ruta vuelve a montar la vista al cambiar de página, con una transición breve. */}
-        <div key={location.pathname} className={styles.page}><Outlet /></div>
-      </main>
-      {!focused && <AppFooter />}
-      {changingPage && <CineLoader variant="overlay" />}
-      <ComplexPicker />
-      <FeedbackHost />
-      <ScrollRestoration />
-    </>
-  )
+  const complexes=useAppStore(s=>s.complexes)
+  const cine=useAppStore(s=>s.primaryComplex)
+  const max=useAppStore(s=>s.limits.maxSeatsPerPurchase)
+  const [search,setSearch]=useState(false)
+  const [term,setTerm]=useState('')
+  const [scrolled,setScrolled]=useState(false)
+  const location=useLocation()
+  const navigate=useNavigate()
+  const tab=new URLSearchParams(location.search).get('tab') ?? 'cartelera'
+  useEffect(()=>{window.scrollTo(0,0)},[location.pathname])
+  useEffect(()=>{
+    function scroll(){setScrolled(window.scrollY>420)}
+    window.addEventListener('scroll',scroll,{passive:true})
+    return ()=>window.removeEventListener('scroll',scroll)
+  },[])
+  if (!cine) return <p>No hay complejos disponibles.</p>
+  return <><header className={'navbar '+(location.pathname==='/' && !scrolled?'navbar-over-hero':'')}><div className="navbar-inner">
+    <div className="nav-left"><Link className="brand-link" to="/" aria-label="Cinépolis Inicio"><img className="brand-svg" src="/marca.svg" alt="Cinépolis"/></Link>
+    <nav className="nav-links">{['Cartelera','Dulcería','Preventas','IMAX','VIP'].map((label,i)=>{
+      const key=['cartelera','dulceria','preventas','imax','vip'][i]!
+      return <Link key={key} className={'nav-link '+((location.pathname==='/' && key===tab)||location.pathname==='/'+key?'active':'')} to={key==='dulceria'?'/dulceria':'/?tab='+key}>{label}</Link>
+    })}</nav></div><div className="nav-right"><div className={'search-wrap '+(search?'open':'')}><button className="icon-btn" aria-label="Buscar" onClick={()=>setSearch(!search)}><Search/></button>
+      <input aria-label="Buscar película" className="search-input" value={term} onChange={e=>{setTerm(e.target.value);navigate('/')}}/></div>
+      <label className="cinema-picker"><MapPin size={15}/><select aria-label="Seleccionar complejo" value={cine.id} onChange={e=>{appStore.getState().selectComplexes([e.target.value]);navigate('/')}}>
+        {complexes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <Link to="/dulceria" className="profile-btn" aria-label="Dulcería"><ShoppingBag/></Link></div></div></header>
+    <main className="main-root"><Routes><Route path="/" element={<Home term={term} tab={tab}/>}/>
+      <Route path="/cartelera" element={<Home term={term} tab={tab}/>}/>
+      <Route path="/peliculas/:slug" element={<Detail cine={cine}/>}/>
+      <Route path="/compra/:id" element={<OrderRoute cine={cine} max={max}/>}/>
+      <Route path="/dulceria" element={<OrderRoute cine={cine} max={max}/>}/>
+      <Route path="/compras/:id" element={<Receipt/>}/>
+      <Route path="*" element={<section className="page-wrap subview-pad"><Link to="/">Volver a cartelera</Link></section>}/>
+    </Routes></main></>
 }

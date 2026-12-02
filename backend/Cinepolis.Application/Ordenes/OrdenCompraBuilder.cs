@@ -5,12 +5,18 @@ namespace Cinepolis.Application;
 /// <summary>Precio vigente de un boleto para una butaca bloqueada.</summary>
 public sealed record Tarifa(int AsientoId, int TipoBoletoId, decimal Precio, decimal Cargo);
 /// <summary>Línea de dulcería valorada según su catálogo y selección.</summary>
-public sealed record Articulo(int ProductoId, int Cantidad, decimal Precio, int[] Opciones);
+public sealed record Articulo(int ProductoId, int Cantidad, decimal Precio, int[] Opciones)
+{
+    public int[] OpcionesCotizadas { get; init; } = Opciones;
+}
 /// <summary>Importes confirmados y folio que se persistirán juntos.</summary>
 public sealed record OrdenCotizada(decimal Cargo, decimal Subtotal, decimal Total, string Folio,
     IReadOnlyList<Tarifa> Boletos, IReadOnlyList<Articulo> Productos)
 {
     public int? ComplejoId { get; init; }
+    public int? PromocionId { get; init; }
+    public DestinoVip? EntregaVip { get; init; }
+    public IntentoPago? Intento { get; init; }
 }
 
 /// <summary>Valida las etapas de reserva, selección y cotización antes de emitir el folio.</summary>
@@ -65,7 +71,7 @@ public sealed class OrdenCompraBuilder(ICotizadorDulceria calculadora, IGenerado
         {
             if (boletos.Count != compra.Asientos.Length || pendientes.Count != 0)
                 throw new ConflictoCompra("Faltan líneas para completar la orden.");
-            return Totalizar(boletos, productos.ToArray(), compra.Pago.TotalEsperado) with { ComplejoId = compra.FuncionId is null ? compra.ComplejoId : null };
+            return Totalizar(boletos, productos.ToArray(), compra.BeneficioClub is null ? compra.Pago.TotalEsperado : null) with { ComplejoId = compra.FuncionId is null ? compra.ComplejoId : null };
         }
     }
 
@@ -76,7 +82,8 @@ public sealed class OrdenCompraBuilder(ICotizadorDulceria calculadora, IGenerado
         var opciones = seleccion.Validar(p, ids);
         var precio = calculadora.Calcular(p, opciones);
         if (precio is < 0m or > 999999.99m) throw new ConflictoCompra("Importe de artículo fuera de rango.");
-        return new(p.ProductoId, linea.Cantidad, precio, opciones.Where(o => o.OpcionId > 0).Select(o => o.OpcionId).ToArray());
+        return new Articulo(p.ProductoId, linea.Cantidad, precio, opciones.Where(o => o.OpcionId > 0).Select(o => o.OpcionId).ToArray())
+            { OpcionesCotizadas = opciones.Select(o => o.OpcionId).ToArray() };
     }
 
     /// <summary>Contrasta el total con el autorizado antes de asignar el folio digital.</summary>

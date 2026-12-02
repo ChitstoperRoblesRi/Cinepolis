@@ -36,6 +36,41 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
 
     private CommandDefinition Cmd(string sql, object args) => new(sql, args, tx, cancellationToken: token);
 
+    public async Task<Ticket?> RecuperarIntentoAsync(IntentoPago intento, int? socio)
+    {
+        await db.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtextextended(@Clave, 0))", intento));
+        var dato = await db.QuerySingleOrDefaultAsync<IntentoPrevio>(Cmd("""
+            SELECT p.respuesta_proveedor ->> @Campo AS huella, f.codigo AS folio
+            FROM public.pago p JOIN public.folio f USING (venta_id)
+            WHERE p.idempotency_key = @Clave
+            """, new { intento.Clave, Campo = "huella" }));
+        if (dato is null) return null;
+        if (dato.Huella != intento.Huella) throw new ConflictoCompra("La clave ya corresponde a otra solicitud.");
+        return await OrdenRepository.Consultar(db, tx, dato.Folio, socio, token)
+            ?? throw new ConflictoCompra("No se pudo recuperar el comprobante del intento.");
+    }
+    private sealed record IntentoPrevio(string Huella, string Folio);
+
+    public async Task ValidarVipAsync(DestinoVip destino, int complejo, int? socio)
+    {
+        if (!await db.ExecuteScalarAsync<bool>(Cmd("SELECT to_regclass(@Tabla) IS NOT NULL", new { Tabla = "public.entrega_vip" })))
+            throw new ConflictoCompra("El registro de entregas VIP aún no está habilitado en este cine.");
+        var asiento = await db.QuerySingleOrDefaultAsync<int?>(Cmd("""
+            SELECT a.asiento_id FROM public.detalle_venta_boleto b JOIN public.venta v USING (venta_id)
+            JOIN public.folio fol USING (venta_id) JOIN public.asiento a USING (asiento_id)
+            JOIN public.funcion f USING (funcion_id) JOIN public.sala s USING (sala_id)
+            JOIN public.complejo c ON c.complejo_id = s.complejo_id
+            WHERE fol.codigo = @FolioOrigen AND b.estado = @Activo AND v.estado = @Pagada
+              AND (v.socio_id IS NULL OR v.socio_id = @Socio) AND c.complejo_id = @Complejo
+              AND c.tipo_complejo = @Vip AND f.activa AND f.fecha_funcion = CURRENT_DATE
+              AND f.fecha_funcion + f.hora_termino + CASE WHEN f.hora_termino < f.hora_inicio
+                    THEN interval '1 day' ELSE interval '0 day' END > LOCALTIMESTAMP
+              AND f.funcion_id = @FuncionId AND a.asiento_id = @AsientoId
+            FOR SHARE OF b,v,f
+            """, new { destino.FolioOrigen, destino.FuncionId, destino.AsientoId, socio, complejo, Activo = "activo", Pagada = "pagada", Vip = "VIP" }));
+        if (asiento == null) throw new ConflictoCompra("El boleto no ampara esta entrega VIP.");
+    }
+
     /// <inheritdoc/>
     public async Task<DisponibilidadCompra> TomarReservasAsync(Checkout compra, string conexion, int? socioId)
     {
@@ -54,8 +89,24 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         var productos = new List<SeleccionCatalogo>();
         if (compra.Productos.Length > 0)
         {
-            var complejoId = compra.FuncionId is null ? compra.ComplejoId ?? throw new ConflictoCompra("Falta el complejo.") : await db.QuerySingleAsync<int>(Cmd(
-                "SELECT s.complejo_id FROM public.funcion f JOIN public.sala s USING (sala_id) WHERE f.funcion_id = @FuncionId", new { compra.FuncionId }));
+            int complejoId;
+            if (compra.FuncionId is int funcionId)
+            {
+                complejoId = await db.QuerySingleOrDefaultAsync<int?>(Cmd("""
+                    SELECT s.complejo_id FROM public.funcion f JOIN public.sala s USING (sala_id)
+                    WHERE f.funcion_id = @FuncionId AND f.fecha_funcion = CURRENT_DATE
+                    """, new { funcionId })) ?? throw new ConflictoCompra("Compra tus alimentos el día de la función.");
+                if (compra.ComplejoId is int indicado && indicado != complejoId)
+                    throw new ConflictoCompra("Los alimentos deben pertenecer al cine de la función.");
+            }
+            else
+            {
+                complejoId = compra.ComplejoId ?? throw new ConflictoCompra("Falta el complejo.");
+                var tipo = await db.QuerySingleOrDefaultAsync<string>(Cmd(
+                    "SELECT tipo_complejo FROM public.complejo WHERE complejo_id = @ComplejoId", new { complejoId }));
+                if (tipo is null) throw new ConflictoCompra("El complejo no existe.");
+                if (tipo == "VIP" && compra.EntregaVip == null) throw new ConflictoCompra("La entrega VIP requiere un boleto, función y asiento válidos.");
+            }
             foreach (var grupo in compra.Productos.GroupBy(p => p.CatalogoId))
             {
                 var catalogo = (await dulceria.LeerProductos(db, complejoId,
@@ -87,6 +138,28 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         return club;
     }
 
+    // ServicioOrdenes ya bloqueó la cuenta mediante ClubAsync. El conteo y la inserción
+    // del canje quedan serializados para este titular hasta el commit.
+    public Task<bool> PuedeCanjearAsync(int socioId, int funcionId, int promocionId, bool lunes) =>
+        db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT EXISTS (
+                SELECT 1 FROM public.promocion p JOIN public.funcion f ON f.funcion_id = @FuncionId
+                JOIN public.sala s USING (sala_id) JOIN public.cuenta_club c ON c.socio_id = @SocioId
+                WHERE p.promocion_id = @PromocionId AND p.tipo_promocion = @Tipo
+                  AND f.activa AND NOT f.es_preventa AND f.fecha_funcion = CURRENT_DATE
+                  AND extract(isodow FROM CURRENT_DATE) = @Dia
+                  AND (NOT @Lunes OR EXISTS (SELECT 1 FROM public.complejo complejo
+                      WHERE complejo.complejo_id = s.complejo_id AND complejo.tipo_complejo = @Tradicional))
+                  AND CURRENT_DATE >= p.fecha_inicio_vigencia AND (p.fecha_fin_vigencia IS NULL OR CURRENT_DATE <= p.fecha_fin_vigencia)
+                  AND (p.nivel_id IS NULL OR p.nivel_id = c.nivel_id)
+                  AND (p.aplica_todos OR EXISTS (SELECT 1 FROM public.promocion_complejo pc
+                      WHERE pc.promocion_id = p.promocion_id AND pc.complejo_id = s.complejo_id))
+                  AND (SELECT count(*) FROM public.detalle_venta_promocion d JOIN public.venta v USING (venta_id)
+                      WHERE d.promocion_id = p.promocion_id AND v.socio_id = c.socio_id
+                        AND v.fecha_venta >= CURRENT_DATE AND v.fecha_venta < CURRENT_DATE + 1) < @Limite)
+            """, new { socioId, funcionId, promocionId, Tipo = lunes ? "combo" : "2x1", Dia = lunes ? 1 : 2,
+                lunes, Tradicional = "Tradicional", Limite = lunes ? 1 : 5 }));
+
     /// <inheritdoc/>
     public async Task<Ticket> GuardarAsync(OrdenCotizada orden, PagoCompra pago, int? socioId, decimal? puntos, string movimiento)
     {
@@ -102,6 +175,21 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
             SELECT @VentaId, i.* FROM unnest(@Ids, @Tipos, @Precios) i
             """, new { ventaId, Ids = boletos.Select(b => b.AsientoId).ToArray(),
                 Tipos = boletos.Select(b => b.TipoBoletoId).ToArray(), Precios = boletos.Select(b => b.Precio).ToArray() }));
+        if (orden.EntregaVip is {} destino)
+            await db.ExecuteAsync(Cmd("""
+                INSERT INTO public.entrega_vip (venta_id, folio_origen, funcion_id, asiento_id)
+                VALUES (@VentaId,@FolioOrigen,@FuncionId,@AsientoId)
+                """, new { ventaId, destino.FolioOrigen, destino.FuncionId, destino.AsientoId }));
+        await db.ExecuteAsync(Cmd("""
+            INSERT INTO public.pago (venta_id, proveedor, monto, estado, idempotency_key, respuesta_proveedor)
+            VALUES (@VentaId,@Proveedor,@Total,@Estado,@Clave,jsonb_build_object(CAST(@Campo AS text),CAST(@Huella AS text)))
+            """, new { ventaId, total, Proveedor = pago.FormaPago == "Puntos" ? "Club" : "Simulacion",
+                Estado = "aprobado", Clave = orden.Intento?.Clave, Huella = orden.Intento?.Huella, Campo = "huella" }));
+        if (orden.PromocionId is int promocionId)
+            await db.ExecuteAsync(Cmd("""
+                INSERT INTO public.detalle_venta_promocion (venta_id, promocion_id, cantidad)
+                VALUES (@VentaId, @PromocionId, @Cantidad)
+                """, new { ventaId, promocionId, Cantidad = 1 }));
         foreach (var p in productos)
         {
             var detalleId = await db.QuerySingleAsync<int>(Cmd("""

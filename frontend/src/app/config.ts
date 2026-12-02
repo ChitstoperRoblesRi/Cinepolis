@@ -24,7 +24,7 @@ const ConfigSchema = z.object({
 export type AppConfig = z.infer<typeof ConfigSchema>
 
 const defaults: AppConfig = {
-  apiMode: import.meta.env.VITE_API_MODE ?? 'mock',
+  apiMode: import.meta.env.VITE_API_MODE ?? 'cinepolis',
   apiBaseUrl: import.meta.env.VITE_API_BASE_URL ?? '/api/v1',
   hubUrl: import.meta.env.VITE_HUB_URL ?? '/hubs/sala',
   environmentName: 'local',

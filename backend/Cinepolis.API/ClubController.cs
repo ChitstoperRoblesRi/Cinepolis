@@ -8,6 +8,16 @@ namespace Cinepolis.API;
 [Authorize, ApiController, Route("api/v1/club")]
 public sealed class ClubController(ConsultarClub club) : ControllerBase
 {
+    /// <summary>Consulta informativa de condiciones. No descuenta puntos ni consume cupos.</summary>
+    [HttpGet("beneficios")]
+    public async Task<ActionResult<IReadOnlyList<BeneficioClub>>> Beneficios(CancellationToken token)
+    {
+        if (!int.TryParse(User.FindFirst("sub")?.Value, out var id)) return Unauthorized();
+        var perfil = await club.PerfilAsync(id, token);
+        if (perfil is null) return NotFound();
+        var hoy = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, "America/Mexico_City");
+        return Ok(BeneficiosClub.Consultar(perfil, DateOnly.FromDateTime(hoy.Date)));
+    }
     /// <summary>Recupera el historial de compras del socio autenticado.</summary>
     [HttpGet("compras")]
     public async Task<ActionResult<IEnumerable<CompraClub>>> Compras(CancellationToken token)

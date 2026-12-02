@@ -25,8 +25,11 @@ export function defaultChoices(product: Product): Choices {
   return Object.fromEntries(product.rules.map(rule => {
     const defaults = rule.options.filter(option => option.isDefault && option.available).map(option => option.id).slice(0, rule.max)
     if (defaults.length >= rule.min) return [rule.id, defaults]
-    const first = rule.options.find(option => option.available)
-    return [rule.id, rule.min > 0 && first ? [first.id] : []]
+    const included = rule.options.filter(option => option.available && option.extraCents <= 0)
+    const preferences = ['mantequilla','cocacola','hotdogindividual','hotdogchico','hotdogtradicional']
+    const preferred = preferences.map(name => included.find(option => normalizeText(option.name).replace(/[^a-z0-9]/g,'') === name)).find(Boolean)
+    const ordered = preferred ? [preferred, ...included.filter(option => option !== preferred)] : included
+    return [rule.id, ordered.slice(0, Math.min(rule.min,rule.max)).map(option => option.id)]
   }))
 }
 

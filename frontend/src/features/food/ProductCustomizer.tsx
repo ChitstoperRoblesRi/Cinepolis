@@ -53,7 +53,7 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
   function toggle(rule: ModifierRule, optionId: string) {
     const current = choices[rule.id] ?? []
     let next: Choices | null = null
-    if (rule.max === 1) next = { ...choices, [rule.id]: [optionId] }
+    if (rule.max === 1) next = { ...choices, [rule.id]: rule.min === 0 && current.includes(optionId) ? [] : [optionId] }
     else if (current.includes(optionId)) next = { ...choices, [rule.id]: current.filter(id => id !== optionId) }
     else if (current.length < limit(rule)) next = { ...choices, [rule.id]: [...current, optionId] }
     if (next && product) setChoices(fitChoices(product, next))
@@ -92,7 +92,13 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
         <>
           <div className={styles.banner} aria-hidden="true"><span>{product.category.name}</span></div>
           <p className={styles.description}>{product.description}</p>
-          {product.rules.map(rule => {
+          {product.rules.map((rule, index) => {
+            const prices = index === 0 ? rule.options.map(option => {
+              const chosen = picked(rule.id)
+              const ids = rule.max === 1 ? [option.id] : [...new Set([...chosen, option.id])].slice(-limit(rule))
+              return estimateCents(product, fitChoices(product, { ...choices, [rule.id]: ids }))
+            }) : []
+            const showPrices = prices.some(price => price !== product.basePriceCents)
             const problem = touched ? ruleProblem(rule, choices[rule.id] ?? [], limit(rule)) : ''
             return (
               <fieldset key={rule.id} className={styles.rule}>
@@ -102,15 +108,16 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                 </legend>
                 {rule.allowSplit && <p className={styles.hint}>Si eliges dos, te servimos mitad y mitad.</p>}
                 <div className={styles.options}>
-                  {rule.options.map(option => {
+                  {rule.options.map((option, optionIndex) => {
                     const checked = picked(rule.id).includes(option.id)
                     const off = blocked(rule, option)
                     return (
                       <label key={option.id} className={cx(styles.option, checked && styles.checked, off && styles.off)}>
-                        <input type={rule.max === 1 ? 'radio' : 'checkbox'} name={rule.id} checked={checked}
+                        <input type={rule.max === 1 && rule.min > 0 ? 'radio' : 'checkbox'} name={rule.id} checked={checked}
                           disabled={off} aria-disabled={off} onChange={() => toggle(rule, option.id)} />
                         <span>{option.name}</span>
-                        {option.extraCents > 0 && <small>+{formatMoney(option.extraCents)}</small>}
+                        {showPrices && <small>{formatMoney(prices[optionIndex]!)}</small>}
+                        {index > 0 && option.extraCents > 0 && <small>+{formatMoney(option.extraCents)}</small>}
                         {!option.available && <small>Agotado</small>}
                       </label>
                     )

@@ -32,10 +32,18 @@ public sealed class OrdenesController(ServicioOrdenes ordenes, CredencialReserva
             ModelState.AddModelError("lineas", "Revisa las líneas de compra. Para solo dulcería indica el complejo.");
             return ValidationProblem(ModelState);
         }
-        string conexion;
-        try { conexion = compra.Asientos.Length == 0 ? string.Empty : reservas.Abrir(compra.TokenReserva!); }
+        Guid? clave = null;
+        if (Request.Headers.TryGetValue("Idempotency-Key", out var header))
+        {
+            if (!Guid.TryParseExact(header.ToString(), "D", out var id) || id == Guid.Empty)
+            {
+                ModelState.AddModelError("Idempotency-Key", "Se requiere un UUID en formato estándar.");
+                return ValidationProblem(ModelState);
+            }
+            clave = id;
+        }
+        try { return Ok(await ordenes.ComprarAsync(compra, () => compra.Asientos.Length == 0 ? string.Empty : reservas.Abrir(compra.TokenReserva!), Socio, token, clave)); }
         catch (CryptographicException) { return Problem(statusCode: 403, title: "La credencial de reserva es inválida o ya expiró."); }
-        return Ok(await ordenes.ComprarAsync(compra, conexion, Socio, token));
     }
 
     /// <summary>Lista los folios de las compras del titular.</summary>

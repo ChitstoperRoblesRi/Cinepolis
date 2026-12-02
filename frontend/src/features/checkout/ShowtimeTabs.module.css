@@ -1,8 +1,0 @@
-.tabs { display: flex; gap: 8px; margin: 4px 0 14px; padding-bottom: 4px; overflow-x: auto; scrollbar-width: thin; }
-.tab { flex: none; min-width: 96px; padding: 8px 14px; display: grid; justify-items: start; gap: 2px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--glass-strong); color: var(--text); text-align: left; transition: background .2s, box-shadow .2s, border-color .2s; }
-.tab strong { font: 800 16px var(--font-title); }
-.tab small { color: var(--muted); font-size: 11px; white-space: nowrap; }
-.tab:hover:not(:disabled):not(.current) { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(56, 189, 248, .18); }
-.tab.current { border-color: transparent; background: var(--grad-blue); color: #fff; box-shadow: 0 0 14px var(--glow); }
-.tab.current small { color: rgba(255, 255, 255, .85); }
-.tab:disabled { opacity: .45; cursor: not-allowed; }

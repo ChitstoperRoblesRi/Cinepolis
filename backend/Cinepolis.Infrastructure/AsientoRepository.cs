@@ -90,6 +90,8 @@ public sealed class AsientoRepository(IDbConnectionFactory factory) : IFuncionAs
         const string tomar = """
             UPDATE public.asiento SET estado = @Reservado
             WHERE asiento_id = @AsientoId AND funcion_id = @FuncionId AND estado = @Disponible
+              AND EXISTS (SELECT 1 FROM public.funcion f WHERE f.funcion_id = @FuncionId
+                  AND f.activa AND f.fecha_funcion + f.hora_inicio > LOCALTIMESTAMP)
             """;
         const string crear = """
             WITH nuevo AS (
@@ -101,7 +103,17 @@ public sealed class AsientoRepository(IDbConnectionFactory factory) : IFuncionAs
             """;
         await using var db = await factory.OpenAsync(token);
         await using var tx = await db.BeginTransactionAsync(token);
-        if (await TomarAsientoAsync(db, tx, funcionId, asientoId, token) is null) return false;
+        // Serializa los intentos simultáneos de la misma conexión para esta función.
+        var limite = new { funcionId, Titular = PrefijoReserva + conexion, Activo = "activo", Boleto = "boleto" };
+        await db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(@FuncionId, hashtext(@Titular))",
+            limite, tx, cancellationToken: token));
+        var cantidad = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
+            SELECT count(*) FROM public.carrito c JOIN public.detalle_carrito d USING (carrito_id)
+            JOIN public.asiento a USING (asiento_id)
+            WHERE c.uuid_sesion_web = @Titular AND c.estado = @Activo AND d.tipo_item = @Boleto
+              AND a.funcion_id = @FuncionId AND c.fecha_expiracion > LOCALTIMESTAMP
+            """, limite, tx, cancellationToken: token));
+        if (cantidad >= ValidadorCheckout.MaxAsientos || await TomarAsientoAsync(db, tx, funcionId, asientoId, token) is null) return false;
         await CerrarReservasAsync(db, tx, [asientoId], null, token);
         var parametros = new { funcionId, asientoId, Reservado = AsientoEstado.Reservado.TextoSql(),
             Disponible = AsientoEstado.Disponible.TextoSql(), Titular = PrefijoReserva + conexion, MinutosReserva,

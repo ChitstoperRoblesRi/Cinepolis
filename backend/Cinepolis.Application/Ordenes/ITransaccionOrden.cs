@@ -10,6 +10,9 @@ public sealed record SaldoClub(string NumeroTarjeta, int Saldo, decimal Porcenta
 /// <summary>Operaciones disponibles dentro de una única transacción de checkout.</summary>
 public interface ITransaccionOrden
 {
+    Task<Ticket?> RecuperarIntentoAsync(IntentoPago intento, int? socio);
+    Task ValidarVipAsync(DestinoVip destino, int complejo, int? socio);
+    Task<bool> PuedeCanjearAsync(int socioId, int funcionId, int promocionId, bool lunes);
     /// <summary>Bloquea las butacas en orden y convierte únicamente las reservas del titular.</summary>
     Task<DisponibilidadCompra> TomarReservasAsync(Checkout compra, string conexion, int? socioId);
     /// <summary>Resuelve cada selección en el catálogo correspondiente al complejo de la función.</summary>

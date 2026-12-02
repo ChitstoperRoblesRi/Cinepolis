@@ -36,6 +36,12 @@ builder.Services.AddSingleton<IValidadorSeleccionDulceria, ValidadorSeleccionDul
 builder.Services.AddSingleton<IGeneradorQr, GeneradorQr>();
 builder.Services.AddScoped<INotificadorVenta, NotificadorVenta>();
 builder.Services.AddScoped<ServicioOrdenes>();
+builder.Services.AddSingleton(new CanjeClub(builder.Configuration.GetValue<int>("Club:Martes:PromocionId"),
+    builder.Configuration.GetSection("Club:Martes:Ofertas").Get<OfertaMartes[]>() ?? [],
+    builder.Configuration.GetValue<int>("Club:Lunes:PromocionId"),
+    builder.Configuration.GetSection("Club:Lunes:Ofertas").Get<OfertaLunes[]>() ?? []));
+builder.Services.AddSingleton(new PoliticaPago(builder.Environment.IsDevelopment() ||
+    builder.Configuration.GetValue<bool>("Pagos:PermitirSimulacion")));
 builder.Services.AddScoped<OrdenCompraBuilder>();
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();

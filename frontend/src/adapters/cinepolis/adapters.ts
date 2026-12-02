@@ -199,7 +199,7 @@ export function createCinepolisAdapters(transport: Transport): Services {
         return M.toMovie({ ...dto, categoria: meta?.categoria, bannerUrl: meta?.bannerUrl })
       },
       async listScreenings(query, signal) {
-        const movies = await billboard(query.complexIds, query.date, signal)
+        const movies = await billboard(query.complexIds, query.date || undefined, signal)
         const wanted = new Set(query.complexIds)
         return movies
           .filter(movie => !query.movieId || String(movie.peliculaId) === query.movieId)
