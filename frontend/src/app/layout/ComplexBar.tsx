@@ -19,7 +19,7 @@ export default function ComplexBar() {
   }
 
   return (
-    <div className={styles.bar}>
+    <div className={styles.bar} data-chrome="">
       <div className={`container wide ${styles.inner}`}>
         <MapPin size={18} aria-hidden="true" className={styles.pin} />
         {selected.length

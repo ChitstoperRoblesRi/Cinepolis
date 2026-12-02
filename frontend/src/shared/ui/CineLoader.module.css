@@ -1,4 +1,17 @@
-.logo { display: block; width: min(40vw, 150px); height: auto; overflow: visible; }
+.logo { display: block; width: 72px; height: auto; color: var(--blue); }
+/* Tiempos del archivo original: ciclo de 2.7 s; cada franja se dibuja, espera y se recoge, desfasadas 0.14 s. */
+.reveal { stroke-dasharray: 0 200; stroke-dashoffset: 0; animation: loading 2.7s infinite; }
+.r1 { animation-delay: .14s; }
+.r2 { animation-delay: .28s; }
+@keyframes loading {
+  0% { stroke-dasharray: 0 200; stroke-dashoffset: 0; animation-timing-function: cubic-bezier(.45, 0, .2, 1); }
+  31.481% { stroke-dasharray: 101 200; stroke-dashoffset: 0; }
+  50% { stroke-dasharray: 101 200; stroke-dashoffset: 0; animation-timing-function: cubic-bezier(.45, 0, .2, 1); }
+  81.481%, 100% { stroke-dasharray: 0 200; stroke-dashoffset: -101; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal { animation: none; stroke-dasharray: 101 200; }
+}
 .area { min-height: 320px; display: grid; place-items: center; }
-.overlay { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: rgba(244, 247, 252, .82); animation: appear .2s ease; }
+.overlay { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: rgba(255, 255, 255, .82); animation: appear .2s ease; }
 @keyframes appear { from { opacity: 0; } }

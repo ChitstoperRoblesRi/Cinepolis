@@ -1,0 +1,15 @@
+.wordmark { display: block; height: 1em; width: auto; aspect-ratio: 3700 / 1360; overflow: visible; }
+
+/* Tiempos del archivo original (ciclo de 6 s): cada capa se revela en 1.1 s, desfasadas 0.25 s; luego los puntos. */
+.animated .reveal { stroke-dasharray: 0 200; animation: draw 1.1s cubic-bezier(.55, 0, .2, 1) forwards; }
+.animated .r1 { animation-delay: .25s; }
+.animated .r2 { animation-delay: .5s; }
+.animated .dot { transform-box: fill-box; transform-origin: center; transform: scale(0); animation: pop .45s cubic-bezier(.34, 1.56, .64, 1) 1.7s forwards; }
+.animated .d1 { animation-delay: 1.85s; }
+@keyframes draw { to { stroke-dasharray: 101 200; } }
+@keyframes pop { to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .animated .reveal, .animated .dot { animation: none; }
+  .animated .reveal { stroke-dasharray: 101 200; }
+  .animated .dot { transform: none; }
+}

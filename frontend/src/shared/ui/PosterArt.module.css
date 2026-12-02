@@ -1,34 +1,23 @@
+/* Cartel: la imagen de la API; sin imagen, una tarjeta oscura plana con el color de la película. */
 .art {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  border-radius: 10px;
-  background:
-    radial-gradient(120% 80% at 20% 10%, color-mix(in srgb, var(--art) 70%, transparent), transparent 60%),
-    radial-gradient(90% 70% at 90% 100%, color-mix(in srgb, var(--art) 45%, #3b2cff), transparent 70%),
-    linear-gradient(160deg, #142747, #060b1a);
+  border-radius: 4px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--art) 55%, #111827), #090d16 80%);
   color: #fff;
 }
 .poster { aspect-ratio: 2 / 3; }
 .wide { aspect-ratio: 16 / 9; }
 .art img { width: 100%; height: 100%; object-fit: cover; }
-.glow {
-  position: absolute;
-  inset: 18% 12%;
-  border-radius: 50%;
-  background: var(--art);
-  filter: blur(42px);
-  opacity: .35;
-  z-index: -1;
-}
+.glow { display: none; }
 .initials {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  font: 800 clamp(40px, 9cqi, 120px) var(--font-title);
-  color: color-mix(in srgb, var(--art) 40%, transparent);
-  letter-spacing: -.04em;
+  font: 800 clamp(40px, 11cqi, 130px) var(--font-display);
+  color: color-mix(in srgb, var(--art) 45%, transparent);
 }
 .art { container-type: inline-size; }
 .title {
@@ -36,19 +25,19 @@
   left: 8%;
   right: 8%;
   bottom: 9%;
-  font: 800 clamp(8px, 11cqi, 30px)/1.05 var(--font-title);
+  font: 800 clamp(10px, 13cqi, 34px)/1 var(--font-display);
   overflow-wrap: anywhere;
   text-transform: uppercase;
   text-shadow: 0 2px 12px rgba(0, 0, 0, .55);
 }
-.wide .title { font-size: clamp(16px, 6cqi, 42px); }
+.wide .title { font-size: clamp(16px, 7cqi, 46px); }
 .rating {
   position: absolute;
   top: 8px;
   left: 8px;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, .92);
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, .94);
   color: var(--ink);
-  font: 800 12px var(--font-title);
+  font: 700 12px var(--font-title);
 }

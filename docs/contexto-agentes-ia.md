@@ -318,6 +318,7 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 | Una sola conexión al hub, compartida por el mapa y los apartados | Los apartados de la API pertenecen a la conexión. |
 | Simulador que imita la API del equipo, no un contrato propio | Lo probado en `mock` ejercita el mismo adaptador que producción. |
 | Carteles de película con la imagen de la API (degradado si falta) y tráiler solo en el carrusel de pantallas anchas; los productos usan la imagen de la API | Decisión del responsable del frontend. Las imágenes de productos vienen del CDN público de Cinépolis; si no hay URL o no carga, se muestra la tarjeta de color. Si el proyecto no debe depender de ese dominio, hay que copiarlas a un almacenamiento propio. |
+| Estética del prototipo de UI limpia (rama `rediseño-front`): fondo blanco, azul principal `#142B74`, acento `#879FF1` solo en bordes y detalles, esquinas de 3–8 px, sin degradados ni brillos; títulos grandes en Barlow Condensed (mayúsculas, `--font-display`) y el resto en Inter | Propuesta de diseño aprobada. Todo vive en `styles/tokens.css` con los nombres de variables anteriores, así que la lógica no cambió. El encabezado y la barra de cines quedan transparentes sobre la portada del inicio (`html[data-over-hero]`, que pone `HeroCarousel`). Las fuentes se instalan locales (`@fontsource`) por la CSP. |
 | Accesibilidad: `<dialog>`, mapa de asientos navegable con flechas, enlace para saltar al contenido y "reducir movimiento" | Requisito de calidad. |
 
 ---

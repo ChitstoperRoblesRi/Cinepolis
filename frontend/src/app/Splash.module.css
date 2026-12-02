@@ -1,3 +1,3 @@
-.splash { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: var(--surface-soft); transition: opacity .35s ease; }
+.splash { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: var(--surface); color: var(--blue); transition: opacity .35s ease; }
 .splash.hide { opacity: 0; pointer-events: none; }
-.splash .logo { width: min(60vw, 320px); }
+.splash .logo { width: min(64vw, 360px); height: auto; }

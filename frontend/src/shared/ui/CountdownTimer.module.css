@@ -1,15 +1,16 @@
+/* Va sobre la barra blanca de la compra y en el carrito: el mismo estilo claro en ambos. */
 .countdown {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(56, 189, 248, .14);
-  color: #d5f3ff;
-  font: 800 16px var(--font-title);
+  background: var(--surface-soft);
+  color: var(--blue);
+  font: 700 15px var(--font-title);
   font-variant-numeric: tabular-nums;
 }
-.urgent { background: rgba(239, 68, 68, .2); color: #ffd1d1; animation: pulse 1s ease-in-out infinite alternate; }
-.light { padding: 6px 12px; background: var(--accent-soft); color: var(--blue); font-size: 15px; }
-.light.urgent { background: var(--danger-soft); color: var(--danger); }
-@keyframes pulse { to { box-shadow: 0 0 18px rgba(239, 68, 68, .55); } }
+.urgent { border-color: transparent; background: var(--danger-soft); color: var(--danger); animation: pulse 1s ease-in-out infinite alternate; }
+.light { padding: 6px 12px; }
+@keyframes pulse { to { box-shadow: 0 0 0 3px rgba(180, 35, 24, .18); } }

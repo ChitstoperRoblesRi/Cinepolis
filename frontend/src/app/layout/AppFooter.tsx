@@ -10,7 +10,7 @@ export default function AppFooter() {
     <footer className={styles.footer}>
       <div className={`container ${styles.grid}`}>
         <div className={styles.about}>
-          <BrandMark />
+          <BrandMark tone="dark" />
           <p>Borrador del sitio público. Prototipo no oficial, sin relación comercial con Cinépolis.</p>
         </div>
         <nav aria-label="Compra">

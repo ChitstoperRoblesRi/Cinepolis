@@ -1,8 +1,8 @@
-.button { position: relative; flex: none; min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--glass-strong); color: var(--blue); font: 700 14px var(--font-title); transition: background .25s, box-shadow .25s; }
-.button:hover { background: var(--accent-soft); box-shadow: 0 0 0 3px rgba(56, 189, 248, .18); }
-.button[aria-pressed='true'] { border-color: var(--blue); background: var(--accent-soft); }
-.badge { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--grad-blue); color: #fff; font-size: 12px; text-align: center; }
-.title { display: flex; align-items: center; gap: 8px; font: 800 20px var(--font-title); }
+.button { position: relative; flex: none; min-height: 44px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--surface); color: var(--ink); font: 600 14px var(--font-title); transition: border-color .2s, color .2s; }
+.button:hover { border-color: var(--blue); color: var(--blue); }
+.button[aria-pressed='true'] { border-color: var(--blue); color: var(--blue); box-shadow: var(--ring); }
+.badge { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--blue); color: #fff; font-size: 12px; text-align: center; }
+.title { display: flex; align-items: center; gap: 8px; font: 800 24px/1 var(--font-display); text-transform: uppercase; }
 .title svg { color: var(--blue); }
 .footer { display: flex; justify-content: flex-end; gap: 10px; }
 /* En celular el botón queda en ícono para dejarle espacio a la barra de fechas; el texto sigue para lectores de pantalla. */

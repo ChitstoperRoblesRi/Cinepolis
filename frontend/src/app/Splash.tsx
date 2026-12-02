@@ -1,9 +1,9 @@
 /**
- * Pantalla de carga al abrir el sitio. La animación se adapta a la carga: si el sitio queda listo antes,
- * acelera para terminar en menos de medio segundo; si tarda más, el logo completo espera.
+ * Pantalla de carga al abrir el sitio: el logotipo de Cinépolis se dibuja una vez. Si el sitio queda listo
+ * antes, la animación acelera para terminar pronto; si tarda más, el logotipo completo espera.
  */
 import { useState } from 'react'
-import { CineLogo } from '@/shared/ui/CineLoader'
+import Wordmark from '@/shared/ui/Wordmark'
 import { cx } from '@/shared/lib/cx'
 import styles from './Splash.module.css'
 
@@ -19,7 +19,7 @@ export default function Splash({ ready, onClosed }: Props) {
   return (
     <div className={cx(styles.splash, leaving && styles.hide)} role="status" aria-label="Cargando"
       onTransitionEnd={event => { if (leaving && event.target === event.currentTarget) onClosed() }}>
-      <CineLogo mode="once" hurry={ready} onDone={() => setPlayed(true)} className={styles.logo} />
+      <Wordmark animated hurry={ready} onDone={() => setPlayed(true)} className={styles.logo} />
     </div>
   )
 }

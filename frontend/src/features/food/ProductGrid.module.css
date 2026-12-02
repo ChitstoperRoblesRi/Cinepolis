@@ -1,13 +1,14 @@
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
-.product { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-l); background: #fff; box-shadow: var(--shadow-card); transition: transform .3s var(--ease), box-shadow .3s; }
-.product:hover:not(.off) { transform: translateY(-4px); box-shadow: 0 16px 34px rgba(11, 21, 48, .14), 0 0 0 1px var(--accent); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+/* Tarjetas de la dulcería del prototipo: borde fino, nombre, descripción y precio abajo. */
+.product { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); transition: transform .25s var(--ease), box-shadow .25s var(--ease), border-color .2s; }
+.product:hover:not(.off) { transform: translateY(-3px); border-color: var(--line-strong); box-shadow: var(--shadow-hover); }
 .product.off { opacity: .6; }
-.art { height: 120px; display: grid; place-items: center; border-radius: 12px; background: radial-gradient(70% 90% at 30% 20%, hsl(var(--hue) 90% 70% / .7), transparent 60%), linear-gradient(140deg, hsl(var(--hue) 60% 45%), #1b2a6b); color: rgba(255, 255, 255, .85); font: 800 54px var(--font-title); }
-.photo { overflow: hidden; background: radial-gradient(80% 90% at 50% 30%, #fff, #e8f0fb); }
+.art { height: 130px; display: grid; place-items: center; border-radius: var(--radius-s); background: linear-gradient(140deg, hsl(var(--hue) 45% 38%), #111827); color: rgba(255, 255, 255, .85); font: 800 60px var(--font-display); }
+.photo { overflow: hidden; background: var(--surface-soft); }
 .photo img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s var(--ease); }
-.product:hover:not(.off) .photo img { transform: scale(1.05); }
+.product:hover:not(.off) .photo img { transform: scale(1.04); }
 @media (prefers-reduced-motion: reduce) { .photo img { transition: none; } .product:hover:not(.off) .photo img { transform: none; } }
 .copy { display: grid; gap: 4px; align-content: start; }
-.copy h3 { font: 800 17px var(--font-title); }
-.copy p { color: var(--muted); font-size: 14px; }
-.copy strong { color: var(--blue); font: 800 16px var(--font-title); }
+.copy h3 { font: 600 15px var(--font-title); }
+.copy p { color: var(--muted); font-size: 13px; }
+.copy strong { color: var(--ink); font: 700 15px var(--font-title); }

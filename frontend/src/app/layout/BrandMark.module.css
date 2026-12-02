@@ -1,3 +1,4 @@
-.brand { display: inline-flex; align-items: center; gap: 10px; color: #fff; }
-.mark { width: 40px; height: 40px; filter: drop-shadow(0 0 10px rgba(96, 165, 250, .5)); }
-.word { font: 800 24px var(--font-title); letter-spacing: -.04em; }
+.brand { display: inline-flex; align-items: center; color: var(--brand-color, var(--blue)); }
+.dark { --brand-color: #fff; }
+/* Alto del logotipo del prototipo: 28 px. */
+.mark { font-size: 28px; }

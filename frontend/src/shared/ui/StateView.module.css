@@ -5,11 +5,11 @@
   gap: 10px;
   text-align: center;
   border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-l);
-  background: rgba(255, 255, 255, .7);
+  border-radius: var(--radius-m);
+  background: var(--surface-soft);
 }
 .message svg { color: var(--blue); }
-.message h2 { font: 800 20px var(--font-title); }
+.message h2 { font: 800 26px/1.05 var(--font-display); text-transform: uppercase; }
 .message p { color: var(--muted); max-width: 52ch; }
 .message small { color: var(--muted); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 18px; }

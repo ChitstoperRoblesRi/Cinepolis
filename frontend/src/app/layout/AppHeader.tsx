@@ -52,7 +52,7 @@ export default function AppHeader() {
 
   return (
     <>
-      <header className={styles.header}>
+      <header className={styles.header} data-chrome="">
         <div className={`container wide ${styles.shell}`}>
           <button type="button" className={`${styles.iconBtn} ${styles.menuBtn}`} aria-label="Abrir menú" onClick={() => setMenuOpen(true)}><Menu size={22} /></button>
           <Link to="/" className={styles.homeLink}><BrandMark /></Link>

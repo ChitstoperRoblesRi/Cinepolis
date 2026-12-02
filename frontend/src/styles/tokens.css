@@ -1,58 +1,69 @@
-/* Paleta, tipografía y efectos de la web v3. Los componentes usan estas variables, nunca colores sueltos. */
+/*
+ * Paleta, tipografía y efectos del rediseño (prototipo de UI limpia).
+ * Proporción de la paleta: 60 % fondo blanco, 25 % texto, 10 % azul principal y 5 % acento.
+ * El acento (#879FF1) es solo para bordes, detalles y fondos suaves: nunca para texto sobre blanco.
+ * Los componentes usan estas variables, nunca colores sueltos. Los nombres se conservan de la versión anterior.
+ */
 :root {
-  --navy-950: #081129;
-  --navy-900: #0b1530;
-  --navy-800: #142747;
-  --navy-700: #203b65;
-  --blue: #174ea6;
-  --blue-strong: #123b86;
-  --accent: #38bdf8;
-  --accent-soft: #e6f6fe;
-  --violet: #7c5cff;
-  --ink: #0b1530;
-  --muted: #52627d;
-  --line: rgba(23, 78, 166, .12);
-  --line-strong: rgba(23, 78, 166, .22);
+  /* Fondos oscuros: portada, tráiler y pies de página. */
+  --navy-950: #090d16;
+  --navy-900: #111827;
+  --navy-800: #1f2937;
+  --navy-700: #374151;
+
+  /* Azul principal y acento. `--blue` es el color de marca para texto, botones y estados activos. */
+  --blue: #142b74;
+  --blue-strong: #0f215c;
+  --blue-hover: #1d3c9c;
+  --accent: #879ff1;
+  --accent-soft: #eef1fd;
+  --violet: #142b74;
+
+  --ink: #111827;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --line-strong: #d1d5db;
   --surface: #ffffff;
-  --surface-soft: #f4f7fc;
+  --surface-soft: #f8fafc;
   --success: #067647;
   --success-soft: #e7f6ee;
   --warning: #974006;
   --warning-soft: #fff3e6;
   --danger: #b42318;
   --danger-soft: #fdecea;
-  --gold: #ffc93c;
+  --gold: #f5c84c;
 
   --occ-low: #2f8cff;
   --occ-medium: #22c55e;
   --occ-high: #f59e0b;
   --occ-full: #ef4444;
 
-  --glow: rgba(56, 189, 248, .6);
-  --grad-dark: radial-gradient(90% 170% at 8% 0%, rgba(56, 189, 248, .16), transparent 55%), radial-gradient(70% 150% at 96% 10%, rgba(45, 111, 224, .22), transparent 60%), linear-gradient(180deg, #172c50 0%, #0f1d3b 48%, #081129 100%);
-  /* Azul marino hacia azul con un toque de cian: profundo, sin azul rey plano. */
-  --grad-blue: radial-gradient(120% 140% at 100% 100%, rgba(56, 189, 248, .3), transparent 55%), linear-gradient(135deg, #0f2250 0%, #163d7c 55%, #145b8c 100%);
-  --grad-action: linear-gradient(120deg, #7be0ff 0%, #38bdf8 42%, #4f8cff 100%);
-  --grad-page: radial-gradient(900px 520px at 100% 0%, rgba(56, 189, 248, .11), transparent 70%), radial-gradient(760px 520px at 0% 420px, rgba(23, 78, 166, .07), transparent 70%), linear-gradient(180deg, #fbfdff 0%, #f2f6fd 55%, #eaf1fb 100%);
+  /* Sin brillos ni degradados: superficies planas. Las variables quedan para no romper a quien las use. */
+  --glow: rgba(135, 159, 241, .35);
+  --ring: 0 0 0 2px rgba(135, 159, 241, .35);
+  --grad-dark: #090d16;
+  --grad-blue: #142b74;
+  --grad-action: #142b74;
+  --grad-page: #ffffff;
+  --glass: #ffffff;
+  --glass-strong: #ffffff;
+  --grad-menu: #ffffff;
 
-  /* Superficies con capas: translúcidas sobre el fondo de la página. */
-  --glass: rgba(255, 255, 255, .72);
-  --glass-strong: rgba(255, 255, 255, .88);
-  --grad-menu: radial-gradient(90% 60% at 100% 0%, rgba(124, 92, 255, .32), transparent 70%), linear-gradient(180deg, #102a5c, #081129);
-
-  --font-title: 'Montserrat Variable', 'Montserrat', system-ui, sans-serif;
+  /* Títulos grandes en condensada y mayúsculas; todo lo demás en Inter. */
+  --font-display: 'Barlow Condensed', 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --font-title: 'Inter Variable', 'Inter', system-ui, sans-serif;
   --font-body: 'Inter Variable', 'Inter', system-ui, sans-serif;
 
-  --radius-s: 10px;
-  --radius-m: 14px;
-  --radius-l: 22px;
+  --radius-s: 4px;
+  --radius-m: 6px;
+  --radius-l: 8px;
   --radius-pill: 999px;
-  --shadow-soft: 0 1px 2px rgba(11, 21, 48, .04), 0 8px 20px -14px rgba(11, 21, 48, .22);
-  --shadow-card: 0 1px 2px rgba(11, 21, 48, .04), 0 18px 44px -22px rgba(11, 21, 48, .22);
-  --shadow-hover: 0 2px 4px rgba(11, 21, 48, .05), 0 26px 52px -22px rgba(23, 78, 166, .36);
-  --shadow-float: 0 22px 50px rgba(2, 8, 25, .35);
-  --ease: cubic-bezier(.2, .8, .2, 1);
-  --header-height: 76px;
-  --page-gutter: clamp(16px, 3vw, 48px);
-  --page-max: 1760px;
+  --shadow-soft: none;
+  --shadow-card: none;
+  --shadow-hover: 0 12px 26px rgba(17, 24, 39, .14);
+  --shadow-float: 0 20px 44px rgba(17, 24, 39, .22);
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --header-height: 68px;
+  --page-gutter: clamp(16px, 3vw, 36px);
+  --page-max: 1480px;
 }

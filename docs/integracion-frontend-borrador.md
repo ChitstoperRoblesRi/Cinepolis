@@ -132,6 +132,18 @@ Verificado con `npm run check` (82 pruebas en 19 archivos); en el navegador con 
 4. **Asientos ocupados:** todos los asientos de las 43 funciones tienen `estado = 'disponible'`. El frontend sí pinta los ocupados (probado en `mock`); la ocupación del sitio oficial viene de las ventas reales de Cinépolis, que la base no tiene.
 5. **Productos faltantes:** el responsable de la base aún no actualiza el catálogo de productos.
 
+## Rediseño visual (rama `rediseño-front`)
+
+Se adoptó la estética del prototipo `prototipo-ui-cinepolis` sin tocar la lógica ni la experiencia: solo estilos.
+
+- **Tokens** (`styles/tokens.css`): mismos nombres, valores nuevos. Blanco, texto `#111827`, azul principal `#142B74`, acento `#879FF1`, gris `#6B7280`, bordes `#E5E7EB`; radios de 4, 6 y 8 px; sin sombras salvo al pasar el cursor. `--font-display` (Barlow Condensed) para títulos grandes en mayúsculas; Inter para todo lo demás. Se quitó Montserrat.
+- **Encabezado** blanco de una línea con subrayado del acento en la sección actual. En el inicio, el encabezado y la barra de cines quedan transparentes sobre la portada y vuelven a blanco al bajar o al abrir el menú desplegable.
+- **Portada**: tráiler oscurecido (imagen en celular, como antes), cartel a la izquierda, título condensado en el acento y botones planos.
+- **Pantallas**: horarios, fechas, filtros, mapa de asientos (sala clara, ocupados en gris con diagonal, silla de ruedas con borde punteado), resumen lateral gris claro, dulcería, carrito, Club, promociones y pie de página oscuro.
+- **Se conservó** todo lo que el prototipo no tenía: varios cines por ciudad y el distintivo VIP, menú desplegable y su versión de celular, filtros, «En otros días», personalizador, carrito, Club, cuenta, promociones y el aviso de prototipo no oficial. También se conservó la accesibilidad: el foco usa el azul principal porque el acento no da el contraste mínimo sobre blanco.
+
+- **Logotipos** (entregados por el administrador del proyecto): el logotipo de Cinépolis va en el encabezado, el menú de celular, las barras de compra y el pie (`Wordmark`, fijo y del color del texto: azul principal, o blanco sobre la portada y el pie). La pantalla de carga lo dibuja una vez (`Wordmark animated`, acelera si el sitio ya está listo) y las esperas usan la «C» animada (`LoadingC` en `CineLoader`). Los trazos están en `shared/ui/brandShapes.ts`, copiados de `cinepolis-wordmark-animado.svg` y `cinepolis-C-loading.svg`; el ícono de la pestaña es la «C». Se quitaron el logotipo anterior y su animación del avión.
+
 ## Simulador (fase 1 de la refactorización)
 
 El borrador traía un contrato propio (modo `http`, `adapters/http`, esquemas zod, `adapters/realtime` y un simulador de ese contrato), unas 2,500 líneas que el backend del equipo no usa. Se quitaron.

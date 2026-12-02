@@ -89,7 +89,7 @@ export default function MegaMenu() {
       {/* Fondo oscurecido bajo el encabezado: al pasar el cursor o hacer clic encima, el panel se cierra. */}
       <div className={cx(styles.backdrop, open && styles.visible)} aria-hidden="true"
         onMouseEnter={() => later(() => setOpen(null), CLOSE_DELAY)} onClick={() => close()} />
-      <div id={panelId} className={cx(styles.panel, open && styles.visible)} inert={!open} aria-hidden={!open}>
+      <div id={panelId} className={cx(styles.panel, open && styles.visible)} data-open={open || undefined} inert={!open} aria-hidden={!open}>
         {/* La clave vuelve a montar el contenido al cambiar de sección, para repetir la entrada escalonada. */}
         {shown && <div key={shown} className={`container wide ${styles.inner}`}><Panel section={shown} onClose={() => close()} /></div>}
       </div>
