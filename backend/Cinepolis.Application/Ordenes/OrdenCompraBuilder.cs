@@ -15,6 +15,8 @@ public sealed record OrdenCotizada(decimal Cargo, decimal Subtotal, decimal Tota
 {
     public int? ComplejoId { get; init; }
     public int? PromocionId { get; init; }
+    public bool PromocionSumaVisita { get; init; }
+    public int UnidadesPromocion { get; init; } = 1;
     public DestinoVip? EntregaVip { get; init; }
     public IntentoPago? Intento { get; init; }
 }

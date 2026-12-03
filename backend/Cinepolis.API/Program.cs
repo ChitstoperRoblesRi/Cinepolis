@@ -22,6 +22,8 @@ else
     builder.Services.AddSingleton<ICorreoOtp, CorreoOtp>();
 builder.Services.AddScoped<IAccesoClubRepository, ClubRepository>();
 builder.Services.AddScoped<IClubQueryRepository, ClubRepository>();
+builder.Services.AddSingleton<IReadOnlyList<VarianteRefill>>(builder.Configuration.GetSection("Club:Refills").Get<VarianteRefill[]>() ?? []);
+builder.Services.AddScoped<IRefillClub, RefillClub>();
 builder.Services.AddScoped<AccesoClub>();
 builder.Services.AddScoped<ConsultarClub>();
 builder.Services.AddScoped<IOrdenRepository, OrdenRepository>();
@@ -34,12 +36,16 @@ builder.Services.AddSingleton<CalculadoraPrecioDulceriaContext>();
 builder.Services.AddSingleton<ICotizadorDulceria>(sp => sp.GetRequiredService<CalculadoraPrecioDulceriaContext>());
 builder.Services.AddSingleton<IValidadorSeleccionDulceria, ValidadorSeleccionDulceria>();
 builder.Services.AddSingleton<IGeneradorQr, GeneradorQr>();
+builder.Services.AddSingleton<ILectorQr, GeneradorQr>();
+builder.Services.AddScoped<ICanjeComprobante, CanjeComprobante>();
 builder.Services.AddScoped<INotificadorVenta, NotificadorVenta>();
 builder.Services.AddScoped<ServicioOrdenes>();
 builder.Services.AddSingleton(new CanjeClub(builder.Configuration.GetValue<int>("Club:Martes:PromocionId"),
     builder.Configuration.GetSection("Club:Martes:Ofertas").Get<OfertaMartes[]>() ?? [],
     builder.Configuration.GetValue<int>("Club:Lunes:PromocionId"),
-    builder.Configuration.GetSection("Club:Lunes:Ofertas").Get<OfertaLunes[]>() ?? []));
+    builder.Configuration.GetSection("Club:Lunes:Ofertas").Get<OfertaLunes[]>() ?? [],
+    builder.Configuration.GetSection("Club:OfertasBoleto").Get<OfertaBoletoClub[]>() ?? [],
+    builder.Configuration.GetSection("Club:PromocionesConVisita").Get<int[]>() ?? []));
 builder.Services.AddSingleton(new PoliticaPago(builder.Environment.IsDevelopment() ||
     builder.Configuration.GetValue<bool>("Pagos:PermitirSimulacion")));
 builder.Services.AddScoped<OrdenCompraBuilder>();
@@ -68,6 +74,9 @@ builder.Services.AddSingleton<INormalizadorCatalogoHandler, NormalizadorCombosHa
 builder.Services.AddSingleton<INormalizadorCatalogoHandler, NormalizadorEtiquetasPasoHandler>();
 builder.Services.AddSingleton<INormalizadorCatalogoHandler, NormalizadorLimitesSaboresHandler>();
 builder.Services.AddSingleton<NormalizadorCatalogo>();
+builder.Services.AddSingleton(new DisponibilidadDulceriaWeb(
+    builder.Configuration.GetSection("Dulceria:ExclusionesWeb").Get<ExclusionesDulceriaWeb[]>() ?? [],
+    builder.Configuration.GetSection("Dulceria:SurtidosWeb").Get<SurtidoDulceriaWeb[]>() ?? []));
 builder.Services.AddScoped<DulceriaRepository>();
 builder.Services.AddScoped<IDulceriaCatalogoRepository>(sp => sp.GetRequiredService<DulceriaRepository>());
 builder.Services.AddScoped<ConsultarUbicaciones>();

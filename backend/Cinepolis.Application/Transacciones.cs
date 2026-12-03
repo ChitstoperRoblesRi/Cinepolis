@@ -15,7 +15,8 @@ public sealed record Registro([Required, EmailAddress, MaxLength(150)] string Co
 /// <summary>Datos del socio, nivel, saldo y progreso de visitas.</summary>
 public sealed record PerfilClub(int SocioId, string UsuarioCc, string NumeroTarjeta, string Nombre,
     string Apellidos, string Correo, int PuntosAcumulados, DateOnly PuntosVencenFecha, int NivelId,
-    string NombreNivel, decimal PorcentajeAcumulacionPuntos, int VisitasSemestreActual, string? SiguienteNivel, int? MetaVisitas);
+    string NombreNivel, decimal PorcentajeAcumulacionPuntos, int VisitasSemestreActual, string? SiguienteNivel, int? MetaVisitas,
+    [property: System.Text.Json.Serialization.JsonIgnore] int MesNacimiento = 0);
 /// <summary>Resumen de una compra del historial del socio.</summary>
 public sealed record CompraClub(string Folio, string Titulo, string Complejo, DateTime Horario, decimal Total, string Estado, bool Activa);
 /// <summary>Persiste códigos de acceso y verifica la identidad del socio.</summary>

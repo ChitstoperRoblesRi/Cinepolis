@@ -6,8 +6,14 @@ namespace Cinepolis.API;
 
 /// <summary>Expone las operaciones HTTP de club.</summary>
 [Authorize, ApiController, Route("api/v1/club")]
-public sealed class ClubController(ConsultarClub club) : ControllerBase
+public sealed class ClubController(ConsultarClub club, IUnitOfWork unidad, CanjeClub canjes) : ControllerBase
 {
+    [HttpGet("beneficios/cupos/{funcionId:int:min(1)}")]
+    public async Task<ActionResult<IReadOnlyList<CupoClub>>> Cupos(int funcionId, CancellationToken token)
+    {
+        if (!int.TryParse(User.FindFirst("sub")?.Value, out var id)) return Unauthorized();
+        return Ok(await unidad.EjecutarAsync(tx => canjes.ConsultarAsync(tx, id, funcionId), token));
+    }
     /// <summary>Consulta informativa de condiciones. No descuenta puntos ni consume cupos.</summary>
     [HttpGet("beneficios")]
     public async Task<ActionResult<IReadOnlyList<BeneficioClub>>> Beneficios(CancellationToken token)

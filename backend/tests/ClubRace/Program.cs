@@ -5,11 +5,15 @@ using Dapper;
 using Npgsql;
 using Microsoft.AspNetCore.DataProtection;
 
+PruebasDulceria.Ejecutar();
+if (args is ["--solo-dulceria"]) return;
+
 // Fixed throwaway endpoint. Never take the application's connection string.
 var cs = new NpgsqlConnectionStringBuilder {
     Host = "127.0.0.1", Port = 55489, Username = "qa", Database = "club_race_test_" +
         (Guid.TryParse(Environment.GetEnvironmentVariable("CLUB_QA_RUN"),out var run) ? run.ToString("N") : "v2"),
-    Timezone = "Pacific/Honolulu", ApplicationName = "club-race-test", Timeout = 5
+    Timezone = Environment.GetEnvironmentVariable("CLUB_QA_TIMEZONE") ?? "Pacific/Honolulu",
+    ApplicationName = "club-race-test", Timeout = 5
 }.ConnectionString;
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
 var ct = timeout.Token;
@@ -82,7 +86,60 @@ try {
     throw new Exception("Aceptó asiento de otra venta");
 } catch(ConflictoCompra) { }
 Console.WriteLine("PASS VIP: venta de alimentos, destino recuperado y butaca ajena rechazada.");
-var combo = new CanjeClub(0,[],1,[new(1,1,75,[new(1,1,[10],95)])]);
+async Task VentaClub(string medio, string movimiento)
+{
+    await unit.EjecutarAsync(async tx => {
+        await tx.ClubAsync(1);
+        return await tx.GuardarAsync(new OrdenCotizada(0,50,50,FolioCompra.Crear().Valor,[],[new(1,1,50,[])])
+            {ComplejoId=1}, new PagoCompra(medio),1,medio=="Puntos"?50:2.5m,movimiento);
+    },ct);
+}
+await VentaClub("Puntos","canje");
+Check(await admin.ExecuteScalarAsync<int>("select visitas_semestre_actual from cuenta_club where socio_id=1")==0,"Canje sumó visita");
+await Task.WhenAll(VentaClub("Tarjeta","acumulacion"),VentaClub("Tarjeta","acumulacion"));
+Check(await admin.ExecuteScalarAsync<int>("select visitas_semestre_actual from cuenta_club where socio_id=1")==1,"Reinicio semestral o deduplicación diaria incorrectos");
+Console.WriteLine("PASS Club: canje con puntos excluido, primera visita del semestre y concurrencia del mismo día.");
+foreach (var (visitas,nivel) in new[]{(12,1),(13,2),(24,2),(25,3)})
+{
+    await admin.ExecuteAsync("update cuenta_club set visitas_semestre_actual=@Visitas where socio_id=1",new { visitas });
+    await unit.EjecutarAsync(tx=>tx.ClubAsync(1),ct);
+    Check(await admin.ExecuteScalarAsync<int>("select nivel_id from cuenta_club where socio_id=1")==nivel,
+        "La última visita del día debe madurar durante 24 horas");
+}
+await admin.ExecuteAsync("""
+    update cuenta_club set semestre_actual=concat(extract(year from current_date - interval '6 months'),'-',
+        case when extract(month from current_date)<=6 then 2 else 1 end), visitas_semestre_actual=12
+    where socio_id=1
+    """);
+await unit.EjecutarAsync(tx=>tx.ClubAsync(1),ct);
+Check(await admin.ExecuteScalarAsync<bool>("select nivel_id=2 and visitas_semestre_actual=0 from cuenta_club where socio_id=1"),
+    "Conservación del nivel ganado en el semestre anterior");
+Console.WriteLine("PASS niveles: umbrales de 12 y 24, espera de 24 horas y conservación semestral.");
+var opciones = await unit.EjecutarAsync(tx => tx.ConsultarVipAsync(origen, 1, 1), ct);
+Check(opciones.Habilitada && opciones.Butacas.Select(b => b.AsientoId).SequenceEqual(new[]{1,2}), "Consulta de butacas VIP");
+var ajenas = await unit.EjecutarAsync(tx => tx.ConsultarVipAsync(origen, 1, 2), ct);
+Check(ajenas.Butacas.Count == 0, "Consulta expuso un boleto ajeno");
+await admin.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,"seguimiento.sql"), ct));
+await admin.ExecuteAsync("""
+    insert into detalle_venta_producto(producto_id,cantidad,precio_unitario,venta_id)
+    select 1,1,50,venta_id from folio where codigo=@Origen
+    """, new { origen });
+var canjes = new CanjeComprobante(factory);
+Task<bool> Canjear(OperacionComprobante operacion, int? asiento = null, int cine = 1) =>
+    canjes.RegistrarAsync(origen, cine, operacion, asiento, ct);
+Check(!await Canjear(OperacionComprobante.Entregar), "Entregó sin preparación");
+Check(!await Canjear(OperacionComprobante.Preparar, cine: 2), "Aceptó otro complejo");
+var preparaciones = await Task.WhenAll(Canjear(OperacionComprobante.Preparar), Canjear(OperacionComprobante.Preparar));
+Check(preparaciones.Count(x => x) == 1, "Preparación duplicada");
+var entregas = await Task.WhenAll(Canjear(OperacionComprobante.Entregar), Canjear(OperacionComprobante.Entregar));
+Check(entregas.Count(x => x) == 1, "Entrega duplicada");
+var accesos = await Task.WhenAll(Canjear(OperacionComprobante.Acceder,1), Canjear(OperacionComprobante.Acceder,1));
+Check(accesos.Count(x => x) == 1 && await Canjear(OperacionComprobante.Acceder,2), "Acceso duplicado o segundo boleto inválido");
+Console.WriteLine("PASS mismo folio: preparación, entrega y acceso por asiento independientes; duplicados concurrentes rechazados.");
+var web = new DisponibilidadDulceriaWeb([new(1,[20])],[new(1,[10,20]),new(2,Habilitada:false)]);
+Check(web.Permite(1,10) && !web.Permite(1,20) && !web.Permite(1,30) && !web.Permite(2,10) && web.Permite(3,10),
+    "Reglas de surtido web");
+var combo = new CanjeClub(0,[],1,[new(1,1,75,[new(1,1,95,[10])])]);
 var ordenCombo = new OrdenCotizada(10,350,360,"QA",[new(1,1,100,5),new(2,1,100,5)],[new(1,1,150,[10])]);
 var compraCombo = new Checkout(1,"qa",[new(1,1),new(2,1)], [new(1,1,Opciones:[10])],new("Tarjeta",TotalEsperado:255),BeneficioClub:"lunes");
 var cotizada = await combo.AplicarAsync(new CupoLunes(),compraCombo,ordenCombo,1);
@@ -93,9 +150,12 @@ foreach(var invalida in new[]{compraCombo with {Pago=new("Puntos",TotalEsperado:
 }
 Console.WriteLine("PASS regla Lunes: variante exacta, cargo separado, puntos y total discrepante rechazados.");
 sealed class CupoLunes : ITransaccionOrden {
+    public Task<bool> PuedeCanjearBoletoAsync(int socioId,OfertaBoletoClub oferta,int unidades)=>throw new NotSupportedException();
     public Task<bool> PuedeCanjearAsync(int socioId,int funcionId,int promocionId,bool lunes)=>Task.FromResult(lunes);
+    public Task<int?> CupoPromocionAsync(int socioId,int funcionId,int promocionId,bool lunes)=>Task.FromResult<int?>(lunes ? 1 : null);
     public Task<Ticket?> RecuperarIntentoAsync(IntentoPago i,int? s)=>throw new NotSupportedException();
     public Task ValidarVipAsync(DestinoVip d,int c,int? s)=>throw new NotSupportedException();
+    public Task<OpcionesEntregaVip> ConsultarVipAsync(string f,int c,int? s)=>throw new NotSupportedException();
     public Task<DisponibilidadCompra> TomarReservasAsync(Checkout c,string x,int? s)=>throw new NotSupportedException();
     public Task<IReadOnlyList<SeleccionCatalogo>> CatalogoAsync(Checkout c)=>throw new NotSupportedException();
     public Task<SaldoClub?> ClubAsync(int? s)=>throw new NotSupportedException();

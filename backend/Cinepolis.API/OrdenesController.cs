@@ -18,9 +18,20 @@ public sealed class CredencialReserva(IDataProtectionProvider provider)
 
 /// <summary>Expone las operaciones HTTP de ordenes.</summary>
 [ApiController, Route("api/v1/ordenes")]
-public sealed class OrdenesController(ServicioOrdenes ordenes, CredencialReserva reservas) : ControllerBase
+public sealed class OrdenesController(ServicioOrdenes ordenes, CredencialReserva reservas, IUnitOfWork unidad) : ControllerBase
 {
     private int? Socio => int.TryParse(User.FindFirst("sub")?.Value, out var id) ? id : null;
+
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [HttpPost("entrega-vip/opciones")]
+    public async Task<ActionResult<OpcionesEntregaVip>> ConsultarVip(ConsultaEntregaVip solicitud, CancellationToken token)
+    {
+        if (Request.Headers.ContainsKey("Authorization") && Socio is null) return Unauthorized();
+        if (!FolioCompra.EsValido(solicitud.FolioOrigen)) return NotFound();
+        var opciones = await unidad.EjecutarAsync(
+            tx => tx.ConsultarVipAsync(solicitud.FolioOrigen, solicitud.ComplejoId, Socio), token);
+        return opciones.Butacas.Count == 0 ? NotFound() : Ok(opciones);
+    }
 
     /// <summary>Confirma boletos y dulcería en una venta y devuelve su comprobante.</summary>
     [HttpPost(""), HttpPost("checkout")]
@@ -60,3 +71,7 @@ public sealed class OrdenesController(ServicioOrdenes ordenes, CredencialReserva
         return ticket is null ? NotFound() : Ok(ticket);
     }
 }
+
+public sealed record ConsultaEntregaVip(
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(100)] string FolioOrigen,
+    [System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)] int ComplejoId);

@@ -10,9 +10,11 @@ public static class BeneficiosClub
         List<BeneficioClub> beneficios = [
             new("bienvenida", "Bienvenida 2×1", "Alta digital. Un uso en tradicional 2D, sujeto a activación y vigencia."),
             new("martes", "Martes 2×1", "Compra y función el mismo martes. Misma función y horario. Hasta cinco transacciones al día. Excluye preventas y funciones especiales."),
-            new("cumpleanos", "Beneficios de cumpleaños", "Durante el mes de cumpleaños. El canal y los productos participantes dependen del beneficio."),
             new("lunes", "Combo Lunes", "Dos entradas para la misma función, dos refrescos Jumbo y palomitas Jumbo mantequilla. Solo el lunes de compra y en el mismo cine. Sin VIP ni pago con puntos. Un combo por socio al día.")
         ];
+        if (socio.MesNacimiento == hoy.Month)
+            beneficios.Add(new("cumpleanos", "Beneficios de cumpleaños",
+                "Durante el mes de cumpleaños. El canal y los productos participantes dependen del beneficio."));
         var nivel = socio.NombreNivel;
         var superior = nivel is "Super Fanatico" or "Súper Fanático";
         if (hoy >= new DateOnly(2026, 7, 21) && hoy <= new DateOnly(2026, 12, 31)

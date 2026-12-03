@@ -53,10 +53,23 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
 
     public async Task ValidarVipAsync(DestinoVip destino, int complejo, int? socio)
     {
-        if (!await db.ExecuteScalarAsync<bool>(Cmd("SELECT to_regclass(@Tabla) IS NOT NULL", new { Tabla = "public.entrega_vip" })))
+        if (!await EntregaVipHabilitadaAsync())
             throw new ConflictoCompra("El registro de entregas VIP aún no está habilitado en este cine.");
-        var asiento = await db.QuerySingleOrDefaultAsync<int?>(Cmd("""
-            SELECT a.asiento_id FROM public.detalle_venta_boleto b JOIN public.venta v USING (venta_id)
+        var butacas = await LeerButacasVipAsync(destino.FolioOrigen, complejo, socio, destino.FuncionId, destino.AsientoId);
+        if (butacas.Count == 0) throw new ConflictoCompra("El boleto no ampara esta entrega VIP.");
+    }
+
+    public async Task<OpcionesEntregaVip> ConsultarVipAsync(string folio, int complejo, int? socio) =>
+        new(await EntregaVipHabilitadaAsync(), await LeerButacasVipAsync(folio, complejo, socio, null, null));
+
+    private Task<bool> EntregaVipHabilitadaAsync() =>
+        db.ExecuteScalarAsync<bool>(Cmd("SELECT to_regclass(@Tabla) IS NOT NULL", new { Tabla = "public.entrega_vip" }));
+
+    private async Task<IReadOnlyList<ButacaEntregaVip>> LeerButacasVipAsync(string folioOrigen, int complejo, int? socio,
+        int? funcionId, int? asientoId) =>
+        (await db.QueryAsync<ButacaEntregaVip>(Cmd("""
+            SELECT f.funcion_id, a.asiento_id, a.fila, a.columna
+            FROM public.detalle_venta_boleto b JOIN public.venta v USING (venta_id)
             JOIN public.folio fol USING (venta_id) JOIN public.asiento a USING (asiento_id)
             JOIN public.funcion f USING (funcion_id) JOIN public.sala s USING (sala_id)
             JOIN public.complejo c ON c.complejo_id = s.complejo_id
@@ -65,11 +78,11 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
               AND c.tipo_complejo = @Vip AND f.activa AND f.fecha_funcion = CURRENT_DATE
               AND f.fecha_funcion + f.hora_termino + CASE WHEN f.hora_termino < f.hora_inicio
                     THEN interval '1 day' ELSE interval '0 day' END > LOCALTIMESTAMP
-              AND f.funcion_id = @FuncionId AND a.asiento_id = @AsientoId
+              AND (CAST(@FuncionId AS integer) IS NULL OR f.funcion_id = @FuncionId)
+              AND (CAST(@AsientoId AS integer) IS NULL OR a.asiento_id = @AsientoId)
+            ORDER BY a.fila, a.columna, a.asiento_id
             FOR SHARE OF b,v,f
-            """, new { destino.FolioOrigen, destino.FuncionId, destino.AsientoId, socio, complejo, Activo = "activo", Pagada = "pagada", Vip = "VIP" }));
-        if (asiento == null) throw new ConflictoCompra("El boleto no ampara esta entrega VIP.");
-    }
+            """, new { folioOrigen, funcionId, asientoId, socio, complejo, Activo = "activo", Pagada = "pagada", Vip = "VIP" }))).AsList();
 
     /// <inheritdoc/>
     public async Task<DisponibilidadCompra> TomarReservasAsync(Checkout compra, string conexion, int? socioId)
@@ -128,6 +141,7 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         SaldoClub? club = null;
         if (socioId.HasValue)
         {
+            await PeriodoClub.ActualizarAsync(db, tx, socioId.Value, token);
             club = await db.QuerySingleOrDefaultAsync<SaldoClub>(Cmd("""
                 SELECT c.numero_tarjeta, c.puntos_acumulados AS saldo, n.porcentaje_acumulacion_puntos AS porcentaje,
                     c.puntos_vencen_fecha >= CURRENT_DATE AS vigente
@@ -138,15 +152,47 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         return club;
     }
 
-    // ServicioOrdenes ya bloqueó la cuenta mediante ClubAsync. El conteo y la inserción
-    // del canje quedan serializados para este titular hasta el commit.
-    public Task<bool> PuedeCanjearAsync(int socioId, int funcionId, int promocionId, bool lunes) =>
+    public Task<bool> PuedeCanjearBoletoAsync(int socioId, OfertaBoletoClub oferta, int unidades) =>
         db.ExecuteScalarAsync<bool>(Cmd("""
             SELECT EXISTS (
-                SELECT 1 FROM public.promocion p JOIN public.funcion f ON f.funcion_id = @FuncionId
+                SELECT 1 FROM public.promocion p JOIN public.cuenta_club c ON c.socio_id=@SocioId
+                JOIN public.nivel_club n ON n.nivel_id=c.nivel_id
+                JOIN public.funcion f ON f.funcion_id=@FuncionId JOIN public.sala s USING(sala_id)
+                JOIN public.complejo cine USING(complejo_id)
+                WHERE p.promocion_id=@PromocionId AND p.tipo_promocion=@Tipo AND f.activa AND NOT f.es_preventa
+                  AND f.fecha_funcion+f.hora_inicio>LOCALTIMESTAMP
+                  AND CURRENT_DATE >= p.fecha_inicio_vigencia AND (p.fecha_fin_vigencia IS NULL OR CURRENT_DATE<=p.fecha_fin_vigencia)
+                  AND (p.nivel_id IS NULL OR p.nivel_id=c.nivel_id)
+                  AND (p.aplica_todos OR EXISTS (SELECT 1 FROM public.promocion_complejo pc
+                        WHERE pc.promocion_id=p.promocion_id AND pc.complejo_id=cine.complejo_id))
+                  AND (NOT @Bienvenida OR (cine.tipo_complejo=@Tradicional AND c.fecha_registro<CURRENT_DATE))
+                  AND (NOT @Cumple OR extract(month FROM CURRENT_DATE)=extract(month FROM c.fecha_nacimiento))
+                  AND @Unidades + (SELECT coalesce(sum(d.cantidad),0) FROM public.detalle_venta_promocion d
+                      JOIN public.venta v USING(venta_id) WHERE d.promocion_id=p.promocion_id AND v.socio_id=c.socio_id
+                        AND (@Bienvenida OR v.fecha_venta >= CASE WHEN @Cumple THEN CURRENT_DATE ELSE
+                            make_date(extract(year FROM CURRENT_DATE)::int,CASE WHEN extract(month FROM CURRENT_DATE)<=6 THEN 1 ELSE 7 END,1) END))
+                    <= CASE WHEN @Preferente THEN CASE WHEN n.visitas_min_semestre>=24 THEN 12 WHEN n.visitas_min_semestre>=12 THEN 6 ELSE 0 END ELSE 1 END)
+            """,
+            new { socioId, oferta.FuncionId, oferta.PromocionId, unidades, Bienvenida=oferta.Codigo=="bienvenida",
+                Cumple=oferta.Codigo=="cumpleanos", Preferente=oferta.Codigo=="boletos_semestre", Tradicional="Tradicional",
+                Tipo=oferta.Codigo=="boletos_semestre"?"precio_especial":"2x1" }));
+
+    // ServicioOrdenes ya bloqueó la cuenta mediante ClubAsync. El conteo y la inserción
+    // del canje quedan serializados para este titular hasta el commit.
+    public async Task<bool> PuedeCanjearAsync(int socioId, int funcionId, int promocionId, bool lunes) =>
+        await CupoPromocionAsync(socioId, funcionId, promocionId, lunes) > 0;
+
+    public Task<int?> CupoPromocionAsync(int socioId, int funcionId, int promocionId, bool lunes) =>
+        db.QuerySingleOrDefaultAsync<int?>(Cmd("""
+                SELECT greatest(0, @Limite - (
+                    SELECT count(*) FROM public.detalle_venta_promocion d JOIN public.venta v USING (venta_id)
+                    WHERE d.promocion_id = p.promocion_id AND v.socio_id = c.socio_id
+                      AND v.fecha_venta >= CURRENT_DATE AND v.fecha_venta < CURRENT_DATE + 1))::integer
+                FROM public.promocion p JOIN public.funcion f ON f.funcion_id = @FuncionId
                 JOIN public.sala s USING (sala_id) JOIN public.cuenta_club c ON c.socio_id = @SocioId
                 WHERE p.promocion_id = @PromocionId AND p.tipo_promocion = @Tipo
                   AND f.activa AND NOT f.es_preventa AND f.fecha_funcion = CURRENT_DATE
+                  AND f.fecha_funcion + f.hora_inicio > LOCALTIMESTAMP
                   AND extract(isodow FROM CURRENT_DATE) = @Dia
                   AND (NOT @Lunes OR EXISTS (SELECT 1 FROM public.complejo complejo
                       WHERE complejo.complejo_id = s.complejo_id AND complejo.tipo_complejo = @Tradicional))
@@ -154,9 +200,6 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
                   AND (p.nivel_id IS NULL OR p.nivel_id = c.nivel_id)
                   AND (p.aplica_todos OR EXISTS (SELECT 1 FROM public.promocion_complejo pc
                       WHERE pc.promocion_id = p.promocion_id AND pc.complejo_id = s.complejo_id))
-                  AND (SELECT count(*) FROM public.detalle_venta_promocion d JOIN public.venta v USING (venta_id)
-                      WHERE d.promocion_id = p.promocion_id AND v.socio_id = c.socio_id
-                        AND v.fecha_venta >= CURRENT_DATE AND v.fecha_venta < CURRENT_DATE + 1) < @Limite)
             """, new { socioId, funcionId, promocionId, Tipo = lunes ? "combo" : "2x1", Dia = lunes ? 1 : 2,
                 lunes, Tradicional = "Tradicional", Limite = lunes ? 1 : 5 }));
 
@@ -182,14 +225,16 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
                 """, new { ventaId, destino.FolioOrigen, destino.FuncionId, destino.AsientoId }));
         await db.ExecuteAsync(Cmd("""
             INSERT INTO public.pago (venta_id, proveedor, monto, estado, idempotency_key, respuesta_proveedor)
-            VALUES (@VentaId,@Proveedor,@Total,@Estado,@Clave,jsonb_build_object(CAST(@Campo AS text),CAST(@Huella AS text)))
+            VALUES (@VentaId,@Proveedor,@Total,@Estado,@Clave,jsonb_build_object(CAST(@Campo AS text),CAST(@Huella AS text),
+                CAST(@CampoVisita AS text),CAST(@PromocionSumaVisita AS boolean)))
             """, new { ventaId, total, Proveedor = pago.FormaPago == "Puntos" ? "Club" : "Simulacion",
-                Estado = "aprobado", Clave = orden.Intento?.Clave, Huella = orden.Intento?.Huella, Campo = "huella" }));
+                Estado = "aprobado", Clave = orden.Intento?.Clave, Huella = orden.Intento?.Huella, Campo = "huella",
+                CampoVisita = "promocionSumaVisita", orden.PromocionSumaVisita }));
         if (orden.PromocionId is int promocionId)
             await db.ExecuteAsync(Cmd("""
                 INSERT INTO public.detalle_venta_promocion (venta_id, promocion_id, cantidad)
                 VALUES (@VentaId, @PromocionId, @Cantidad)
-                """, new { ventaId, promocionId, Cantidad = 1 }));
+                """, new { ventaId, promocionId, Cantidad = orden.UnidadesPromocion }));
         foreach (var p in productos)
         {
             var detalleId = await db.QuerySingleAsync<int>(Cmd("""
@@ -211,6 +256,8 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
                 VALUES (@VentaId, @SocioId, @Puntos, @Movimiento)
                 """, new { ventaId, socioId, Puntos = puntos,
                     Movimiento = movimiento }));
+            if (movimiento == "acumulacion" && puntos > 0 && (orden.PromocionId is null || orden.PromocionSumaVisita))
+                await RegistrarVisitaOrdinariaAsync(ventaId, socioId!.Value);
         }
         await db.ExecuteAsync(Cmd("""
             INSERT INTO public.folio (codigo, tipo_folio, tipo_uso, venta_id, socio_id)
@@ -219,5 +266,28 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         var ticket = await OrdenRepository.Consultar(db, tx, folio, socioId, token) ?? throw new InvalidOperationException("Falta el ticket de la venta.");
         return ticket;
     }
+
+    // ClubAsync mantiene bloqueada la cuenta hasta el commit. Dos compras del mismo
+    // socio no pueden observar simultáneamente que ambas son su primera visita del día.
+    private Task RegistrarVisitaOrdinariaAsync(int ventaId, int socioId) => db.ExecuteAsync(Cmd($"""
+        WITH compra AS (
+            SELECT fecha_venta::date AS dia,
+                   concat(extract(year FROM fecha_venta), '-', CASE WHEN extract(month FROM fecha_venta) <= 6 THEN 1 ELSE 2 END) AS semestre
+            FROM public.venta WHERE venta_id = @VentaId
+        )
+        UPDATE public.cuenta_club c SET
+            visitas_semestre_actual = CASE WHEN c.semestre_actual = compra.semestre
+                THEN c.visitas_semestre_actual + 1 ELSE 1 END,
+            semestre_actual = compra.semestre
+        FROM compra
+        WHERE c.socio_id = @SocioId AND NOT EXISTS (
+            SELECT 1 FROM public.venta v
+            JOIN public.detalle_puntos dp ON dp.venta_id = v.venta_id
+            WHERE v.socio_id = c.socio_id AND v.venta_id <> @VentaId
+              AND v.fecha_venta >= compra.dia AND v.fecha_venta < compra.dia + 1
+              AND dp.tipo_movimiento = @Acumulacion AND dp.cantidad_puntos > 0
+              AND {PeriodoClub.VentaConVisita}
+        )
+        """, new { ventaId, socioId, Acumulacion = "acumulacion", CampoVisita = "promocionSumaVisita", ValorVisita = "true" }));
 
 }

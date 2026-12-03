@@ -7,15 +7,39 @@ namespace Cinepolis.Application;
 public sealed record OfertaMartes(int FuncionId, int TipoBoletoId, decimal PrecioAdultoSemanal);
 // Cada variante autorizada declara el SKU y sus opciones exactas (incluidos tamaño y sabor),
 // así como los importes unitarios que deben figurar en el comprobante.
-public sealed record LineaLunes(int ProductoId, int Cantidad, int[] Opciones, decimal PrecioUnitario);
-public sealed record OfertaLunes(int FuncionId, int TipoBoletoId, decimal PrecioPorBoleto, LineaLunes[] Alimentos);
-public sealed class CanjeClub(int promocionMartesId, IReadOnlyList<OfertaMartes> ofertas,
-    int promocionLunesId = 0, IReadOnlyList<OfertaLunes>? lunes = null)
+public sealed record LineaLunes(int ProductoId, int Cantidad, decimal PrecioUnitario, int[]? Opciones = null)
 {
+    public LineaLunes() : this(0,0,0) { }
+}
+public sealed record OfertaLunes(int FuncionId, int TipoBoletoId, decimal PrecioPorBoleto, LineaLunes[] Alimentos)
+{
+    public OfertaLunes() : this(0,0,0,[]) { }
+}
+public sealed record OfertaBoletoClub(string Codigo,int PromocionId,int FuncionId,int TipoBoletoId,decimal Precio);
+public sealed class CanjeClub(int promocionMartesId, IReadOnlyList<OfertaMartes> ofertas,
+    int promocionLunesId = 0, IReadOnlyList<OfertaLunes>? lunes = null, IReadOnlyList<OfertaBoletoClub>? especiales = null,
+    IReadOnlyList<int>? promocionesConVisita = null)
+{
+    public async Task<IReadOnlyList<CupoClub>> ConsultarAsync(ITransaccionOrden tx, int socioId, int funcionId)
+    {
+        var martes = promocionMartesId > 0 && ofertas.Count(o => o.FuncionId == funcionId) == 1
+            ? await tx.CupoPromocionAsync(socioId, funcionId, promocionMartesId, false) : null;
+        var combo = promocionLunesId > 0 && (lunes ?? []).Any(o => o.FuncionId == funcionId)
+            ? await tx.CupoPromocionAsync(socioId, funcionId, promocionLunesId, true) : null;
+        return [new("martes", martes), new("lunes", combo)];
+    }
     public async Task<OrdenCotizada> AplicarAsync(ITransaccionOrden tx, Checkout compra, OrdenCotizada orden, int? socio)
+    {
+        var cotizada = await CotizarBeneficioAsync(tx, compra, orden, socio);
+        return cotizada with { PromocionSumaVisita = cotizada.PromocionId is int id && promocionesConVisita?.Contains(id) == true };
+    }
+
+    private async Task<OrdenCotizada> CotizarBeneficioAsync(ITransaccionOrden tx, Checkout compra, OrdenCotizada orden, int? socio)
     {
         if (compra.BeneficioClub is null) return orden;
         if (socio is not int titular) throw new ConflictoCompra("El beneficio requiere una cuenta Club autenticada.");
+        if (compra.BeneficioClub is "bienvenida" or "cumpleanos" or "boletos_semestre")
+            return await AplicarBoletoAsync(tx, compra, orden, titular);
         if (compra.BeneficioClub == "lunes")
         {
             if (compra.Pago.FormaPago == "Puntos" || orden.Boletos.Count != 2 || promocionLunesId <= 0)
@@ -30,7 +54,7 @@ public sealed class CanjeClub(int promocionMartesId, IReadOnlyList<OfertaMartes>
                 foreach (var linea in ofertaLunes.Alimentos)
                 {
                     var i = pendientes.FindIndex(p => p.ProductoId == linea.ProductoId && p.Cantidad == linea.Cantidad &&
-                        linea.Opciones != null && p.OpcionesCotizadas.Order().SequenceEqual(linea.Opciones.Order()));
+                        p.OpcionesCotizadas.Order().SequenceEqual((linea.Opciones ?? []).Order()));
                     if (i < 0 || linea.PrecioUnitario < 0) break;
                     articulos.Add(pendientes[i] with { Precio = linea.PrecioUnitario });
                     pendientes.RemoveAt(i);
@@ -66,4 +90,28 @@ public sealed class CanjeClub(int promocionMartesId, IReadOnlyList<OfertaMartes>
             throw new ConflictoCompra("Confirma el total con el beneficio aplicado; los cargos y alimentos conservan su precio.");
         return resultado;
     }
+
+    private async Task<OrdenCotizada> AplicarBoletoAsync(ITransaccionOrden tx, Checkout compra, OrdenCotizada orden, int titular)
+    {
+        var candidatas = (especiales ?? []).Where(o => o.Codigo == compra.BeneficioClub &&
+            o.FuncionId == compra.FuncionId && o.PromocionId > 0 && o.Precio > 0 &&
+            orden.Boletos.Count > 0 && orden.Boletos.All(b => b.TipoBoletoId == o.TipoBoletoId)).ToArray();
+        if (candidatas.Length != 1) throw new ConflictoCompra("Función o tarifa no participante.");
+        var oferta = candidatas[0];
+        var preferente = oferta.Codigo == "boletos_semestre";
+        var boletos = orden.Boletos.OrderBy(b=>b.AsientoId).ToArray();
+        if (!preferente && (boletos.Length != 2 || boletos.Any(b=>b.Precio != oferta.Precio)))
+            throw new ConflictoCompra("El 2×1 requiere dos entradas con la tarifa participante.");
+        var unidades = preferente ? boletos.Length : 1;
+        if (!await tx.PuedeCanjearBoletoAsync(titular, oferta, unidades))
+            throw new ConflictoCompra("El beneficio no está disponible para este socio, función o periodo.");
+        var ajustados = boletos.Select((b,i)=>b with { Precio = preferente || i==0 ? oferta.Precio : 0m }).ToArray();
+        var subtotal = orden.Subtotal - boletos.Sum(b=>b.Precio) + ajustados.Sum(b=>b.Precio);
+        if (compra.Pago.TotalEsperado != subtotal + orden.Cargo)
+            throw new ConflictoCompra("Confirma el total con el beneficio aplicado.");
+        return orden with { Boletos=ajustados, Subtotal=subtotal, Total=subtotal+orden.Cargo,
+            PromocionId=oferta.PromocionId, UnidadesPromocion=unidades };
+    }
 }
+
+public sealed record CupoClub(string Beneficio, int? CanjesRestantes);
