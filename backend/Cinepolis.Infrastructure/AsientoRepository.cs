@@ -11,7 +11,11 @@ public sealed class AsientoRepository(IDbConnectionFactory factory) : IFuncionAs
     private const string PrefijoReserva = "sala:";
     private const int MinutosReserva = 7;
 
-    /// <summary>Recupera la geometría, disponibilidad y tarifas de la sala.</summary>
+    /// <summary>
+    /// Recupera la geometría, disponibilidad y tarifas de la sala. Se ofrecen todos los tipos de boleto con precio
+    /// en <c>precio_boleto</c> para el complejo, formato y tipo de sala: la base marca como promocionales tipos regulares
+    /// (Niños, Tercera Edad, los de 3D y 4DX), así que esa marca ya no los excluye. Los tipos sin precio no aparecen.
+    /// </summary>
     public async Task<MapaSala?> LeerPorFuncionAsync(int funcionId, CancellationToken token)
     {
         const string sql = """
@@ -36,7 +40,6 @@ public sealed class AsientoRepository(IDbConnectionFactory factory) : IFuncionAs
                   AND b.tipo_boleto_id = t.tipo_boleto_id AND (b.area_category_code = area.area_category_code OR b.area_category_code IS NULL)
                 ORDER BY b.area_category_code NULLS LAST LIMIT 1) p ON TRUE
             WHERE f.funcion_id = @FuncionId AND f.activa AND f.fecha_funcion + f.hora_inicio > LOCALTIMESTAMP
-              AND NOT t.es_promocional
             ORDER BY t.nombre, p.precio
             """;
         await using var db = await factory.OpenAsync(token);
@@ -133,6 +136,50 @@ public sealed class AsientoRepository(IDbConnectionFactory factory) : IFuncionAs
         var cambios = await CerrarReservasAsync(db, tx, [asientoId], PrefijoReserva + conexion, token);
         await tx.CommitAsync(token);
         return cambios.Count != 0;
+    }
+
+    /// <summary>
+    /// Renueva el apartado de las butacas vigentes de la conexión en la función: el frontend lo llama mientras
+    /// el cliente está activo, así que el apartado solo vence por inactividad. Solo cambia la fecha de expiración.
+    /// </summary>
+    public async Task<int> RenovarAsync(int funcionId, string conexion, CancellationToken token)
+    {
+        const string sql = """
+            UPDATE public.carrito c SET fecha_expiracion = LOCALTIMESTAMP + make_interval(mins => @MinutosReserva)
+            WHERE c.uuid_sesion_web = @Titular AND c.estado = @Activo AND c.fecha_expiracion > LOCALTIMESTAMP
+              AND EXISTS (SELECT 1 FROM public.detalle_carrito d JOIN public.asiento a USING (asiento_id)
+                  WHERE d.carrito_id = c.carrito_id AND d.tipo_item = @Boleto AND a.funcion_id = @FuncionId
+                    AND a.estado = @Reservado)
+            """;
+        await using var db = await factory.OpenAsync(token);
+        var parametros = new { funcionId, Titular = PrefijoReserva + conexion, MinutosReserva, Activo = "activo",
+            Boleto = "boleto", Reservado = AsientoEstado.Reservado.TextoSql() };
+        return await db.ExecuteAsync(new CommandDefinition(sql, parametros, cancellationToken: token));
+    }
+
+    /// <summary>
+    /// Libera las butacas que la conexión aún tenía apartadas. Se llama al cerrarse la conexión (pestaña cerrada,
+    /// navegación fuera del sitio o red caída): sin ella el cliente ya no puede usar ni liberar esos apartados.
+    /// </summary>
+    public async Task<IReadOnlyList<CambioEstadoAsiento>> LiberarConexionAsync(string conexion, CancellationToken token)
+    {
+        const string sql = """
+            SELECT a.asiento_id
+            FROM public.carrito c
+            JOIN public.detalle_carrito d ON d.carrito_id = c.carrito_id
+            JOIN public.asiento a ON a.asiento_id = d.asiento_id
+            WHERE c.uuid_sesion_web = @Titular AND c.estado = @Activo AND d.tipo_item = @Boleto AND a.estado = @Reservado
+            ORDER BY a.asiento_id FOR UPDATE OF a
+            """;
+        await using var db = await factory.OpenAsync(token);
+        await using var tx = await db.BeginTransactionAsync(token);
+        var titular = PrefijoReserva + conexion;
+        var parametros = new { Titular = titular, Activo = "activo", Boleto = "boleto", Reservado = AsientoEstado.Reservado.TextoSql() };
+        var ids = (await db.QueryAsync<int>(new CommandDefinition(sql, parametros, tx, cancellationToken: token))).ToArray();
+        if (ids.Length == 0) return [];
+        var cambios = await CerrarReservasAsync(db, tx, ids, titular, token);
+        await tx.CommitAsync(token);
+        return cambios;
     }
 
     /// <summary>Libera las reservas caducadas y devuelve los cambios confirmados.</summary>

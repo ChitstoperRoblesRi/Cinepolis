@@ -13,10 +13,16 @@
   color: #fff;
 }
 .backdrop { position: absolute; inset: 0; z-index: -2; background: var(--navy-950); }
+/* Anuncio fijo sin imagen de fondo: azul de la marca con un brillo del acento; el producto va en el lugar del cartel. */
+.promo-backdrop { position: absolute; inset: 0; background: radial-gradient(circle at 78% 40%, rgba(135, 159, 241, .35), transparent 55%), linear-gradient(120deg, var(--navy-950) 10%, var(--blue) 100%); animation: media-in .8s ease both; }
+.promo-art { width: clamp(160px, 20vw, 280px); max-height: 70%; flex-shrink: 0; object-fit: contain; filter: drop-shadow(0 20px 40px rgba(0, 0, 0, .5)); animation: enter-poster .6s var(--ease) backwards; }
 /* Tráiler o imagen de fondo: cubre todo, oscurecido, y aparece con un fundido al cambiar de diapositiva. */
 .media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(.45) contrast(1.06) saturate(.9); animation: media-in .8s ease both; }
 @keyframes media-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .media { animation: none; } }
+/* El tráiler queda sobre la imagen y aparece con un fundido cuando ya pinta cuadros. */
+.media.video { opacity: 0; animation: none; transition: opacity .8s ease; }
+.media.video.ready { opacity: 1; }
 .shade {
   position: absolute;
   inset: 0;
@@ -68,5 +74,6 @@
   .hero { height: auto; min-height: calc(520px + var(--chrome)); }
   .content { position: relative; inset: auto; flex-direction: column; align-items: flex-start; gap: 18px; padding: calc(var(--chrome) + 24px) 24px 64px; }
   .poster { width: 118px; }
+  .promo-art { width: 130px; }
   .arrow { display: none; }
 }

@@ -25,17 +25,20 @@ const PREFERRED = ['mantequilla', 'cocacola', 'hotdogindividual', 'hotdogchico',
 
 /**
  * Opciones predeterminadas: las marcadas por el catálogo. Si no alcanzan el mínimo, se eligen opciones sin costo
- * extra, primero las preferidas (mantequilla, Coca-Cola, hot dog individual), hasta cubrir el mínimo
- * (de feature-mejoras-back). Las reglas opcionales empiezan vacías.
+ * extra, primero las preferidas (mantequilla, Coca-Cola, hot dog individual), y después las más baratas, hasta cubrir
+ * el mínimo (de feature-mejoras-back). Las reglas opcionales empiezan vacías.
  */
 export function defaultChoices(product: Product): Choices {
   return Object.fromEntries(product.rules.map(rule => {
     const defaults = rule.options.filter(option => option.isDefault && option.available).map(option => option.id).slice(0, rule.max)
     if (defaults.length >= rule.min) return [rule.id, defaults]
-    const included = rule.options.filter(option => option.available && option.extraCents <= 0)
+    const available = rule.options.filter(option => option.available)
+    const included = available.filter(option => option.extraCents <= 0)
     const key = (name: string) => normalizeText(name).replace(/[^a-z0-9]/g, '')
     const preferred = PREFERRED.map(name => included.find(option => key(option.name) === name)).find(option => option !== undefined)
-    const ordered = preferred ? [preferred, ...included.filter(option => option !== preferred)] : included
+    // Si las opciones sin costo no alcanzan el mínimo, se completa con las más baratas.
+    const extra = available.filter(option => option.extraCents > 0).sort((a, b) => a.extraCents - b.extraCents)
+    const ordered = [...(preferred ? [preferred] : []), ...included.filter(option => option !== preferred), ...extra]
     return [rule.id, ordered.slice(0, Math.min(rule.min, rule.max)).map(option => option.id)]
   }))
 }

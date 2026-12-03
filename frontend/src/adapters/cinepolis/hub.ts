@@ -3,6 +3,7 @@
  * porque el backend liga cada apartado al `ConnectionId` que lo pidió:
  *   cliente → UnirseAFuncion(funcionId), DejarFuncion(funcionId)
  *             SeleccionarAsiento(funcionId, asientoId): bool, LiberarAsiento(funcionId, asientoId): bool
+ *             RenovarApartado(funcionId): int (asientos renovados; el apartado vuelve a durar 7 minutos)
  *             ObtenerTokenReserva(): string (credencial de 6 minutos para el checkout)
  *   hub → AsientoActualizado({ funcionId, asientoId, estado })
  *
@@ -54,6 +55,8 @@ export interface SalaHubClient {
   updateHold(holdId: string, seatIds: string[]): Promise<Hold>
   getHold(holdId: string): Hold
   releaseHold(holdId: string): Promise<void>
+  /** Vuelve a dar el tiempo completo al apartado. Se llama mientras el cliente está activo. */
+  renewHold(holdId: string): Promise<Hold>
   /** Olvida el apartado sin liberarlo: sus asientos ya se vendieron. */
   forgetHold(holdId: string): void
   reservationToken(holdId: string): Promise<string>
@@ -65,6 +68,12 @@ export function createSalaHubClient(connect: () => HubLike): SalaHubClient {
   const subscriptions = new Map<string, Set<Handlers>>()
   const versions = new Map<string, number>()
   const holds = new Map<string, HoldRecord>()
+  /** Operaciones de apartado en curso: mientras haya alguna, la conexión no se cierra (se perderían). */
+  let inflight = 0
+  async function tracked<T>(work: () => Promise<T>): Promise<T> {
+    inflight++
+    try { return await work() } finally { inflight-- }
+  }
 
   const broadcast = (status: ChannelStatus) => subscriptions.forEach(set => set.forEach(handler => handler.onStatus(status)))
 
@@ -113,7 +122,7 @@ export function createSalaHubClient(connect: () => HubLike): SalaHubClient {
   }
 
   async function stopIfIdle() {
-    if (subscriptions.size || holds.size || !connection) return
+    if (subscriptions.size || holds.size || inflight || !connection) return
     await connection.stop().catch(() => undefined)
   }
 
@@ -177,7 +186,7 @@ export function createSalaHubClient(connect: () => HubLike): SalaHubClient {
     seatChannel,
     version: screeningId => versions.get(screeningId) ?? 0,
 
-    async createHold(screeningId, seatIds) {
+    createHold: (screeningId, seatIds) => tracked(async () => {
       const hub = await ensureStarted()
       await take(hub, screeningId, seatIds)
       const record: HoldRecord = {
@@ -186,28 +195,52 @@ export function createSalaHubClient(connect: () => HubLike): SalaHubClient {
       }
       holds.set(record.id, record)
       return snapshot(record)
-    },
+    }),
 
-    async updateHold(holdId, seatIds) {
+    /**
+     * Primero libera los asientos que salen y después aparta los nuevos: el servidor limita los asientos por conexión,
+     * así que cambiar uno por otro con el máximo elegido funciona. Si un asiento nuevo ya no está libre, el apartado
+     * queda sin los que salieron ni los nuevos y se reporta el conflicto.
+     */
+    updateHold: (holdId, seatIds) => tracked(async () => {
       const record = live(holdId)
       const hub = await ensureStarted()
       const added = seatIds.filter(id => !record.seatIds.includes(id))
       const removed = record.seatIds.filter(id => !seatIds.includes(id))
-      await take(hub, record.screeningId, added)
       await Promise.all(removed.map(seatId => hub.invoke('LiberarAsiento', Number(record.screeningId), Number(seatId)).catch(() => undefined)))
+      record.seatIds = record.seatIds.filter(id => !removed.includes(id))
+      await take(hub, record.screeningId, added)
       record.seatIds = [...seatIds]
+      return snapshot(record)
+    }),
+
+    async renewHold(holdId) {
+      const record = live(holdId)
+      const hub = await ensureStarted()
+      const renewed = await hub.invoke<number>('RenovarApartado', Number(record.screeningId))
+      if (record.seatIds.length && !renewed) {
+        holds.delete(holdId)
+        throw new ApiError({ status: 409, code: 'HOLD_EXPIRED' })
+      }
+      record.expiresAt = new Date(Date.now() + HOLD_MINUTES * 60_000)
       return snapshot(record)
     },
 
     getHold: holdId => snapshot(live(holdId)),
 
+    /**
+     * Libera los asientos y después olvida el apartado. El orden importa: si se olvidara antes, otra parte del cliente
+     * (el mapa al cerrarse) podía cerrar la conexión con las liberaciones en camino, y el servidor los dejaba ocupados.
+     */
     async releaseHold(holdId) {
       const record = holds.get(holdId)
+      await tracked(async () => {
+        if (record && connection?.state === HubConnectionState.Connected && record.connectionId === connection.connectionId) {
+          const hub = connection
+          await Promise.all(record.seatIds.map(seatId => hub.invoke('LiberarAsiento', Number(record.screeningId), Number(seatId)).catch(() => undefined)))
+        }
+      })
       holds.delete(holdId)
-      if (record && connection?.state === HubConnectionState.Connected && record.connectionId === connection.connectionId) {
-        const hub = connection
-        await Promise.all(record.seatIds.map(seatId => hub.invoke('LiberarAsiento', Number(record.screeningId), Number(seatId)).catch(() => undefined)))
-      }
       await stopIfIdle()
     },
 

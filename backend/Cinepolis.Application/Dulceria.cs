@@ -4,8 +4,8 @@ namespace Cinepolis.Application;
 
 /// <summary>Identidad y nombre de una categoría de dulcería.</summary>
 public sealed record CategoriaDto(int CategoriaId, string NombreCategoria);
-/// <summary>Opción seleccionable y ajuste de precio del catálogo.</summary>
-public sealed record OpcionDto(int OpcionId, string Nombre, decimal Extra, decimal? PrecioVariante);
+/// <summary>Opción seleccionable, ajuste de precio del catálogo e ícono (modificador_opcion.imagen_url).</summary>
+public sealed record OpcionDto(int OpcionId, string Nombre, decimal Extra, decimal? PrecioVariante, string? ImagenUrl = null);
 /// <summary>Límites de selección y opciones de un componente.</summary>
 public sealed record ReglaDto(int ReglaId, string Titulo, int Min, int Max, OpcionDto[] Opciones,
     string? GrupoTitulo, string TipoModificador, int? BloquePalomitas = null,

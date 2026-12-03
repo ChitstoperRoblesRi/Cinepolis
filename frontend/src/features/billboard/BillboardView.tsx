@@ -6,7 +6,7 @@ import ShowtimeGroups from './ShowtimeGroups'
 import FilterPanel from './FilterPanel'
 import UpcomingMovies from './UpcomingMovies'
 import SynopsisButton from './SynopsisButton'
-import { CATEGORIES, DAYPARTS, FILTER_GROUPS, facetOptions, matchesCategory, matchesFilters, useQueryList, useQueryParam, type FilterGroup, type FilterOption, type ScreeningFilters } from './filters'
+import { CATEGORIES, DAYPARTS, FILTER_GROUPS, facetOptions, knownOptions, matchesCategory, matchesFilters, useQueryList, useQueryParam, type FilterGroup, type FilterOption, type ScreeningFilters } from './filters'
 import { useScheduleDays } from './dates'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
@@ -22,7 +22,10 @@ import styles from './BillboardView.module.css'
 
 export default function BillboardView() {
   const selectedComplexes = useAppStore(state => state.selectedComplexes)
-  const selectedComplexIds = useAppStore(state => state.selectedComplexIds)
+  // Con un cine destacado en la barra, solo sus funciones.
+  const selectedComplexIds = useAppStore(state => state.viewComplexIds)
+  // Tipos de sala de los cines que se muestran (el destacado o los elegidos), no de todos.
+  const viewFormats = useAppStore(state => state.viewFormats)
   const allFormats = useAppStore(state => state.allFormats)
   const askForComplexes = useAppStore(state => state.askForComplexes)
   const navigate = useNavigate()
@@ -66,7 +69,7 @@ export default function BillboardView() {
   }, [comingSoon, categoryMovies, daily, filters, timeZone])
 
   const formatName = (code: string) => allFormats.find(format => format.code === code)?.name ?? code
-  const facets = Object.fromEntries(FILTER_GROUPS.map(group => [group.key, facetOptions(daily, filters, group.key, timeZone, formatName)])) as Record<FilterGroup, FilterOption[]>
+  const facets = Object.fromEntries(FILTER_GROUPS.map(group => [group.key, facetOptions(daily, filters, group.key, timeZone, formatName, knownOptions(group.key, viewFormats))])) as Record<FilterGroup, FilterOption[]>
 
   const activeChips = FILTER_GROUPS.flatMap(group => filters[group.key].map(value => ({
     group: group.key,

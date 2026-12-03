@@ -17,6 +17,8 @@ export const keys = {
   screening: (id: string) => ['screening', id] as const,
   movieDates: (complexIds: string[]) => ['movie-dates', complexIds] as const,
   complexFormats: () => ['complex-formats'] as const,
+  upcoming: () => ['upcoming'] as const,
+  banners: (complexIds: string[]) => ['banners', complexIds] as const,
   products: (complexId: string) => ['products', complexId] as const,
   purchases: () => ['purchases'] as const,
   purchase: (id: string) => ['purchase', id] as const,
@@ -76,6 +78,18 @@ export function useMovieDates(complexIds: string[]) {
     queryFn: ({ signal }) => catalog.listMovieDates(complexIds, signal),
     enabled: complexIds.length > 0
   })
+}
+
+/** Próximos estrenos de todos los cines (no depende del cine elegido). */
+export function useUpcomingMovies() {
+  const { catalog } = useServices()
+  return useQuery({ queryKey: keys.upcoming(), queryFn: ({ signal }) => catalog.listUpcoming(signal), staleTime: 10 * 60_000 })
+}
+
+/** Anuncios del carrusel para los cines elegidos (o los generales). Si fallan, el carrusel sigue solo con películas. */
+export function useBanners(complexIds: string[]) {
+  const { content } = useServices()
+  return useQuery({ queryKey: keys.banners(complexIds), queryFn: ({ signal }) => content.listBanners(complexIds, signal), staleTime: 5 * 60_000, retry: 1 })
 }
 
 /** Tipos de sala de cada cine. Se deducen de la cartelera completa, así que se piden una vez cada 10 minutos. */

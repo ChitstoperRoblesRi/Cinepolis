@@ -1,6 +1,10 @@
-/* Barra de cines: clara bajo el encabezado blanco; sobre la portada, transparente con texto blanco. */
+/*
+ * Barra de cines: clara bajo el encabezado blanco; sobre la portada, transparente con texto blanco.
+ * Queda fija bajo el encabezado al desplazarse; su alto se publica en `--bar-height` para lo demás que es fijo.
+ */
 .bar {
-  position: relative;
+  position: sticky;
+  top: var(--header-height);
   z-index: 45;
   background: var(--surface-soft);
   border-bottom: 1px solid var(--line);
@@ -22,6 +26,11 @@
   transition: border-color .2s;
 }
 .bubble:hover, .bubble:focus-within { border-color: var(--accent); }
+/* Cine destacado: solo se muestran sus funciones; los demás quedan atenuados hasta volver a tocarlo. */
+.bubble.focused { border-color: var(--blue); background: var(--accent-soft); color: var(--blue); }
+.bubble.focused .name { font-weight: 700; }
+.bubble.dimmed { opacity: .55; }
+.bubble.dimmed:hover { opacity: 1; }
 .name { padding: 5px 4px 5px 14px; border: 0; background: none; color: inherit; font: 500 13px var(--font-title); white-space: nowrap; }
 .remove { width: 28px; height: 28px; margin-right: 2px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 .remove:hover { background: var(--accent-soft); color: var(--blue); }
@@ -46,6 +55,7 @@
 :global(html[data-over-hero]) .label { color: rgba(255, 255, 255, .78); }
 :global(html[data-over-hero]) .label strong { color: #fff; }
 :global(html[data-over-hero]) .bubble { border-color: rgba(255, 255, 255, .28); background: rgba(17, 24, 39, .35); }
+:global(html[data-over-hero]) .bubble.focused { border-color: #fff; background: rgba(255, 255, 255, .22); color: #fff; }
 :global(html[data-over-hero]) .remove { color: rgba(255, 255, 255, .75); }
 :global(html[data-over-hero]) .remove:hover { background: rgba(255, 255, 255, .14); color: #fff; }
 :global(html[data-over-hero]) .add { border-color: rgba(255, 255, 255, .45); color: #fff; }

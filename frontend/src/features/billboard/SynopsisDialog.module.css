@@ -1,6 +1,7 @@
 .body { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; align-items: start; }
 .poster { border-radius: 4px; }
-.copy { min-width: 0; display: grid; gap: 14px; }
+.copy { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.copy > * { min-width: 0; }
 .title { font: 800 34px/1 var(--font-display); letter-spacing: .01em; text-transform: uppercase; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .meta > span:not(:global(.badge)) { display: inline-flex; align-items: center; gap: 4px; }
@@ -13,6 +14,14 @@
 .facts dd { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.5; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .tags span { padding: 1px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); font: 600 12px var(--font-title); }
+
+/* Reparto con foto, como la ficha de cinepolis.com: desplazamiento horizontal si no cabe. */
+.cast-title { margin-bottom: 10px; font: 800 20px/1 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
+.cast { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 104px; gap: 14px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.person { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.person strong { font: 600 13px/1.25 var(--font-title); }
+.person small { color: var(--muted); font-size: 12px; }
+.photo { width: 84px; height: 84px; display: grid; place-items: center; border-radius: 50%; object-fit: cover; background: var(--accent-soft); color: var(--blue); font: 800 26px var(--font-display); }
 
 @media (max-width: 640px) {
   .body { grid-template-columns: minmax(0, 1fr); gap: 16px; }

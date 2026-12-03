@@ -18,6 +18,14 @@ import { formatDate } from '@/shared/lib/datetime'
 import type { Movie } from '@/domain/models'
 import styles from './SynopsisDialog.module.css'
 
+/** Foto de una persona del reparto; sin foto (o si no carga), sus iniciales en un círculo. */
+function PersonPhoto({ name, src }: { name: string; src: string | null }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]!.toUpperCase()).join('')
+  if (src && failed !== src) return <img className={styles.photo} src={src} alt="" loading="lazy" onError={() => setFailed(src)} />
+  return <span className={styles.photo} aria-hidden="true">{initials}</span>
+}
+
 /** Personas de la película separadas por rol. */
 export function castOf(movie: Movie) {
   return {
@@ -55,7 +63,7 @@ function SynopsisBody({ slug, onClose }: { slug: string; onClose: () => void }) 
           <RatingBadge rating={data.rating} />
           <span><Clock size={14} aria-hidden="true" /> {durationLabel(data.durationMinutes)}</span>
           {data.genres.length > 0 && <span>{data.genres.join(', ')}</span>}
-          <span><CalendarDays size={14} aria-hidden="true" /> Estreno: {formatDate(data.releaseDate, 'short')}</span>
+          <span><CalendarDays size={14} aria-hidden="true" /> Estreno: {data.releaseDate ? formatDate(data.releaseDate, 'short') : 'por confirmar'}</span>
         </p>
         <div className={styles.actions}>
           <Link to={`/peliculas/${data.slug}`} className="btn btn-primary" onClick={onClose}><Ticket size={17} /> Ver horarios</Link>
@@ -66,8 +74,6 @@ function SynopsisBody({ slug, onClose }: { slug: string; onClose: () => void }) 
         </section>
         <dl className={styles.facts}>
           <div><dt>Clasificación</dt><dd>{data.rating.code} · {data.rating.description}</dd></div>
-          {directors.length > 0 && <div><dt>Dirección</dt><dd>{directors.join(', ')}</dd></div>}
-          {actors.length > 0 && <div className={styles.wide}><dt>Reparto</dt><dd>{actors.join(', ')}</dd></div>}
           {roomTypes.length > 0 && (
             <div><dt>Salas</dt><dd className={styles.tags}>{roomTypes.map(format => <span key={format.code}>{format.name}</span>)}</dd></div>
           )}
@@ -78,6 +84,20 @@ function SynopsisBody({ slug, onClose }: { slug: string; onClose: () => void }) 
             <div><dt>Idiomas</dt><dd className={styles.tags}>{data.languages!.map(language => <span key={language.code}>{language.name}</span>)}</dd></div>
           )}
         </dl>
+        {(directors.length > 0 || actors.length > 0) && (
+          <section aria-labelledby="sinopsis-reparto">
+            <h4 id="sinopsis-reparto" className={styles.castTitle}>Reparto</h4>
+            <ul className={styles.cast} role="list">
+              {data.cast.map(person => (
+                <li key={`${person.role}-${person.name}`} className={styles.person}>
+                  <PersonPhoto name={person.name} src={person.photoUrl ?? null} />
+                  <strong>{person.name}</strong>
+                  <small>{person.role === 'director' ? 'Dirección' : 'Actuación'}</small>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
       <TrailerDialog title={data.title} url={data.trailerUrl} open={trailer} onClose={() => setTrailer(false)} />
     </div>

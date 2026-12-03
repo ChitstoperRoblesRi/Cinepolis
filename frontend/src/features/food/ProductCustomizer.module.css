@@ -22,7 +22,19 @@
 .limit:empty { display: none; }
 .option input { accent-color: var(--blue); width: 17px; height: 17px; }
 .option span { flex: 1; font-weight: 500; font-size: 14px; }
+/* Ícono de la opción (sabor, ingrediente…), como en cinepolis.com. */
+.icon { flex: none; width: 32px; height: 32px; object-fit: contain; }
 .option small { color: var(--muted); font-size: 12px; }
+
+/* Opciones con ícono: tarjetas verticales que aprovechan el ancho de la ventana. */
+.cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 118px), 1fr)); gap: 10px; }
+.cards .option { position: relative; min-height: 150px; padding: 16px 10px 12px; flex-direction: column; justify-content: flex-start; gap: 8px; text-align: center; }
+.cards .option input { position: absolute; top: 8px; right: 8px; margin: 0; }
+.cards .option span { flex: none; font-size: 13px; line-height: 1.25; }
+.cards .icon { width: 64px; height: 64px; }
+.cards .option small { margin-top: auto; }
+/* Sin ícono (la imagen no cargó), la tarjeta deja el espacio para que todas queden alineadas. */
+.cards .option:not(:has(.icon))::before { content: ''; height: 64px; }
 .footer { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
 .same { flex-basis: 100%; color: var(--muted); font-size: 13px; line-height: 1.4; }
 .quantity { display: grid; justify-items: start; gap: 6px; }

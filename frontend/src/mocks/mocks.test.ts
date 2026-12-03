@@ -58,6 +58,25 @@ describe('simulador con el contrato de la API del equipo', () => {
     expect(error).toMatchObject({ status: 409, code: 'SEAT_CONFLICT' })
   })
 
+  it('un asiento desmarcado se libera al cambiarlo por otro y el apartado se renueva por actividad', async () => {
+    const [ana, beto] = [services(), services()]
+    const screening = (await ana.catalog.listScreenings({ complexIds: ['3'], date: (await ana.catalog.listScreeningDates('103', ['3'])).at(-1)!, movieId: '103' }))[0]!
+    const state = await ana.seats.getSeatState(screening.id)
+    const [first, second] = Object.keys(state.seats).filter(id => state.seats[id] === 'available')
+    const hold = await ana.checkout.createHold(screening.id, [first!], 'a')
+    // Mientras siga apartado, nadie más lo toma.
+    expect(await fail(beto.checkout.createHold(screening.id, [first!], 'b'))).toMatchObject({ code: 'SEAT_CONFLICT' })
+    // Ana lo cambia por otro: el primero se libera y Beto ya puede tomarlo.
+    const moved = await ana.checkout.updateHold(hold.id, [second!])
+    expect(moved.seatIds).toEqual([second])
+    await expect(beto.checkout.createHold(screening.id, [first!], 'c')).resolves.toMatchObject({ seatIds: [first] })
+    // Renovar vuelve a dar el tiempo completo.
+    const before = moved.expiresAt.getTime()
+    await new Promise(resolve => setTimeout(resolve, 5))
+    const renewed = await ana.checkout.renewHold(hold.id)
+    expect(renewed.expiresAt.getTime()).toBeGreaterThan(before)
+  })
+
   it('el alta Club gasta el código y no permite repetir correo', async () => {
     const api = services()
     const { devCode } = await api.account.requestCode('nuevo@example.com')

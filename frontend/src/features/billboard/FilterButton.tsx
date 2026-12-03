@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import FilterPanel from './FilterPanel'
-import { FILTER_GROUPS, facetOptions, matchesFilters, type FilterGroup, type FilterOption, type useScreeningFilters } from './filters'
+import { FILTER_GROUPS, facetOptions, knownOptions, matchesFilters, type FilterGroup, type FilterOption, type useScreeningFilters } from './filters'
 import BaseDialog from '@/shared/ui/BaseDialog'
 import { useAppStore } from '@/app/stores/app'
 import type { Screening } from '@/domain/models'
@@ -20,10 +20,12 @@ interface Props {
 
 export default function FilterButton({ screenings, timeZone, state }: Props) {
   const [open, setOpen] = useState(false)
+  // Tipos de sala de los cines que se muestran (el destacado o los elegidos), no de todos.
+  const viewFormats = useAppStore(state => state.viewFormats)
   const allFormats = useAppStore(app => app.allFormats)
   const { filters, activeCount, toggle, clear } = state
   const formatName = (code: string) => allFormats.find(format => format.code === code)?.name ?? code
-  const facets = Object.fromEntries(FILTER_GROUPS.map(group => [group.key, facetOptions(screenings, filters, group.key, timeZone, formatName)])) as Record<FilterGroup, FilterOption[]>
+  const facets = Object.fromEntries(FILTER_GROUPS.map(group => [group.key, facetOptions(screenings, filters, group.key, timeZone, formatName, knownOptions(group.key, viewFormats))])) as Record<FilterGroup, FilterOption[]>
   const results = screenings.filter(item => matchesFilters(item, filters, timeZone)).length
 
   return (

@@ -81,6 +81,8 @@ builder.Services.AddScoped<DulceriaRepository>();
 builder.Services.AddScoped<IDulceriaCatalogoRepository>(sp => sp.GetRequiredService<DulceriaRepository>());
 builder.Services.AddScoped<ConsultarUbicaciones>();
 builder.Services.AddScoped<ConsultarCartelera>();
+builder.Services.AddScoped<IContenidoRepository, ContenidoRepository>();
+builder.Services.AddScoped<ConsultarContenido>();
 builder.Services.AddScoped<ConsultarDulceria>();
 builder.Services.AddSingleton<INotificadorSala, NotificadorSala>();
 builder.Services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", timeout: TimeSpan.FromSeconds(5));

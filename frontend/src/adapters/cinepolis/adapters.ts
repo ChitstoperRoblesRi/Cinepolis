@@ -20,7 +20,7 @@ import { normalizeText } from '@/shared/lib/text'
 import { addDays, dateInZone } from '@/shared/lib/datetime'
 import { createApiClient, readToken, saveToken } from './client'
 import { createSalaHubClient, type HubLike } from './hub'
-import { CLUB_LEVELS, FAQ, HIGHLIGHTS, PAGES, promotions } from './content'
+import { CLUB_LEVELS, FAQ, FIXED_BANNERS, HIGHLIGHTS, PAGES, promotions } from './content'
 import * as M from './mappers'
 import type * as D from './dto'
 
@@ -211,7 +211,8 @@ export function createCinepolisAdapters(transport: Transport): Services {
         const dto = await detail(id, signal)
         index(id, dto.formatos)
         const meta = movieMeta.get(id)
-        return M.toMovie({ ...dto, categoria: meta?.categoria, bannerUrl: meta?.bannerUrl })
+        // Las películas sin funciones no están en la cartelera: su categoría y banner llegan en la ficha.
+        return M.toMovie({ ...dto, categoria: meta?.categoria ?? dto.categoria, bannerUrl: meta?.bannerUrl ?? dto.bannerUrl })
       },
       async listScreenings(query, signal) {
         // Fecha vacía: toda la cartelera, sin filtro de día (de feature-mejoras-back).
@@ -242,6 +243,16 @@ export function createCinepolisAdapters(transport: Transport): Services {
           .filter(screening => screening.status === 'on-sale' && (!wanted.size || wanted.has(screening.complexId)))
           .map(screening => screening.businessDate)
         return [...new Set(dates)].sort()
+      },
+
+      async listUpcoming(signal) {
+        try {
+          return (await api.get<D.ProximoEstrenoDto[]>('/peliculas/proximamente', { signal })).map(M.toUpcomingMovie)
+        } catch (error) {
+          // Una API anterior sin el endpoint: se usa la regla de la cartelera (preventa o primera función después de mañana).
+          if (toApiError(error).status !== 404) throw error
+          return this.listMovies({ complexIds: [], stage: 'coming-soon' }, signal)
+        }
       },
 
       async listComplexFormats(signal) {
@@ -280,6 +291,7 @@ export function createCinepolisAdapters(transport: Transport): Services {
       getHold: holdId => Promise.resolve().then(() => hub.getHold(holdId)),
       updateHold: (holdId, seatIds) => hub.updateHold(holdId, seatIds),
       releaseHold: holdId => hub.releaseHold(holdId),
+      renewHold: holdId => hub.renewHold(holdId),
       validateTicketCode() {
         // La dulcería de esta API no exige folio de boletos.
         return Promise.reject(new ApiError({ status: 404, code: 'TICKET_CODE_NOT_FOUND' }))
@@ -452,6 +464,17 @@ export function createCinepolisAdapters(transport: Transport): Services {
         const movies = (await billboard([])).map(item => M.toMovie(item))
         const featured = [...movies.filter(movie => movie.backdropUrl), ...movies.filter(movie => !movie.backdropUrl)]
         return { featuredMovieIds: featured.slice(0, 5).map(movie => movie.id), highlights: HIGHLIGHTS }
+      },
+      async listBanners(complexIds, signal) {
+        const query = new URLSearchParams(complexIds.map(id => ['complejoId', id]))
+        try {
+          const list = await api.get<D.BannerDto[]>(`/contenido/banners${complexIds.length ? `?${query}` : ''}`, { signal })
+          // Mientras la base no tenga anuncios vigentes se muestran los fijos del sitio.
+          return list.length ? list.map(M.toBanner) : FIXED_BANNERS
+        } catch (error) {
+          if (toApiError(error).status !== 404) throw error
+          return FIXED_BANNERS
+        }
       },
       listPromotions: () => Promise.resolve(promotions()),
       getPage(slug) {

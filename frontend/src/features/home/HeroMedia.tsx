@@ -1,15 +1,17 @@
 /**
- * Fondo de una diapositiva de la portada: el tráiler en silencio y en bucle en pantallas anchas,
- * y la imagen de la película (banner) en celular, con «reducir movimiento» o con ahorro de datos.
- * Si el video no carga, queda la imagen; sin imagen, el fondo animado del color de la película.
+ * Fondo de una diapositiva de la portada: la imagen de la película (banner) y, encima, el tráiler en silencio y en bucle
+ * en pantallas anchas. El video empieza transparente y aparece con un fundido solo cuando ya pinta cuadros, así que
+ * mientras carga se ve la imagen (no una pantalla negra ni un cuadro congelado). En celular, con «reducir movimiento»
+ * o con ahorro de datos solo se usa la imagen; sin imagen queda el fondo oscuro.
  *
- * Algunos tráileres del CDN de Cinépolis vienen en HEVC (H.265): muchos navegadores solo reproducen el audio
- * y el video se queda en un cuadro fijo. Otros pesan cientos de MB (4K) y no arrancan. En esos casos se usa la imagen:
- * - sin imagen de video al cargar (`videoWidth` 0) o más alto que 1080 px;
- * - si no empieza a reproducirse en `START_MS` o no pinta cuadros nuevos mientras avanza.
+ * Algunos tráileres del CDN de Cinépolis vienen en HEVC (H.265): muchos navegadores solo reproducen el audio. Otros pesan
+ * cientos de MB (4K) o tienen el índice al final del archivo y tardan en arrancar. Se deja la imagen si:
+ * - no hay imagen de video al cargar (`videoWidth` 0) o es más alto que 1080 px;
+ * - no empieza a reproducirse en `START_MS` o no pinta cuadros nuevos en `FRAMES_MS` mientras avanza.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Movie } from '@/domain/models'
+import { cx } from '@/shared/lib/cx'
 import styles from './HeroCarousel.module.css'
 
 const VIDEO_QUERY = '(min-width: 768px) and (prefers-reduced-motion: no-preference)'
@@ -19,7 +21,7 @@ function saveData() {
 }
 
 /** Si se puede reproducir video de fondo; cambia al girar la pantalla o cambiar el tamaño. */
-function useVideoAllowed() {
+export function useVideoAllowed() {
   const [allowed, setAllowed] = useState(() => window.matchMedia(VIDEO_QUERY).matches && !saveData())
   useEffect(() => {
     const query = window.matchMedia(VIDEO_QUERY)
@@ -30,38 +32,51 @@ function useVideoAllowed() {
   return allowed
 }
 
-/** Tiempo máximo para que el tráiler empiece a reproducirse. */
-const START_MS = 8000
-/** Tiempo de reproducción tras el cual debe haber cuadros nuevos en pantalla. */
+/** Tiempo máximo para que el tráiler empiece a reproducirse (los que tienen el índice al final tardan más). */
+const START_MS = 12_000
+/** Tiempo de reproducción en el que debe haber cuadros nuevos en pantalla. */
 const FRAMES_MS = 2500
+/** Cada cuánto se revisa si ya hay cuadros nuevos. */
+const POLL_MS = 250
 /** Un fondo más alto que esto (4K) pesa demasiado para reproducirse en bucle. */
 const MAX_HEIGHT = 1080
 
 /** Tráileres que no se pudieron ver en esta visita: no se vuelven a intentar al regresar a la diapositiva. */
 const failedTrailers = new Set<string>()
 
-/** Vigila que el tráiler realmente se vea; si no, llama a `onFail` para mostrar la imagen. */
-function useTrailerWatch(video: RefObject<HTMLVideoElement | null>, url: string | null, onFail: (url: string) => void) {
-  const fail = useRef(onFail)
-  useEffect(() => { fail.current = onFail })
+/** Vigila que el tráiler realmente se vea: `onReady` cuando pinta cuadros; `onFail` para quedarse con la imagen. */
+function useTrailerWatch(video: RefObject<HTMLVideoElement | null>, url: string | null, onReady: (url: string) => void, onFail: (url: string) => void) {
+  const handlers = useRef({ onReady, onFail })
+  useEffect(() => { handlers.current = { onReady, onFail } })
   useEffect(() => {
     const element = video.current
     if (!element || !url) return
     let done = false
+    const timers: number[] = []
     const give = () => {
       if (done) return
       done = true
       failedTrailers.add(url)
-      fail.current(url)
+      handlers.current.onFail(url)
     }
-    const timers: number[] = [window.setTimeout(give, START_MS)]
+    timers.push(window.setTimeout(give, START_MS))
     const checkSize = () => { if (element.videoWidth === 0 || element.videoHeight > MAX_HEIGHT) give() }
     const onPlaying = () => {
-      window.clearTimeout(timers[0])
+      timers.forEach(timer => window.clearTimeout(timer))
       const frames = () => element.getVideoPlaybackQuality?.().totalVideoFrames ?? 0
       const start = frames()
-      // Avanza el tiempo pero no hay cuadros nuevos: solo se decodifica el audio.
-      timers.push(window.setTimeout(() => { if (!element.paused && frames() - start < 2) give() }, FRAMES_MS))
+      const since = Date.now()
+      const poll = () => {
+        if (done) return
+        if (frames() - start >= 2) {
+          done = true
+          handlers.current.onReady(url)
+        } else if (Date.now() - since >= FRAMES_MS) {
+          // Avanza el tiempo pero no hay cuadros nuevos: solo se decodifica el audio.
+          if (!element.paused) give()
+        } else timers.push(window.setTimeout(poll, POLL_MS))
+      }
+      timers.push(window.setTimeout(poll, POLL_MS))
     }
     element.addEventListener('loadedmetadata', checkSize)
     element.addEventListener('playing', onPlaying)
@@ -75,22 +90,39 @@ function useTrailerWatch(video: RefObject<HTMLVideoElement | null>, url: string 
   }, [video, url])
 }
 
-export default function HeroMedia({ movie }: { movie: Movie }) {
+/** Estado del tráiler de fondo: cargando, a la vista o sin tráiler (solo imagen). */
+export type VideoState = 'loading' | 'playing' | 'none'
+
+interface Props {
+  movie: Movie
+  /** Avisa el estado del tráiler: el carrusel espera mientras carga y da más tiempo mientras se ve. */
+  onVideo?: (state: VideoState) => void
+}
+
+export default function HeroMedia({ movie, onVideo }: Props) {
   const videoAllowed = useVideoAllowed()
   const [failed, setFailed] = useState<Set<string>>(() => new Set(failedTrailers))
-  const markFailed = (url: string) => setFailed(previous => new Set(previous).add(url))
+  const [ready, setReady] = useState<string | null>(null)
   const video = useRef<HTMLVideoElement>(null)
+  const report = useRef(onVideo)
+  useEffect(() => { report.current = onVideo })
 
-  const trailer = movie.trailerUrl && !failed.has(movie.trailerUrl) ? movie.trailerUrl : null
+  const trailer = videoAllowed && movie.trailerUrl && !failed.has(movie.trailerUrl) ? movie.trailerUrl : null
   const image = movie.backdropUrl && !failed.has(movie.backdropUrl) ? movie.backdropUrl : null
-  useTrailerWatch(video, videoAllowed ? trailer : null, markFailed)
+  const playing = trailer !== null && ready === trailer
+  const videoState: VideoState = !trailer ? 'none' : playing ? 'playing' : 'loading'
+  useEffect(() => { report.current?.(videoState) }, [videoState])
 
-  if (videoAllowed && trailer) {
-    return (
-      <video ref={video} key={trailer} className={styles.media} src={trailer} poster={image ?? undefined}
-        autoPlay muted loop playsInline preload="metadata" aria-hidden="true" onError={() => { failedTrailers.add(trailer); markFailed(trailer) }} />
-    )
-  }
-  if (image) return <img key={image} className={styles.media} src={image} alt="" decoding="async" onError={() => markFailed(image)} />
-  return null
+  const markFailed = (url: string) => setFailed(previous => new Set(previous).add(url))
+  useTrailerWatch(video, trailer, setReady, markFailed)
+
+  return (
+    <>
+      {image && <img key={image} className={styles.media} src={image} alt="" decoding="async" onError={() => markFailed(image)} />}
+      {trailer && (
+        <video ref={video} key={trailer} className={cx(styles.media, styles.video, playing && styles.ready)} src={trailer}
+          autoPlay muted loop playsInline preload="auto" aria-hidden="true" onError={() => { failedTrailers.add(trailer); markFailed(trailer) }} />
+      )}
+    </>
+  )
 }

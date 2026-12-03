@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { facetOptions, matchesFilters, type ScreeningFilters } from './filters'
+import { facetOptions, knownOptions, matchesFilters, type ScreeningFilters } from './filters'
 import type { Screening } from '@/domain/models'
 
 const TZ = 'America/Mexico_City'
@@ -42,6 +42,15 @@ describe('filtros de la cartelera', () => {
   it('cada opción cuenta las funciones que daría con los demás filtros aplicados', () => {
     const rooms = facetOptions(DAY, { ...none, projections: ['3d'], roomTypes: ['imax'] }, 'roomTypes', TZ)
     expect(Object.fromEntries(rooms.map(option => [option.value, option.count]))).toEqual({ 'imax': 1, '4dx': 1, 'traditional': 0 })
+  })
+
+  it('las proyecciones e idiomas conocidos aparecen aunque ese día no haya funciones, con cero para desactivarlos', () => {
+    const only2d = DAY.filter(item => item.projection.code === '2d')
+    const formats = [{ code: '3d', name: '3D', kind: 'projection' as const }, { code: 'imax', name: 'IMAX', kind: 'room-type' as const }]
+    const projections = facetOptions(only2d, none, 'projections', TZ, code => code, knownOptions('projections', formats))
+    expect(projections.map(option => [option.value, option.count > 0])).toEqual([['2d', true], ['3d', false]])
+    const languages = facetOptions(only2d, none, 'languages', TZ, code => code, knownOptions('languages', formats))
+    expect(languages.map(option => option.value)).toEqual(expect.arrayContaining(['es', 'sub']))
   })
 
   it('una opción marcada que ya no existe ese día se conserva para poder quitarla', () => {

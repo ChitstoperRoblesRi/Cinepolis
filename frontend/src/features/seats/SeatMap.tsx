@@ -1,9 +1,11 @@
 /**
  * Mapa de la sala. Se navega con flechas (un solo punto de tabulación) y cada estado
  * se distingue por color, forma y texto, no solo por color.
+ * Se puede alejar hasta el 50 %, ajustar al ancho disponible y ver en pantalla completa (en iPhone, donde el
+ * navegador no lo permite para una sección, el mapa cubre la pantalla).
  */
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { Accessibility, Minus, Plus } from 'lucide-react'
+import { Accessibility, Maximize2, Minimize2, Minus, Plus, ScanLine } from 'lucide-react'
 import type { SeatCell, SeatLayout, SeatStatus } from '@/domain/models'
 import { cx } from '@/shared/lib/cx'
 import { columnNumbers, seatNumber } from './seatLabels'
@@ -12,17 +14,24 @@ import styles from './SeatMap.module.css'
 interface Props {
   layout: SeatLayout
   statuses: Record<string, SeatStatus>
-  /** Asientos que pertenecen a este cliente: su apartado más la selección local. */
+  /** Asientos marcados por este cliente. */
   selected: Set<string>
+  /** Asientos apartados por este cliente (incluye los desmarcados que aún conserva): para él se ven libres. */
+  mine?: Set<string>
   limitReached: boolean
   onToggle: (seat: SeatCell) => void
 }
 
-const ZOOMS = [1, 1.25, 1.5]
+const ZOOMS = [0.5, 0.65, 0.8, 1, 1.25, 1.5]
+const MIN_ZOOM = ZOOMS[0]!
+const MAX_ZOOM = ZOOMS.at(-1)!
 type State = 'available' | 'selected' | 'taken'
 
-export default function SeatMap({ layout, statuses, selected, limitReached, onToggle }: Props) {
-  const [zoom, setZoom] = useState(0)
+export default function SeatMap({ layout, statuses, selected, mine, limitReached, onToggle }: Props) {
+  const [zoom, setZoom] = useState(1)
+  const [fullscreen, setFullscreen] = useState(false)
+  const frame = useRef<HTMLDivElement>(null)
+  const room = useRef<HTMLDivElement>(null)
   const [focusId, setFocusId] = useState<string | null>(null)
   const grid = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -34,6 +43,54 @@ export default function SeatMap({ layout, statuses, selected, limitReached, onTo
     if (el && el.scrollWidth > el.clientWidth) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
   }, [])
 
+  // Pantalla completa del navegador; si no la permite (iPhone), el mapa cubre la ventana. Esc la cierra.
+  useEffect(() => {
+    const sync = () => setFullscreen(document.fullscreenElement === frame.current && frame.current !== null)
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [])
+  useEffect(() => {
+    if (!fullscreen || document.fullscreenElement) return
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setFullscreen(false) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [fullscreen])
+
+  async function toggleFullscreen() {
+    const element = frame.current
+    if (!element) return
+    if (fullscreen) {
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined)
+      setFullscreen(false)
+      return
+    }
+    if (element.requestFullscreen) {
+      try {
+        // Algunos navegadores (o vistas incrustadas) no responden o aceptan sin entrar de verdad: se espera poco.
+        await Promise.race([element.requestFullscreen(), new Promise(resolve => setTimeout(resolve, 400))])
+        await new Promise(resolve => setTimeout(resolve, 150))
+        if (document.fullscreenElement === element) return
+      } catch { /* Sin permiso: se usa la vista que cubre la ventana. */ }
+    }
+    setFullscreen(true)
+  }
+
+  /** Cambia al nivel anterior o siguiente de la lista (desde un ajuste libre se va al más cercano). */
+  function step(direction: 1 | -1) {
+    const next = direction > 0 ? ZOOMS.find(level => level > zoom + 0.001) : [...ZOOMS].reverse().find(level => level < zoom - 0.001)
+    if (next !== undefined) setZoom(next)
+  }
+
+  /** Ajusta el acercamiento para que la sala completa quepa a lo ancho. */
+  function fit() {
+    const box = scroller.current
+    const content = room.current
+    if (!box || !content) return
+    const natural = content.scrollWidth / zoom
+    const available = box.clientWidth - 12
+    setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor((available / natural) * 100) / 100)))
+  }
+
   // El foco se mueve después de que el asiento nuevo recibe tabIndex 0.
   useEffect(() => {
     const id = pendingFocus.current
@@ -44,6 +101,7 @@ export default function SeatMap({ layout, statuses, selected, limitReached, onTo
 
   function stateOf(seat: SeatCell): State {
     if (selected.has(seat.id)) return 'selected'
+    if (mine?.has(seat.id)) return 'available'
     return (statuses[seat.id] ?? 'available') === 'available' ? 'available' : 'taken'
   }
   const disabled = (seat: SeatCell) => stateOf(seat) === 'taken' || (stateOf(seat) === 'available' && limitReached)
@@ -102,7 +160,7 @@ export default function SeatMap({ layout, statuses, selected, limitReached, onTo
   }
 
   return (
-    <div>
+    <div ref={frame} className={cx(styles.frame, fullscreen && styles.fullscreen)}>
       <div className={styles.toolbar}>
         <ul className={styles.legend} role="list" aria-label="Simbología">
           <li><span className={cx(styles.seat, styles.key, styles.available)} aria-hidden="true" /> Disponible</li>
@@ -111,13 +169,18 @@ export default function SeatMap({ layout, statuses, selected, limitReached, onTo
           {hasAccessible && <li><span className={cx(styles.seat, styles.key, styles.available, styles.accessible)} aria-hidden="true"><Accessibility /></span> Silla de ruedas</li>}
         </ul>
         <div className={styles.zoom} role="group" aria-label="Acercamiento">
-          <button type="button" disabled={zoom === 0} aria-label="Alejar" onClick={() => setZoom(zoom - 1)}><Minus size={16} /></button>
-          <span aria-live="polite">{Math.round(ZOOMS[zoom]! * 100)} %</span>
-          <button type="button" disabled={zoom === ZOOMS.length - 1} aria-label="Acercar" onClick={() => setZoom(zoom + 1)}><Plus size={16} /></button>
+          <button type="button" disabled={zoom <= MIN_ZOOM} aria-label="Alejar" onClick={() => step(-1)}><Minus size={16} /></button>
+          <span aria-live="polite">{Math.round(zoom * 100)} %</span>
+          <button type="button" disabled={zoom >= MAX_ZOOM} aria-label="Acercar" onClick={() => step(1)}><Plus size={16} /></button>
+          <button type="button" aria-label="Ajustar la sala al ancho" title="Ajustar al ancho" onClick={fit}><ScanLine size={16} /></button>
+          <button type="button" aria-pressed={fullscreen} aria-label={fullscreen ? 'Salir de pantalla completa' : 'Ver en pantalla completa'}
+            title={fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'} onClick={() => void toggleFullscreen()}>
+            {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
         </div>
       </div>
       <div ref={scroller} className={styles.scroller}>
-        <div className={styles.room} style={{ '--zoom': ZOOMS[zoom] } as CSSProperties}>
+        <div ref={room} className={cx(styles.room, zoom < 0.75 && styles.compact)} style={{ '--zoom': zoom } as CSSProperties}>
           <div className={styles.screen} aria-hidden="true">PANTALLA</div>
           {columnGuide}
           <div ref={grid} role="grid" aria-label="Asientos de la sala" className={styles.rows}>

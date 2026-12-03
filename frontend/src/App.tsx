@@ -5,6 +5,7 @@ import AppFooter from '@/app/layout/AppFooter'
 import FeedbackHost from '@/app/layout/FeedbackHost'
 import ComplexPicker from '@/app/layout/ComplexPicker'
 import SynopsisDialog from '@/features/billboard/SynopsisDialog'
+import InactivityGuard from '@/app/layout/InactivityGuard'
 import CineLoader from '@/shared/ui/CineLoader'
 import { useConfig, useServices } from '@/app/services'
 import { appStore } from '@/app/stores/app'
@@ -81,6 +82,7 @@ export default function App() {
       {changingPage && <CineLoader variant="overlay" />}
       <ComplexPicker />
       <SynopsisDialog />
+      <InactivityGuard />
       <FeedbackHost />
       <ScrollRestoration />
     </>

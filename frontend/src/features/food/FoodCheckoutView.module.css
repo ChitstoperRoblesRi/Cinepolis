@@ -7,7 +7,7 @@
 .main h1 { font: 800 30px/1.05 var(--font-display); text-transform: uppercase; }
 .panel { padding: 24px; display: grid; gap: 14px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); }
 .empty { padding: 32px; display: grid; justify-items: center; gap: 12px; }
-.summary { position: sticky; top: calc(var(--header-height) + 16px); padding: 24px; display: grid; gap: 12px; background: var(--surface-soft); }
+.summary { position: sticky; top: calc(var(--header-height) + var(--bar-height, 0px) + 16px); padding: 24px; display: grid; gap: 12px; background: var(--surface-soft); }
 .summary h2 { font: 800 24px/1.05 var(--font-display); text-transform: uppercase; }
 .lines { display: grid; }
 .lines li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }

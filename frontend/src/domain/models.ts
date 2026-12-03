@@ -52,6 +52,8 @@ export interface Rating {
 export interface CastMember {
   name: string
   role: 'director' | 'actor' | (string & {})
+  /** Foto de la persona. La base aún no la guarda (haría falta `persona.foto_url`); sin ella se muestran sus iniciales. */
+  photoUrl?: string | null
 }
 
 export interface Movie {
@@ -77,6 +79,20 @@ export interface Movie {
   posterUrl: string | null
   backdropUrl: string | null
   trailerUrl: string | null
+}
+
+/** Anuncio del carrusel del inicio, administrado en la base (banner_promo). */
+export interface Banner {
+  id: Id
+  title: string
+  /** Imagen horizontal de fondo (los anuncios de la base); sin ella se usa el fondo de la marca. */
+  imageUrl: string | null
+  /** Ruta del sitio o URL externa. */
+  href: string
+  /* Solo los anuncios fijos del sitio: texto, botón e imagen del producto en el lugar del cartel. */
+  text?: string
+  ctaLabel?: string
+  artUrl?: string | null
 }
 
 export type ScreeningStatus = 'on-sale' | 'sold-out' | 'closed' | 'cancelled'
@@ -168,6 +184,8 @@ export interface ModifierOption {
   extraCents: Cents
   isDefault: boolean
   available: boolean
+  /** Ícono de la opción (modificador_opcion.imagen_url); sin él solo se muestra el nombre. */
+  imageUrl?: string | null
 }
 export interface ModifierRule {
   id: Id

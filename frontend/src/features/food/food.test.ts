@@ -28,6 +28,9 @@ describe('personalización de productos', () => {
     expect(ruleProblem(popcorn.rules[1]!, ['mantequilla', 'caramelo', 'queso'])).toBe('Elige como máximo 2.')
     expect(isComplete(popcorn, { tamano: [], sabor: ['mantequilla'] })).toBe(false)
     expect(isComplete(popcorn, defaultChoices(popcorn))).toBe(true)
+    // Si todas las opciones obligatorias cuestan extra, se elige la más barata para no dejar la regla vacía.
+    const allExtra = { ...popcorn, rules: popcorn.rules.map(rule => ({ ...rule, options: rule.options.map((option, i) => ({ ...option, isDefault: false, extraCents: 500 * (rule.options.length - i) })) })) }
+    expect(isComplete(allExtra, defaultChoices(allExtra))).toBe(true)
   })
 
   it('al repartir sabores no cobra el extra del sabor (igual que el servidor)', () => {

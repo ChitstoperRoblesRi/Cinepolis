@@ -13,7 +13,7 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
     private sealed record Fila(int ProductoId, int CategoriaId, string NombreProducto, string Estructura,
         string? Descripcion, string? ImagenUrl, int? CatalogoId, decimal? Precio, string Reglas, string? SkuProducto, bool EsCombo);
     private sealed record OpcionCatalogo(int OpcionId, string Sku, string Nombre, PrecioOpcionCatalogo Importe,
-        bool PrecioVariante);
+        bool PrecioVariante, string? ImagenUrl = null);
     private sealed record ReglaCatalogo(int ReglaId, string Titulo, int Min, int Max, OpcionCatalogo[] Opciones,
         string? GrupoTitulo, string TipoModificador, int? BloquePalomitas);
 
@@ -66,7 +66,7 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
             ) cat ON true
             LEFT JOIN LATERAL (
                 WITH catalogadas AS (
-                    SELECT r.*, o.opcion_id, o.api_id_opcion, o.nombre_opcion, o.es_default, m.activo,
+                    SELECT r.*, o.opcion_id, o.api_id_opcion, o.nombre_opcion, o.es_default, o.imagen_url AS imagen_opcion, m.activo,
                         d.precio_actual, m.precio_extra, individual.base_incluida
                     FROM public.modificador_regla r
                     JOIN public.modificador_opcion o USING (regla_id)
@@ -143,7 +143,8 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
                                 AND bloque_palomitas IS NOT NULL AND tipo_modificador = @TipoTamano,
                             'NombreOrigen', nombre_opcion, 'OpcionIncluidaCombo', tipo.es_combo AND min_items > 0,
                             'VarianteHelado', eleccion_unica AND unica_obligatoria AND categoria.nombre_categoria = @CategoriaHelados),
-                        'PrecioVariante', NOT tipo.es_combo AND eleccion_unica AND unica_obligatoria
+                        'PrecioVariante', NOT tipo.es_combo AND eleccion_unica AND unica_obligatoria,
+                        'ImagenUrl', imagen_opcion
                     ) ORDER BY opcion_id) FILTER (WHERE activo), '[]') AS opciones
                     FROM clasificadas GROUP BY grupo_id
                 )
@@ -189,7 +190,7 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
             r.Opciones.Select(o =>
             {
                 var extra = calculadora.Diferencial(o.Importe);
-                return new OpcionDto(o.OpcionId, o.Nombre, extra, o.PrecioVariante ? o.Importe.PrecioCatalogo + extra : null);
+                return new OpcionDto(o.OpcionId, o.Nombre, extra, o.PrecioVariante ? o.Importe.PrecioCatalogo + extra : null, o.ImagenUrl);
             }).ToArray(), r.GrupoTitulo, r.TipoModificador, r.BloquePalomitas)).ToArray();
         var producto = new ProductoDto(fila.ProductoId, fila.CategoriaId, fila.NombreProducto, fila.Estructura,
             fila.Descripcion, fila.ImagenUrl, fila.CatalogoId, fila.Precio, reglas);

@@ -31,7 +31,7 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
             WHERE b.complejo_id = s.complejo_id AND b.formato_id = f.formato_id AND b.tipo_sala = s.tipo_sala
               AND b.tipo_boleto_id = t.tipo_boleto_id AND (b.area_category_code = a.area_category_code OR b.area_category_code IS NULL)
             ORDER BY b.area_category_code NULLS LAST LIMIT 1) p ON TRUE
-        WHERE f.activa AND f.fecha_funcion + f.hora_inicio > LOCALTIMESTAMP AND NOT t.es_promocional
+        WHERE f.activa AND f.fecha_funcion + f.hora_inicio > LOCALTIMESTAMP
         """;
 
     private CommandDefinition Cmd(string sql, object args) => new(sql, args, tx, cancellationToken: token);

@@ -28,3 +28,9 @@
 .notice { margin-top: 4px; }
 .total { margin-top: 6px; display: flex; justify-content: space-between; align-items: baseline; font: 700 18px var(--font-title); }
 .small { margin: 0 0 6px; font-size: 13px; }
+/* Asientos del encabezado como botones: llevan a elegir asientos de nuevo. */
+.seat-link { padding: 0 2px; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.seat-link:hover { color: var(--blue-hover); }
+/* Botones al pie del pedido: quedan pegados abajo mientras el pedido se desplaza (compra, Dulcería y carrito). */
+.actions { position: sticky; bottom: 0; z-index: 1; padding: 12px 0 16px; display: grid; gap: 10px; background: var(--surface); box-shadow: 0 -10px 12px -10px rgba(17, 24, 39, .12); }
+.actions:empty { display: none; }

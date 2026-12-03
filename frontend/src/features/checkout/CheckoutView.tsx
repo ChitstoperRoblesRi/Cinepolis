@@ -6,7 +6,6 @@ import BrandMark from '@/app/layout/BrandMark'
 import SeatMap from '@/features/seats/SeatMap'
 import { useSeatMap } from '@/features/seats/useSeatMap'
 import FoodCatalog from '@/features/food/FoodCatalog'
-import EditableOrderLines from '@/features/food/EditableOrderLines'
 import OrderSummary from './OrderSummary'
 import PaymentForm, { type PaymentFormHandle } from './PaymentForm'
 import TicketTypePicker from './TicketTypePicker'
@@ -17,7 +16,6 @@ import { STEPS, seedCheckout, useCheckout, type Step } from './useCheckout'
 import { activeOrderStore, clearActiveOrder, currentOrder } from './activeOrder'
 import { confirmOpenScreening, needsOpenConfirm } from './orderGuard'
 import BaseSelect from '@/shared/ui/BaseSelect'
-import CountdownTimer from '@/shared/ui/CountdownTimer'
 import StateView from '@/shared/ui/StateView'
 import { useClubMembership, usePromotions, useScreening, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
@@ -28,10 +26,9 @@ import { formatTime } from '@/shared/lib/datetime'
 import { errorMessage } from '@/shared/lib/messages'
 import { cx } from '@/shared/lib/cx'
 import type { Screening, SeatCell } from '@/domain/models'
-import { replaceLine, type CartLine } from '@/app/stores/cart'
+import { cartStore, replaceLine, type CartLine } from '@/app/stores/cart'
 import styles from './CheckoutView.module.css'
 
-const EXCLUDED_FOOD = ['promocionales']
 const CHANNEL_TEXT = {
   connected: 'Disponibilidad en tiempo real',
   connecting: 'Conectando…',
@@ -67,10 +64,22 @@ export default function CheckoutView() {
   const [foodCategory, setFoodCategory] = useState('todas')
 
   const checkout = useCheckout(screeningId, complexId)
-  const { state, set, restore, toggleSeat, confirmSeats, goTo, expire, pay, release } = checkout
+  const { state, set, restore, toggleSeat, releaseParked, removeSeat, confirmSeats, goTo, pay, release } = checkout
   const seatMap = useSeatMap(screeningId, screening.data?.layout ?? null)
 
   const selectedSet = useMemo(() => new Set(state.selected), [state.selected])
+  // Asientos apartados por este cliente: los desmarcados se ven libres para él y se pueden volver a elegir.
+  const mineSet = useMemo(() => new Set(state.hold?.seatIds ?? []), [state.hold])
+
+  // Los asientos desmarcados se liberan al salir de la pestaña o de la página de compra.
+  useEffect(() => {
+    const onVisibility = () => { if (document.visibilityState === 'hidden') void releaseParked() }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      void releaseParked()
+    }
+  }, [releaseParked])
   const stepIndex = STEPS.findIndex(step => step.id === state.step)
   const paymentForm = useRef<PaymentFormHandle>(null)
 
@@ -129,7 +138,7 @@ export default function CheckoutView() {
   useEffect(() => {
     const current = checkout.store.getState()
     // Mientras se confirma, el evento puede llegar antes que la respuesta del propio apartado.
-    if (!snapshot || current.step !== 'seats' || current.busy) return
+    if (!snapshot || current.step !== 'seats' || current.busy || current.syncing) return
     const mine = new Set(current.hold?.seatIds ?? [])
     const lost = current.selected.filter(id => !mine.has(id) && (snapshot.seats[id] ?? 'available') !== 'available')
     if (!lost.length) return
@@ -140,10 +149,10 @@ export default function CheckoutView() {
         ? `Otra persona acaba de apartar el asiento ${label(lost[0]!)}. Elige otro lugar.`
         : `Otra persona acaba de apartar los asientos ${lost.map(label).join(', ')}. Elige otros lugares.`
     })
-  }, [snapshot, layout, checkout.store, set])
+  }, [snapshot, state.syncing, layout, checkout.store, set])
 
   function onSeat(seat: SeatCell) {
-    toggleSeat(seat.id, max)
+    toggleSeat(seat.id, max, seatMap.refresh)
   }
 
   function addItem(line: Omit<CartLine, 'key'>) {
@@ -224,11 +233,30 @@ export default function CheckoutView() {
   const data = screening.data
   const siblings = useScreenings(data ? [data.complexId] : [], data?.businessDate ?? '', data?.movieId)
 
-  // El carrito muestra la compra en curso con lo que hay aquí; sin apartado (vencido o liberado) se quita.
+  // Una sola orden: al apartar los primeros asientos, los alimentos del carrito de este cine pasan a esta compra.
+  const hasHold = Boolean(state.hold)
+  useEffect(() => {
+    if (!hasHold || !data) return
+    const cart = cartStore.getState()
+    if (!cart.lines.length || cart.complexId !== data.complexId) return
+    const items = [...checkout.store.getState().items]
+    for (const line of cart.lines) {
+      const existing = items.findIndex(item => item.key === line.key)
+      if (existing >= 0) items[existing] = { ...items[existing]!, quantity: Math.min(10, items[existing]!.quantity + line.quantity) }
+      else items.push(line)
+    }
+    set({ items })
+    cart.clear()
+    toast('Agregamos tus alimentos del carrito a esta compra.')
+  }, [hasHold, data, checkout.store, set])
+
+  // El carrito muestra la compra en curso con lo que hay aquí, al instante (también los asientos que se marcan o
+  // desmarcan en el mapa); sin apartado (vencido o liberado) o sin asientos elegidos se quita.
   const complexName = useAppStore(app => data ? app.complexById(data.complexId)?.name ?? '' : '')
   useEffect(() => {
     if (!state.restored) return
-    if (!state.hold) {
+    const seatIds = state.hold ? state.selected.filter(id => state.hold!.seatIds.includes(id)) : []
+    if (!state.hold || !seatIds.length) {
       clearActiveOrder(screeningId)
       return
     }
@@ -240,8 +268,9 @@ export default function CheckoutView() {
     activeOrderStore.getState().set({
       screeningId, holdId: state.hold.id, expiresAt: state.hold.expiresAt.toISOString(),
       movieTitle: movie.data.title, movieSlug: movie.data.slug, complexId: data.complexId, complexName,
-      startsAt: data.startsAt.toISOString(), room: `${data.room.label} · ${data.room.type.name} · ${data.projection.name}`,
-      seats: state.hold.seatIds.map(id => {
+      posterUrl: movie.data.posterUrl, accent: movie.data.accent, rating: movie.data.rating, businessDate: data.businessDate,
+      startsAt: data.startsAt.toISOString(), room: `${data.room.label} · ${data.room.type.name} · ${data.projection.name} · ${data.language.name}`,
+      seats: seatIds.map(id => {
         const price = priceOf(state.types[id] ?? 'tt-general')
         return { id, label: seatLabel(id), typeName: price?.name ?? 'General', priceCents: price?.priceCents ?? 0 }
       }),
@@ -249,7 +278,7 @@ export default function CheckoutView() {
     })
     // `seatLabel` depende del plano, que ya está en `layout`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.restored, state.hold, state.types, state.items, state.step, data, movie.data, prices.data, layout, complexName, screeningId])
+  }, [state.restored, state.hold, state.selected, state.types, state.items, state.step, data, movie.data, prices.data, layout, complexName, screeningId])
   const nextButton = (className: string) => (
     <button type="button" className={className} disabled={nextDisabled} onClick={() => void next()}>
       {state.busy ? 'Procesando…' : nextLabel}
@@ -261,7 +290,6 @@ export default function CheckoutView() {
       <header className={styles.top}>
         <button type="button" className={styles.back} onClick={() => void leave()}><ArrowLeft size={20} /> <span>Salir</span></button>
         <Link to="/" className={styles.brand} aria-label="Inicio"><BrandMark /></Link>
-        {state.hold && <CountdownTimer until={state.hold.expiresAt} onExpired={expire} />}
       </header>
 
       <StateView loading={screening.isPending || !state.restored} error={screening.error} skeleton="block" className="container page" onRetry={() => void screening.refetch()}>
@@ -302,10 +330,10 @@ export default function CheckoutView() {
                       {siblings.data && siblings.data.length > 1 && (
                         <ShowtimeTabs screenings={siblings.data} currentId={screeningId} timeZone={timeZone} onPick={target => void switchShowtime(target)} />
                       )}
-                      <p className="muted">Hasta {max} asientos por compra. Al confirmarlos se apartan por un tiempo limitado.</p>
+                      <p className="muted">Hasta {max} asientos por compra. Cada asiento que eliges queda apartado para ti mientras sigas activo en el sitio.</p>
                       <StateView loading={seatMap.layout.isPending || !seatMap.snapshot} error={seatMap.layout.error} skeleton="block" onRetry={() => void seatMap.layout.refetch()}>
                         {layout && seatMap.snapshot && (
-                          <SeatMap layout={layout} statuses={seatMap.snapshot.seats} selected={selectedSet} limitReached={state.selected.length >= max} onToggle={onSeat} />
+                          <SeatMap layout={layout} statuses={seatMap.snapshot.seats} selected={selectedSet} mine={mineSet} limitReached={state.selected.length >= max} onToggle={onSeat} />
                         )}
                       </StateView>
                       {seatMap.stale && <p className="notice notice-warning" role="status">No pudimos actualizar la disponibilidad. Reintentando…</p>}
@@ -344,7 +372,7 @@ export default function CheckoutView() {
                           {/* Los alimentos de la compra se entregan antes de la función: no hay nada que elegir. */}
                           <PromoCodeField code={state.promoCode} result={state.quote?.promoCode ?? null}
                             onApply={code => set({ promoCode: code })} onRemove={() => set({ promoCode: null })} />
-                          <FoodCatalog category={foodCategory} onCategory={setFoodCategory} complexId={complexId} excludeCategories={EXCLUDED_FOOD} onAdd={addItem} />
+                          <FoodCatalog category={foodCategory} onCategory={setFoodCategory} complexId={complexId} onAdd={addItem} />
                         </div>
                       )
                       : (
@@ -357,12 +385,18 @@ export default function CheckoutView() {
               </section>
 
               <OrderSummary movie={movie.data} screening={data} layout={layout}
+                // Los mismos boletos que en el carrito: tipo, asiento, precio, «Editar» (vuelve a asientos) y quitar.
+                seatRows={shownIds.map(id => {
+                  const price = prices.data?.find(item => item.ticketTypeId === (state.types[id] ?? 'tt-general'))
+                  return { id, label: seatLabel(id), typeName: price?.name ?? 'General', priceCents: price?.priceCents ?? 0 }
+                })}
+                onEditSeats={state.step === 'seats' ? undefined : () => goTo('seats')}
+                onRemoveSeat={id => state.step === 'seats' ? toggleSeat(id, max) : void removeSeat(id)}
                 seatIds={shownIds} quote={state.step === 'seats' ? null : state.quote} quoting={state.quoting}
-                // Los alimentos se editan en el resumen, igual que en el panel «Tu pedido» de la Dulcería.
-                foodEditor={state.step !== 'seats' && state.items.length > 0 && (
-                  <EditableOrderLines lines={state.items} complexId={complexId} onQuantity={setItemQuantity}
-                    onReplace={(key, line) => set({ items: replaceLine(checkout.store.getState().items, key, line) })} />
-                )}>
+                // Los alimentos se editan aquí, igual que en el carrito y en «Tu pedido» de la Dulcería.
+                items={state.items} onItemQuantity={setItemQuantity}
+                onItemReplace={(key, line) => set({ items: replaceLine(checkout.store.getState().items, key, line) })}
+                onAddFood={state.step === 'food' || state.step === 'seats' ? undefined : () => goTo('food')}>
                 {nextButton(`btn btn-primary btn-block ${styles.wideOnly}`)}
                 {stepIndex > 0 && <button type="button" className="btn btn-ghost btn-block" onClick={() => goTo(STEPS[stepIndex - 1]!.id)}>Atrás</button>}
               </OrderSummary>

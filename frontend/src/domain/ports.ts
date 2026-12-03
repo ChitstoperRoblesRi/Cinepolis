@@ -3,7 +3,7 @@
  * con el transporte real o el simulado (`src/mocks`). Las vistas solo conocen estas interfaces.
  */
 import type {
-  Bootstrap, Complex, ComplexFormat, FaqItem, HomeContent, Hold, Id, InfoPage, ItemSelection, Movie, MovieStage, Product, Promotion,
+  Banner, Bootstrap, Complex, ComplexFormat, FaqItem, HomeContent, Hold, Id, InfoPage, ItemSelection, Movie, MovieStage, Product, Promotion,
   Purchase, Quote, QuoteRequest, Registration, Screening, SeatEvent, SeatLayout, SeatSnapshot, Session, TicketCodeGrant, TicketPrice,
   Customer, ClubMembership, ClubProgram
 } from './models'
@@ -34,6 +34,11 @@ export interface CatalogPort {
   listScreeningDates(movieId: Id | null, complexIds: Id[], signal?: AbortSignal): Promise<string[]>
   /** Fechas con funciones a la venta de cada película en esos cines (id de película → fechas ordenadas). */
   listMovieDates(complexIds: Id[], signal?: AbortSignal): Promise<Record<Id, string[]>>
+  /**
+   * Catálogo de próximos estrenos de todos los cines, como «Próximamente» de cinepolis.com: películas sin funciones
+   * todavía, en preventa o con su primera función después de mañana. `releaseDate` queda vacío si no hay fecha.
+   */
+  listUpcoming(signal?: AbortSignal): Promise<Movie[]>
   /** Tipos de sala de cada cine (id del cine → formatos), para el buscador, el selector y las experiencias. */
   listComplexFormats(signal?: AbortSignal): Promise<Record<Id, ComplexFormat[]>>
 }
@@ -59,6 +64,8 @@ export interface CheckoutPort {
   getHold(holdId: Id): Promise<Hold>
   updateHold(holdId: Id, seatIds: Id[]): Promise<Hold>
   releaseHold(holdId: Id): Promise<void>
+  /** Renueva el apartado mientras el cliente está activo: así solo vence por inactividad. */
+  renewHold(holdId: Id): Promise<Hold>
   validateTicketCode(code: string, complexId: Id): Promise<TicketCodeGrant>
   createQuote(request: QuoteRequest): Promise<Quote>
   createPurchase(input: { quoteId: Id; customer: Customer; paymentMethod: string }, idempotencyKey: string): Promise<Purchase>
@@ -91,6 +98,8 @@ export interface ClubPort {
 
 export interface ContentPort {
   getHome(signal?: AbortSignal): Promise<HomeContent>
+  /** Anuncios vigentes del carrusel; sin cines, solo los que aplican a todos. */
+  listBanners(complexIds: Id[], signal?: AbortSignal): Promise<Banner[]>
   listPromotions(signal?: AbortSignal): Promise<Promotion[]>
   getPage(slug: string, signal?: AbortSignal): Promise<InfoPage>
   getFaq(signal?: AbortSignal): Promise<FaqItem[]>

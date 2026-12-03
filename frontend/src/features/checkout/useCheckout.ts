@@ -17,6 +17,7 @@ import { errorMessage } from '@/shared/lib/messages'
 import { newIdempotencyKey } from '@/shared/lib/ids'
 import { serverNow } from '@/shared/lib/clock'
 import { session } from '@/shared/lib/storage'
+import { keepItemsInCart } from './activeOrder'
 
 export type Step = 'seats' | 'tickets' | 'food' | 'payment'
 export const STEPS: { id: Step; label: string }[] = [
@@ -39,7 +40,11 @@ export interface Saved {
 
 export interface CheckoutState {
   step: Step
-  /** Asientos elegidos en el mapa; se apartan al confirmar. */
+  /**
+   * Asientos elegidos en el mapa. Cada uno se aparta en el servidor al tocarlo, así que el carrito y los demás
+   * clientes lo ven al instante. Uno que se desmarca sigue apartado (`hold` lo conserva) para poder volver a elegirlo,
+   * hasta que se elige otro asiento, se sale del paso de asientos o de la pestaña (`releaseParked`).
+   */
   selected: string[]
   hold: Hold | null
   /** Tipo de boleto por asiento. */
@@ -53,6 +58,8 @@ export interface CheckoutState {
   quoteError: ApiError | null
   quoting: boolean
   busy: boolean
+  /** Hay una operación con el apartado en curso (marcar, liberar): los eventos de la sala pueden llegar antes que su respuesta. */
+  syncing: boolean
   error: string | null
   conflicts: string[]
   purchaseKey: string | null
@@ -99,6 +106,7 @@ const initialState = (): CheckoutState => ({
   quoteError: null,
   quoting: false,
   busy: false,
+  syncing: false,
   error: null,
   conflicts: [],
   purchaseKey: null,
@@ -159,12 +167,104 @@ function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexI
     return null
   }
 
-  function toggleSeat(seatId: string, max: number) {
-    const { selected } = get()
+  /** Las operaciones con el apartado se encadenan para que dos clics rápidos no se crucen. */
+  let queue: Promise<unknown> = Promise.resolve()
+  let pending = 0
+  function enqueue<T>(task: () => Promise<T>): Promise<T> {
+    pending++
+    set({ syncing: true })
+    const run = queue.then(task, task).finally(() => { if (--pending === 0) set({ syncing: false }) })
+    queue = run.catch(() => undefined)
+    return run
+  }
+
+  /** Asientos desmarcados que siguen apartados para este cliente. */
+  const parked = () => {
+    const { hold, selected } = get()
+    return (hold?.seatIds ?? []).filter(id => !selected.includes(id))
+  }
+
+  /**
+   * Marca o desmarca un asiento. Marcar uno nuevo lo aparta en ese momento (y libera los desmarcados);
+   * desmarcar lo conserva apartado; volver a marcar uno desmarcado no consulta al servidor.
+   * `onConflict` refresca el mapa si el asiento ya lo tomó alguien más.
+   */
+  function toggleSeat(seatId: string, max: number, onConflict?: () => Promise<void>) {
+    const { selected, hold } = get()
     set({ error: null, conflicts: [] })
-    if (selected.includes(seatId)) set({ selected: selected.filter(id => id !== seatId) })
-    else if (selected.length < max) set({ selected: [...selected, seatId] })
-    else set({ error: `Puedes elegir hasta ${max} asientos por compra.` })
+    if (selected.includes(seatId)) {
+      set({ selected: selected.filter(id => id !== seatId) })
+      persist()
+      return
+    }
+    if (selected.length >= max) {
+      set({ error: `Puedes elegir hasta ${max} asientos por compra.` })
+      return
+    }
+    if (hold?.seatIds.includes(seatId)) {
+      set({ selected: [...selected, seatId] })
+      persist()
+      return
+    }
+    // Se marca de inmediato y se aparta; si falla, se desmarca.
+    set({ selected: [...selected, seatId] })
+    void enqueue(async () => {
+      const wanted = get().selected
+      if (!wanted.includes(seatId)) return
+      try {
+        const current = get().hold
+        const next = current ? await checkout.updateHold(current.id, wanted) : await checkout.createHold(screeningId, wanted, newIdempotencyKey())
+        // Solo salen los asientos pedidos que el servidor no apartó; los que se marcaron mientras tanto se apartan en
+        // la siguiente operación de la cola (antes se borraban y el segundo de dos clics rápidos se desmarcaba).
+        set({ hold: next, selected: get().selected.filter(id => next.seatIds.includes(id) || !wanted.includes(id)) })
+        persist()
+      } catch (error) {
+        const apiError = toApiError(error)
+        const lost = apiError.code === 'SEAT_CONFLICT' && Array.isArray(apiError.extra.conflictingSeatIds)
+          ? apiError.extra.conflictingSeatIds as string[] : [seatId]
+        // El apartado pudo cambiar a medias (se liberaron los desmarcados): se vuelve a leer.
+        const current = get().hold
+        let hold: Hold | null = current
+        if (current) {
+          try { hold = await checkout.getHold(current.id) } catch { hold = null }
+        }
+        set({
+          hold,
+          selected: get().selected.filter(id => !lost.includes(id) && (!hold || hold.seatIds.includes(id))),
+          conflicts: lost,
+          error: apiError.code === 'SEAT_CONFLICT' ? 'Ese asiento acaba de ocuparse. Elige otro lugar.' : errorMessage(apiError)
+        })
+        persist()
+        if (apiError.code === 'SEAT_CONFLICT') await onConflict?.()
+      }
+    })
+  }
+
+  /** Libera los asientos desmarcados que seguían apartados (al salir del paso de asientos o de la pestaña). */
+  function releaseParked(): Promise<void> {
+    return enqueue(async () => {
+      const hold = get().hold
+      if (!hold || !parked().length) return
+      const keep = get().selected
+      try {
+        if (!keep.length) {
+          await checkout.releaseHold(hold.id)
+          // Sin boletos, los alimentos elegidos se quedan en el carrito de dulcería.
+          const complexId = getComplexId()
+          if (complexId && get().items.length) {
+            keepItemsInCart(complexId, get().items)
+            set({ items: [] })
+          }
+          set({ hold: null })
+          forget()
+          return
+        }
+        set({ hold: await checkout.updateHold(hold.id, keep) })
+        persist()
+      } catch {
+        // Si el apartado ya venció, no hay nada que liberar.
+      }
+    })
   }
 
   function holdMatches() {
@@ -172,9 +272,25 @@ function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexI
     return hold !== null && hold.seatIds.length === selected.length && selected.every(id => hold.seatIds.includes(id))
   }
 
+  /** Quita un boleto desde el resumen en los pasos siguientes: se libera y se vuelve a cotizar; sin boletos, regresa a asientos. */
+  async function removeSeat(seatId: string) {
+    const { selected, types } = get()
+    set({ selected: selected.filter(id => id !== seatId), types: Object.fromEntries(Object.entries(types).filter(([id]) => id !== seatId)) })
+    await releaseParked()
+    if (!get().selected.length) {
+      set({ step: 'seats', quote: null })
+      persist()
+      return
+    }
+    persist()
+    void requote()
+  }
+
   async function confirmSeats(onConflict: () => Promise<void>) {
     if (!get().selected.length || get().busy) return
     set({ busy: true, error: null })
+    // Termina de apartar lo que se marcó y libera lo desmarcado antes de continuar.
+    await queue
     try {
       let hold = get().hold
       if (!hold) hold = await checkout.createHold(screeningId, get().selected, newIdempotencyKey())
@@ -323,7 +439,7 @@ function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexI
   }
 
   return {
-    store, set, restore, toggleSeat, holdMatches, confirmSeats, requote, goTo, expire, pay, release, persist, watch
+    store, set, restore, toggleSeat, releaseParked, removeSeat, holdMatches, confirmSeats, requote, goTo, expire, pay, release, persist, watch
   }
 }
 

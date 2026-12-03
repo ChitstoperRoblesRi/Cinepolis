@@ -7,10 +7,11 @@ import { useScheduleDays } from '@/features/billboard/dates'
 import FilterButton from '@/features/billboard/FilterButton'
 import UpcomingMovies from '@/features/billboard/UpcomingMovies'
 import SynopsisButton from '@/features/billboard/SynopsisButton'
+import UpcomingRow from '@/features/billboard/UpcomingRow'
 import { matchesFilters, useQueryParam, useScreeningFilters } from '@/features/billboard/filters'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
-import { useHome, useMovies, useScreeningDates, useScreenings } from '@/app/queries'
+import { useBanners, useHome, useMovies, useScreeningDates, useScreenings } from '@/app/queries'
 import { useAppStore } from '@/app/stores/app'
 import { STAGE_LABELS } from '@/domain/labels'
 import { formatDate } from '@/shared/lib/datetime'
@@ -21,24 +22,27 @@ import styles from './HomeView.module.css'
 /** Los tipos de sala primero y la proyección (3D) al final. */
 const byProjectionLast = (a: string, b: string) => Number(a === '3D') - Number(b === '3D')
 
-/** `code` es el del tipo de sala en los filtros de la cartelera (`?sala=`). */
-const EXPERIENCES = [
+/** `code` es el del tipo de sala (`?sala=`) o, en 3D, el de la proyección (`?proyeccion=`) en los filtros de la cartelera. */
+const EXPERIENCES: { code: string; name: string; text: string; param?: 'sala' | 'proyeccion' }[] = [
   { code: 'imax', name: 'IMAX', text: 'Pantalla gigante y sonido de alta precisión.' },
   { code: 'macro-xe', name: 'Macro XE', text: 'Pantalla de pared a pared con audio envolvente.' },
   { code: '4dx', name: '4DX', text: 'Movimiento, viento y efectos sincronizados con la película.' },
   { code: 'vip', name: 'VIP', text: 'Butacas reclinables y servicio a tu lugar.' },
-  { code: 'junior', name: 'Junior', text: 'Salas pensadas para los más pequeños.' }
+  { code: 'junior', name: 'Junior', text: 'Salas pensadas para los más pequeños.' },
+  { code: '3d', name: '3D', text: 'Imagen en tres dimensiones con lentes especiales.', param: 'proyeccion' }
 ]
 
 export default function HomeView() {
   const selectedComplexes = useAppStore(state => state.selectedComplexes)
-  const selectedComplexIds = useAppStore(state => state.selectedComplexIds)
+  // Con un cine destacado en la barra, solo sus funciones.
+  const selectedComplexIds = useAppStore(state => state.viewComplexIds)
   const browseComplexIds = useAppStore(state => state.browseComplexIds)
   const askForComplexes = useAppStore(state => state.askForComplexes)
   const complexes = useAppStore(state => state.complexes)
   const home = useHome()
   const movies = useMovies(selectedComplexIds)
-  const comingSoon = useMovies(selectedComplexIds, 'coming-soon')
+  // Anuncios del carrusel: los generales y los de los cines elegidos.
+  const banners = useBanners(selectedComplexIds)
   // Sin cines elegidos se muestra lo que hay en todos los complejos.
   const available = useScreeningDates(null, browseComplexIds)
   const { today, days, timeZone } = useScheduleDays(available.data)
@@ -67,12 +71,8 @@ export default function HomeView() {
     return byMovie
   }, [screenings.data, filters, timeZone])
   const showing = (movies.data ?? []).filter(movie => daily.has(movie.id)).map(movie => ({ movie, ...daily.get(movie.id)! }))
-  // Próximos estrenos y, sin repetir, preventas y eventos sin funciones ese día.
-  const upcoming = useMemo(() => {
-    const extra = (movies.data ?? []).filter(movie => (movie.isSpecialEvent || movie.stage === 'presale') && !daily.has(movie.id))
-    const seen = new Set<string>()
-    return [...(comingSoon.data ?? []), ...extra].filter(movie => !seen.has(movie.id) && Boolean(seen.add(movie.id))).slice(0, 12)
-  }, [comingSoon.data, movies.data, daily])
+  // Después del catálogo de próximos estrenos, las preventas y eventos sin funciones ese día.
+  const upcomingExtra = useMemo(() => (movies.data ?? []).filter(movie => (movie.isSpecialEvent || movie.stage === 'presale') && !daily.has(movie.id)), [movies.data, daily])
 
   /** Experiencias: el selector muestra solo los cines con ese tipo de sala y luego la cartelera filtrada. */
   function openExperience(experience: typeof EXPERIENCES[number]) {
@@ -83,7 +83,9 @@ export default function HomeView() {
       toast(`Por ahora ningún cine tiene funciones en ${experience.name}.`)
       return
     }
-    askForComplexes(`/cartelera?sala=${experience.code}`, { only, reason: `Solo mostramos los cines con salas ${experience.name}.` })
+    const param = experience.param ?? 'sala'
+    const reason = param === 'proyeccion' ? `Solo mostramos los cines con funciones en ${experience.name}.` : `Solo mostramos los cines con salas ${experience.name}.`
+    askForComplexes(`/cartelera?${param}=${experience.code}`, { only, reason })
   }
 
   const names = selectedComplexes.map(complex => complex.name)
@@ -95,7 +97,7 @@ export default function HomeView() {
     <div>
       <StateView loading={home.isPending || movies.isPending} error={home.error ?? movies.error} skeleton="block" className={styles.heroState}
         onRetry={() => { void home.refetch(); void movies.refetch() }}>
-        {featured.length > 0 && <HeroCarousel movies={featured} />}
+        {(featured.length > 0 || (banners.data ?? []).length > 0) && <HeroCarousel movies={featured} banners={banners.data ?? []} />}
       </StateView>
 
       <div className="container">
@@ -140,26 +142,7 @@ export default function HomeView() {
           <UpcomingMovies movies={movies.data ?? []} complexIds={browseComplexIds} date={date} shownIds={new Set((screenings.data ?? []).map(item => item.movieId))} />
         </section>
 
-        {upcoming.length > 0 && (
-          <section className="section" aria-labelledby="proximamente">
-            <div className="section-head">
-              <h2 id="proximamente">Próximamente y eventos</h2>
-              <Link to="/proximamente" className="btn btn-small btn-secondary">Ver todo <ArrowRight size={16} /></Link>
-            </div>
-            <ul className={styles.posters} role="list">
-              {upcoming.map(movie => (
-                <li key={movie.id}>
-                  <Link to={`/peliculas/${movie.slug}`} className={styles.posterCard}>
-                    <PosterArt title={movie.title} accent={movie.accent} rating={movie.rating.code} src={movie.posterUrl} decorative />
-                    <span className={styles.posterTitle}>{movie.title}</span>
-                    <span className={styles.posterMeta}>{movie.isSpecialEvent ? 'Evento · ' : movie.stage === 'presale' ? 'Preventa · ' : 'Estreno · '}{formatDate(movie.releaseDate, 'short')}</span>
-                  </Link>
-                  <SynopsisButton slug={movie.slug} title={movie.title} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <UpcomingRow title="Próximamente y eventos" extra={upcomingExtra} />
 
         {highlights.length > 0 && (
           <section className={`section ${styles.highlights}`} aria-label="Destacados del sitio">

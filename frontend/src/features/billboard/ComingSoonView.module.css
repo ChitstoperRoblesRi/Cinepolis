@@ -1,6 +1,13 @@
-.where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.link { padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.count { margin: 22px 0 14px; font-size: 14px; }
+.tools { margin: 22px 0 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.search { flex: 0 1 340px; min-width: 220px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--surface); }
+.search:focus-within { border-color: var(--blue); box-shadow: var(--ring); }
+.search svg { flex: none; color: var(--blue); }
+.search input { flex: 1; min-width: 0; min-height: 42px; border: 0; background: transparent; font-size: 15px; }
+.search input:focus { outline: none; }
+.search input::-webkit-search-cancel-button { display: none; }
+.clear { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--surface-soft); color: var(--muted); }
+.presale { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 3px; background: #fff; color: var(--blue); font: 700 12px var(--font-title); }
+.more { margin-top: 24px; display: flex; justify-content: center; }
 
 /* Misma distribución que la vista de cuadrícula de la cartelera. */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 18px; }
@@ -28,11 +35,9 @@
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .release { color: var(--muted); font-size: 13px; }
 .release strong { color: var(--ink); font-weight: 600; }
-.info :global(.btn) { margin-top: auto; }
 
 @media (max-width: 640px) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .info { padding: 10px 10px 12px; }
   .info h2 { font-size: 19px; }
-  .info :global(.btn) { width: 100%; justify-content: center; }
 }

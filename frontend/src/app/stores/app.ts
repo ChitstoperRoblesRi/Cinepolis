@@ -21,10 +21,17 @@ interface Derived {
   selectedComplexIds: string[]
   primaryComplex: Complex | null
   selectedCity: string | null
-  /** Para explorar la cartelera: los cines elegidos o, si no hay, todos. */
+  /**
+   * Cines cuyas funciones se muestran en el inicio, la cartelera y la película: el cine destacado en la barra
+   * (`focusedComplexId`) o, si no hay, todos los elegidos.
+   */
+  viewComplexIds: string[]
+  /** Para explorar la cartelera: los cines que se muestran o, si no hay elegidos, todos. */
   browseComplexIds: string[]
   /** Formatos de todos los complejos, sin repetir, en el orden en que los envía el servidor. */
   allFormats: ComplexFormat[]
+  /** Formatos de los cines que se muestran (`browseComplexIds`): los filtros de funciones solo ofrecen estos. */
+  viewFormats: ComplexFormat[]
 }
 
 export interface AppState extends Derived {
@@ -40,6 +47,8 @@ export interface AppState extends Derived {
   pickerFilter: { only: string[]; reason: string | null } | null
   /** Solo se admite un cine (en la Dulcería, porque se compra en un solo lugar). */
   singleComplex: boolean
+  /** Cine destacado en la barra: se muestran solo sus funciones hasta tocarlo de nuevo. No se guarda. */
+  focusedComplexId: string | null
   /** Película cuya sinopsis está abierta (slug), como «Ver sinopsis» de cinepolis.com; `null` si no hay ventana. */
   synopsisSlug: string | null
 
@@ -56,20 +65,31 @@ export interface AppState extends Derived {
   /** Lo activa la vista que admite un solo cine mientras está abierta; al activarlo queda solo el primero. */
   setSingleComplex: (on: boolean) => void
   showSynopsis: (slug: string | null) => void
+  /** Destaca un cine de la barra (solo sus funciones) o, si ya lo estaba, vuelve a mostrar todos los elegidos. */
+  toggleFocus: (id: string) => void
 }
 
-function derive(complexes: Complex[], selectedIds: string[]): Derived {
+function derive(complexes: Complex[], selectedIds: string[], focusedId: string | null = null): Derived {
   const selectedComplexes = complexes.filter(complex => selectedIds.includes(complex.id))
   const selectedComplexIds = selectedComplexes.map(complex => complex.id)
+  const viewComplexIds = focusedId && selectedComplexIds.includes(focusedId) ? [focusedId] : selectedComplexIds
   const primaryComplex = selectedComplexes[0] ?? null
   const seen = new Map<string, ComplexFormat>()
   for (const complex of complexes) for (const format of complex.formats) if (!seen.has(format.code)) seen.set(format.code, format)
+  const browseComplexIds = viewComplexIds.length ? viewComplexIds : complexes.map(complex => complex.id)
+  const inView = new Map<string, ComplexFormat>()
+  for (const complex of complexes) {
+    if (!browseComplexIds.includes(complex.id)) continue
+    for (const format of complex.formats) if (!inView.has(format.code)) inView.set(format.code, format)
+  }
   return {
     selectedComplexes,
     selectedComplexIds,
     primaryComplex,
     selectedCity: primaryComplex?.city ?? null,
-    browseComplexIds: selectedComplexIds.length ? selectedComplexIds : complexes.map(complex => complex.id),
+    viewComplexIds,
+    browseComplexIds,
+    viewFormats: [...inView.values()],
     allFormats: [...seen.values()].sort((a, b) => Number(a.kind === 'projection') - Number(b.kind === 'projection'))
   }
 }
@@ -91,7 +111,7 @@ export function createAppStore() {
     function persist(ids: string[]) {
       const selectedIds = sanitize(ids)
       local.set(SELECTED_KEY, selectedIds)
-      set({ selectedIds, ...derive(get().complexes, selectedIds) })
+      set({ selectedIds, ...derive(get().complexes, selectedIds, get().focusedComplexId) })
     }
 
     const selectedIds = local.get<string[]>(SELECTED_KEY, [])
@@ -104,20 +124,21 @@ export function createAppStore() {
       pendingPath: null,
       pickerFilter: null,
       singleComplex: false,
+      focusedComplexId: null,
       synopsisSlug: null,
       ...derive([], selectedIds),
 
       setComplexes(list, limits) {
         set({ complexes: list, limits })
         const ids = sanitize(get().selectedIds)
-        set({ selectedIds: ids, ...derive(list, ids) })
+        set({ selectedIds: ids, ...derive(list, ids, get().focusedComplexId) })
       },
       setComplexFormats(formats) {
         const complexes = get().complexes.map(complex => {
           const found = formats[complex.id]
           return complex.formats.length || !found?.length ? complex : { ...complex, formats: found }
         })
-        set({ complexes, ...derive(complexes, get().selectedIds) })
+        set({ complexes, ...derive(complexes, get().selectedIds, get().focusedComplexId) })
       },
       setSession(session) {
         set({ session })
@@ -152,6 +173,10 @@ export function createAppStore() {
       },
       closePicker() {
         set({ pickerOpen: false, pendingPath: null, pickerFilter: null })
+      },
+      toggleFocus(id) {
+        const focused = get().focusedComplexId === id ? null : id
+        set({ focusedComplexId: focused, ...derive(get().complexes, get().selectedIds, focused) })
       },
       showSynopsis(slug) {
         set({ synopsisSlug: slug })

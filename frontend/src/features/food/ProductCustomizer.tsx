@@ -55,7 +55,8 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
     const current = choices[rule.id] ?? []
     let next: Choices | null = null
     if (rule.max === 1) next = { ...choices, [rule.id]: [optionId] }
-    else if (current.includes(optionId)) next = { ...choices, [rule.id]: current.filter(id => id !== optionId) }
+    // En una regla obligatoria no se puede quitar la última opción: se cambia eligiendo otra.
+    else if (current.includes(optionId)) next = current.length <= rule.min ? null : { ...choices, [rule.id]: current.filter(id => id !== optionId) }
     else if (current.length < limit(rule)) next = { ...choices, [rule.id]: [...current, optionId] }
     if (next && product) setChoices(fitChoices(product, next))
   }
@@ -120,14 +121,19 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                 </legend>
                 {rule.max === 1 && rule.min === 0 && <p className={styles.hint}>Puedes dejarlo sin elegir: toca otra vez la opción para quitarla.</p>}
                 {rule.allowSplit && <p className={styles.hint}>Si eliges dos, te servimos mitad y mitad.</p>}
-                <div className={styles.options}>
+                {/* Con íconos, cada opción es una tarjeta vertical (ícono arriba), como las tarjetas de películas. */}
+                <div className={cx(styles.options, rule.options.some(option => option.imageUrl) && styles.cards)}>
                   {rule.options.map((option, optionIndex) => {
                     const checked = picked(rule.id).includes(option.id)
                     const off = blocked(rule, option)
+                    // La última opción de una regla obligatoria se ve marcada pero no se puede desmarcar.
+                    const locked = checked && rule.max > 1 && picked(rule.id).length <= rule.min
                     return (
                       <label key={option.id} className={cx(styles.option, checked && styles.checked, off && styles.off)}>
                         <input type={rule.max === 1 ? 'radio' : 'checkbox'} name={rule.id} checked={checked}
-                          disabled={off} aria-disabled={off} onChange={() => toggle(rule, option.id)} onClick={() => unpick(rule, option.id)} />
+                          disabled={off} aria-disabled={off || locked} title={locked ? 'Elige otra opción para cambiarla' : undefined}
+                          onChange={() => toggle(rule, option.id)} onClick={() => unpick(rule, option.id)} />
+                        {option.imageUrl && <OptionIcon src={option.imageUrl} />}
                         <span>{option.name}</span>
                         {showPrices
                           ? <small>{formatMoney(prices[optionIndex]!)}</small>
@@ -137,7 +143,13 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                     )
                   })}
                 </div>
-                {rule.max > 1 && <p className={styles.limit} aria-live="polite">{full(rule) ? `Ya elegiste ${limit(rule)} de ${limit(rule)}. Quita una opción para elegir otra.` : ''}</p>}
+                {rule.max > 1 && (
+                  <p className={styles.limit} aria-live="polite">
+                    {full(rule)
+                      ? `Ya elegiste ${limit(rule)} de ${limit(rule)}. Quita una opción para elegir otra.`
+                      : rule.min > 0 && picked(rule.id).length <= rule.min ? `Debes elegir al menos ${rule.min}. Para cambiarla, elige otra.` : ''}
+                  </p>
+                )}
                 {problem && <p className="field-error" role="alert">{problem}</p>}
               </fieldset>
             )
@@ -154,4 +166,11 @@ function ProductPicture({ product }: { product: Product }) {
   const src = product.imageUrl && product.imageUrl !== failed ? product.imageUrl : null
   if (src) return <img className={styles.picture} src={src} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
   return <div className={styles.banner} aria-hidden="true"><span>{product.category.name}</span></div>
+}
+
+/** Ícono de una opción; si no carga, se oculta y queda solo el nombre. */
+function OptionIcon({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return null
+  return <img className={styles.icon} src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
 }

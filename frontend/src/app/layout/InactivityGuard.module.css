@@ -1,0 +1,5 @@
+/* Aviso de inactividad: ventana modal al centro (BaseDialog) con la cuenta regresiva grande. */
+.warning { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.warning strong { font: 800 26px/1.05 var(--font-display); text-transform: uppercase; }
+.icon { color: var(--blue); }
+.time { color: var(--blue); font: 800 46px/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: .02em; }

@@ -91,6 +91,31 @@ describe('cines elegidos', () => {
     expect(app.pickerFilter).toBeNull()
   })
 
+  it('destacar un cine muestra solo sus funciones sin cambiar los elegidos, y tocarlo otra vez los muestra todos', () => {
+    const app = store(['xal-1', 'xal-2'])
+    app.toggleFocus('xal-2')
+    expect(app.viewComplexIds).toEqual(['xal-2'])
+    expect(app.browseComplexIds).toEqual(['xal-2'])
+    expect(app.selectedComplexIds).toEqual(['xal-1', 'xal-2'])
+    app.toggleFocus('xal-2')
+    expect(app.viewComplexIds).toEqual(['xal-1', 'xal-2'])
+    // Si el cine destacado deja de estar elegido, se vuelven a ver todos.
+    app.toggleFocus('xal-2')
+    app.removeComplex('xal-2')
+    expect(app.viewComplexIds).toEqual(['xal-1'])
+  })
+
+  it('los filtros solo ofrecen los formatos de los cines que se muestran', () => {
+    const app = store(['xal-1', 'xal-2'])
+    expect(app.viewFormats.map(format => format.code)).toEqual(['imax', '3d', 'vip'])
+    app.toggleFocus('xal-2')
+    expect(app.viewFormats.map(format => format.code)).toEqual(['vip'])
+    // Sin cines elegidos se muestran todos y se ofrecen los formatos de todos.
+    localStorage.clear()
+    const all = store()
+    expect(all.viewFormats.map(format => format.code)).toEqual(['imax', '3d', 'vip', '4dx'])
+  })
+
   it('completa los formatos de los cines que no los traen', () => {
     const app = store()
     app.setComplexFormats({ 'xal-2': [{ code: 'junior', name: 'Junior', kind: 'room-type' }], 'ver-1': [] })

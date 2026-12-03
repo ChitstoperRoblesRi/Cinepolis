@@ -25,6 +25,20 @@ public sealed class SalaHub(IReservaAsientosRepository asientos, INotificadorSal
         return true;
     }
 
+    /// <summary>Renueva el apartado de las butacas de la conexión en la función; devuelve cuántas se renovaron.</summary>
+    public Task<int> RenovarApartado(int funcionId) => asientos.RenovarAsync(funcionId, Context.ConnectionId, Context.ConnectionAborted);
+
+    /// <summary>
+    /// Al cerrarse la conexión se liberan sus butacas apartadas: el cliente ya no puede usarlas (los apartados son de
+    /// la conexión) y, sin esto, quedaban ocupadas hasta vencer.
+    /// </summary>
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        var cambios = await asientos.LiberarConexionAsync(Context.ConnectionId, CancellationToken.None);
+        foreach (var cambio in cambios) await notificador.PublicarAsync(cambio, CancellationToken.None);
+        await base.OnDisconnectedAsync(exception);
+    }
+
     /// <summary>Libera una butaca reservada por la conexión solicitante.</summary>
     public async Task<bool> LiberarAsiento(int funcionId, int asientoId)
     {

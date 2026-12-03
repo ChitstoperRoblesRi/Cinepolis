@@ -58,3 +58,12 @@
 .seat[aria-disabled]:not(.taken) { opacity: .5; cursor: not-allowed; }
 .seat:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @keyframes pick { 50% { transform: scale(1.12); } }
+
+/* Pantalla completa: la del navegador o, si no la permite, una capa que cubre la ventana. */
+.frame { background: var(--surface); }
+.frame:fullscreen { padding: 16px; display: flex; flex-direction: column; overflow: hidden; }
+.frame:fullscreen .scroller { flex: 1; min-height: 0; }
+.fullscreen:not(:fullscreen) { position: fixed; inset: 0; z-index: 1000; padding: 12px; display: flex; flex-direction: column; }
+.fullscreen:not(:fullscreen) .scroller { flex: 1; min-height: 0; }
+/* Muy alejado, los números ya no caben: solo quedan las formas y colores. */
+.compact .number { display: none; }

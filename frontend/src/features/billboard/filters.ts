@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router'
-import type { Movie, Screening } from '@/domain/models'
+import type { ComplexFormat, Movie, Screening } from '@/domain/models'
 import { formatTime } from '@/shared/lib/datetime'
 
 /**
@@ -109,14 +109,31 @@ export interface FilterOption {
  * Opciones de un grupo a partir de las funciones del día: un catálogo nuevo del backend aparece solo.
  * Una opción marcada que ya no existe ese día se conserva (con 0) para poder desmarcarla.
  */
+/** Idiomas que siempre se ofrecen, aunque ese día no haya funciones en ellos (los códigos de la API). */
+const KNOWN_LANGUAGES = [{ code: 'es', name: 'Español' }, { code: 'sub', name: 'Subtitulada' }]
+
+/**
+ * Opciones que siempre aparecen en cada grupo, como las franjas de horario: si ninguna función las cumple se ven
+ * desactivadas en lugar de desaparecer. Tipos de sala y proyecciones salen de los formatos de los cines que se
+ * muestran (más el 2D): un cine sin IMAX no ofrece el filtro IMAX.
+ */
+export function knownOptions(group: FilterGroup, formats: ComplexFormat[]): { code: string; name: string }[] {
+  if (group === 'roomTypes') return formats.filter(format => format.kind === 'room-type')
+  if (group === 'projections') return [{ code: '2d', name: '2D' }, ...formats.filter(format => format.kind === 'projection' && format.code !== '2d')]
+  if (group === 'languages') return KNOWN_LANGUAGES
+  return []
+}
+
 export function facetOptions(
-  screenings: Screening[], filters: ScreeningFilters, group: FilterGroup, timeZone: string, labelOf: (code: string) => string = code => code
+  screenings: Screening[], filters: ScreeningFilters, group: FilterGroup, timeZone: string, labelOf: (code: string) => string = code => code,
+  known: { code: string; name: string }[] = []
 ): FilterOption[] {
   const pool = screenings.filter(screening => matchesFilters(screening, filters, timeZone, group))
   if (group === 'dayparts') {
     return DAYPARTS.map(part => ({ value: part.value, label: part.label, hint: part.hint, count: pool.filter(item => matchesGroup(item, group, [part.value], timeZone)).length }))
   }
   const options = new Map<string, FilterOption>()
+  for (const { code, name } of known) options.set(code, { value: code, label: name, count: 0 })
   for (const screening of screenings) {
     const { code, name } = LABELED[group](screening)
     if (!options.has(code)) options.set(code, { value: code, label: name, count: 0 })

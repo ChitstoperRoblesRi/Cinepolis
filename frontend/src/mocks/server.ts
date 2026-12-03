@@ -3,7 +3,7 @@
  * Socios y órdenes se guardan en `localStorage` para que recargar la página no los pierda; los apartados viven en
  * memoria y, como en el servidor real, pertenecen a la conexión que los pidió.
  */
-import { DEFAULT_TIME_ZONE } from '@/shared/lib/datetime'
+import { DEFAULT_TIME_ZONE, addDays, dateInZone } from '@/shared/lib/datetime'
 import * as M from '@/adapters/cinepolis/mappers'
 import { CLUB_LEVELS } from '@/adapters/cinepolis/content'
 import type * as D from '@/adapters/cinepolis/dto'
@@ -87,6 +87,17 @@ export function liberar(funcionId: number, asientoId: number, conexion: string):
   return true
 }
 
+/** Igual que `RenovarApartado` del hub: vuelve a dar el tiempo completo a los apartados vigentes de la conexión. */
+export function renovar(funcionId: number, conexion: string, ms = HOLD_MS): number {
+  let renovados = 0
+  for (const apartado of apartados.values()) {
+    if (apartado.conexion !== conexion || apartado.funcionId !== funcionId || apartado.hasta <= Date.now()) continue
+    apartado.hasta = Date.now() + ms
+    renovados++
+  }
+  return renovados
+}
+
 export function liberarConexion(conexion: string) {
   for (const [asientoId, apartado] of apartados) if (apartado.conexion === conexion) liberar(apartado.funcionId, asientoId, conexion)
 }
@@ -116,6 +127,16 @@ export function barrer() {
 /* Lecturas */
 
 function nombreComplejo(complejoId: number) { return COMPLEJOS.find(item => item.complejoId === complejoId)?.nombreComercial ?? '' }
+
+function proximamente(): D.ProximoEstrenoDto[] {
+  const hoy = dateInZone(new Date())
+  return PELICULAS.filter(peli => peli.desdeDia > 1).map(peli => ({
+    peliculaId: peli.peliculaId, titulo: peli.titulo, clasificacion: peli.clasificacion, genero: peli.genero,
+    duracionMin: peli.duracionMin, sinopsis: peli.sinopsis, categoria: peli.categoria, esEspecial: false,
+    posterUrl: peli.posterUrl, bannerUrl: null, trailerUrl: peli.trailerUrl,
+    primeraFuncion: addDays(hoy, peli.desdeDia), preventa: peli.categoria === 'Preventa'
+  }))
+}
 
 function cartelera(complejoId: number | null, fecha: string | null): D.CarteleraDto[] {
   const lista = [...funciones().values()].filter(f => (complejoId === null || f.sala.complejoId === complejoId) && (!fecha || f.fecha === fecha))
@@ -285,6 +306,9 @@ export function atender({ method, path, query, body, token }: Request): Reply {
     if (path === '/ciudades') return ok(CIUDADES)
     if (path === '/complejos') return ok(COMPLEJOS)
     if (path === '/cartelera') return ok(cartelera(param('complejoId'), query.get('fecha')))
+    // Próximos estrenos: las del simulador que se estrenan en días posteriores. Sin anuncios en el carrusel.
+    if (path === '/peliculas/proximamente') return ok(proximamente())
+    if (path === '/contenido/banners') return ok([])
     if ((match = path.match(/^\/peliculas\/(\d+)$/))) {
       const peli = PELICULAS.find(item => item.peliculaId === Number(match![1]))
       return peli ? ok(detalle(peli)) : problem(404, 'Película no encontrada.')

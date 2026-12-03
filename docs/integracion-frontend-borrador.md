@@ -168,6 +168,48 @@ Revisión del responsable del frontend contra cinepolis.com. Cada punto, su caus
 
 **Tráileres en HEVC** (`pelicula_id`): 698, 708, 1030, 1060, 1125 y 1126. **Muy pesado:** 1051 (4K, 403 MB). **Índice al final del archivo** (tardan más en empezar): 795, 883, 1030, 1045, 1051, 963, 1060 y 1039.
 
+## Revisión del 3 de diciembre (rama `pruebas-ux`)
+
+El encargado del backend autorizó cambios en la API; la base no se modificó (solo consultas).
+
+| Punto | Causa | Cambio |
+|---|---|---|
+| Reparto con fotos en la sinopsis | `persona` no guarda fotos y solo 49 películas tienen reparto. | Fila de reparto con foto (iniciales si no hay) en `SynopsisDialog`. Las fotos llegarán cuando exista `persona.foto_url`. |
+| Próximamente incompleto y filtrado por cine | La API solo listaba películas con funciones y la página usaba los cines elegidos. | Backend: `GET /api/v1/peliculas/proximamente` (películas que nunca tuvieron funciones con cartel, en preventa o con su primera función después de mañana, sin repetir títulos). Frontend: catálogo completo de todos los cines, con buscador y tandas de 40. Inicio y menú desplegable usan el mismo catálogo. La ficha de una película sin funciones trae categoría y banner. |
+| Solo «Admisión General» | La base marca como promocionales «Niños», «Tercera Edad» y los tipos de 3D y 4DX, y el backend excluía los promocionales. Las funciones 3D y algunas 4DX/Macro XE no tenían ningún tipo de boleto. | Backend (`AsientoRepository`, `TransaccionOrden`): se ofrecen todos los tipos con precio en `precio_boleto` para ese cine, formato y sala. Una función 2D ofrece Admisión General, Niños y Tercera Edad; una 3D, sus tres tipos de 3D. |
+| Vencimiento solo por inactividad | El apartado vencía a los 7 minutos sin importar la actividad. | Backend: `RenovarApartado(funcionId)` en el hub (renueva la fecha de expiración del carrito de la conexión). Frontend: `InactivityGuard` renueva cada minuto; a los 5 minutos sin actividad muestra la ventana con 10 minutos de cuenta regresiva y «Continuar compra»; en cero vacía el carrito y muestra «Tu sesión expiró» con botón al inicio. Se quitaron los contadores de la compra y del carrito. |
+| «Tu pedido» distinto en la Dulcería y el carrito | Cada pantalla armaba su propio resumen. | `OrderHead` (cartel, clasificación, cine, fecha, sala y asientos) en el resumen de compra, la Dulcería y el carrito. La compra guardada ahora incluye cartel, color, clasificación y fecha. |
+| Una sola orden | Los alimentos agregados antes de los boletos quedaban en otro carrito; los promocionales nunca entraban en la compra. | Al apartar asientos, los alimentos del carrito de ese cine pasan a la compra. Con boletos, todo lo que se agrega en la Dulcería va a esa compra, promocionales incluidos (también en el paso de alimentos). |
+| Alejar y pantalla completa | El acercamiento iba de 100 % a 150 %. | 50 % a 150 %, «Ajustar al ancho» y pantalla completa (del navegador o, si no la permite, una capa que cubre la ventana; Esc la cierra). |
+| Asientos en tiempo real | Se apartaban hasta «Confirmar»; al desmarcar no se liberaban. | Cada clic aparta el asiento; el carrito se actualiza al instante. Un asiento desmarcado sigue apartado para el cliente (se ve libre para él) y se libera al elegir otro, al salir del paso de asientos o al ocultar la pestaña. El hub libera antes de apartar, para cambiar un asiento con el máximo elegido. |
+| Ver solo un cine de la barra | Tocar el cine abría el selector. | `focusedComplexId` y `viewComplexIds` en el almacén: inicio, cartelera y película muestran solo ese cine hasta tocarlo otra vez; los cines guardados no cambian. |
+| Carrusel administrable | Solo mostraba 5 películas. | Backend: `GET /api/v1/contenido/banners?complejoId=…` (tabla `banner_promo`). Frontend: primero los anuncios vigentes y después las películas. |
+| Tráileres que se quedaban en imagen fija | La diapositiva cambiaba cada 8 s, lo mismo que el tiempo para arrancar: los tráileres grandes nunca se veían. Además, con «efectos de animación» desactivados en Windows (`prefers-reduced-motion`) no se reproduce video de fondo. | La diapositiva espera mientras el tráiler carga (hasta 12 s) y dura 25 s mientras se ve; el video aparece con un fundido sobre la imagen. Botón «Ver tráiler» en el carrusel (con sonido, también con animaciones desactivadas). |
+| Tarjeta 3D en Experiencias | — | Abre el selector con los cines que tienen funciones en 3D y lleva a `/cartelera?proyeccion=3d`. |
+| Íconos de las opciones | La API no enviaba `modificador_opcion.imagen_url` (9 675 de 9 864 opciones lo tienen). | Backend: `imagenUrl` en cada opción de `GET /dulceria`. Frontend: ícono de 32 px junto a cada opción. |
+| «Ver sinopsis» al elegir horario | — | Botón junto a «Ver tráiler» en la ficha de la película. |
+| Opción obligatoria vacía | Se podía quitar el único sabor elegido. | La última opción de una regla obligatoria no se puede quitar; se cambia eligiendo otra. Las reglas obligatorias sin opción gratuita empiezan con la más barata. |
+
+Verificación: backend probado en un puerto aparte contra la base (solo lecturas: banners, próximamente, tipos de boleto, íconos). El apartado por clic, la renovación, la orden única y la inactividad se probaron con el simulador y con pruebas automáticas, para no crear apartados en la base compartida.
+
+## Revisión del 3 de diciembre, segunda parte (rama `pruebas-ux`)
+
+| Punto | Causa | Cambio |
+|---|---|---|
+| Barra de cines se ocultaba | No era fija. | `position: sticky` bajo el encabezado; `--bar-height` desplaza lo demás que es fijo (filtros, «Tu pedido», resumen). |
+| Próximamente | En el inicio desapareció porque la API en ejecución no tenía `/peliculas/proximamente` (404). | `UpcomingRow` en el inicio y en la ficha de la película. Si el endpoint no existe, se usa la regla de la cartelera. |
+| Asientos que seguían ocupados | Al salir de la compra, el mapa cerraba la conexión con la sala si ya no quedaba ningún apartado registrado, mientras las órdenes de liberar seguían en camino: se perdían y los asientos quedaban ocupados hasta vencer. | El hub espera a que terminen las operaciones de apartado antes de cerrar (`tracked`, `inflight`) y olvida el apartado después de liberar. Backend: `OnDisconnectedAsync` libera los asientos de la conexión al cerrarse. Prueba con conexión lenta en `hub.test.ts`. |
+| Dos clics rápidos desmarcaban el segundo asiento | Al responder el servidor por el primero, se dejaban marcados solo los asientos de esa respuesta. | Solo se quitan los asientos pedidos que el servidor rechazó. |
+| Editar el asiento desde «Tu pedido» | — | Las etiquetas de asientos y «Editar» llevan a la selección de asientos de esa función (en la compra, al paso de asientos). |
+| Varias versiones de «Tu pedido» | El carrito, la Dulcería y la compra tenían su propio contenido. | `OrderPanel` en el carrito y la Dulcería; la compra usa `OrderHead` y `SeatRows` (boletos con tipo, precio, editar y quitar) y muestra los alimentos en todos los pasos. |
+| Aviso de inactividad | Era una ventana pequeña en una esquina. | Ventana modal al centro: el resto de la página queda inerte; solo «Continuar compra». |
+| Carrusel sin anuncios | La API en ejecución no tenía el endpoint y la base solo tiene 2 anuncios vencidos. | 4 anuncios fijos provisionales (dulcería, 2×1 los martes, Club, próximamente) mientras la base no tenga vigentes. |
+| Sin íconos en las opciones | La API en ejecución era la versión anterior. | Con la API nueva llegan; las opciones con ícono se muestran como tarjetas verticales. |
+| Quitar boletos borraba los alimentos | — | Los alimentos pasan al carrito de dulcería del mismo cine (`keepItemsInCart`), desde el carrito, la Dulcería o la compra. |
+| «Ver sinopsis» en la ficha | Redundante sin fotos del reparto. | Se quitó; sigue en las tarjetas. |
+| «Tu pedido» seguía distinto en la compra | La compra usaba su propio resumen (tarjeta gris con las líneas de la cotización) y solo compartía piezas con el carrito. | `TicketOrderView`: una sola vista para carrito, Dulcería y compra. En la compra solo cambian el total (el del servidor, con promoción y cargo) y los botones del paso; el panel se desplaza por dentro con los botones pegados abajo. El carrito se titula también «Tu pedido». |
+| Filtros que desaparecían | Las opciones salían solo de las funciones del día. | `knownOptions`: tipos de sala y proyecciones de los cines que se muestran (`viewFormats`: el destacado, los elegidos o todos si no hay; más 2D) e idiomas Español y Subtitulada siempre aparecen; sin funciones quedan desactivadas. |
+
 ## Simulador (fase 1 de la refactorización)
 
 El borrador traía un contrato propio (modo `http`, `adapters/http`, esquemas zod, `adapters/realtime` y un simulador de ese contrato), unas 2,500 líneas que el backend del equipo no usa. Se quitaron.

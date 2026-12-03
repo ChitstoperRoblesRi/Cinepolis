@@ -45,7 +45,7 @@ describe('tráiler de la portada', () => {
 
   it('usa la imagen si no empieza a reproducirse a tiempo', () => {
     const { container } = render(<HeroMedia movie={movie()} />)
-    act(() => { vi.advanceTimersByTime(8000) })
+    act(() => { vi.advanceTimersByTime(12_000) })
     expect(container.querySelector('video')).toBeNull()
   })
 
@@ -68,5 +68,18 @@ describe('tráiler de la portada', () => {
     fireEvent(video, new Event('playing'))
     act(() => { vi.advanceTimersByTime(10_000) })
     expect(container.querySelector('video')).not.toBeNull()
+  })
+
+  it('muestra la imagen mientras carga y el tráiler aparece cuando ya pinta cuadros', () => {
+    const { container } = render(<HeroMedia movie={movie()} />)
+    const video = container.querySelector('video')!
+    expect(container.querySelector('img')).not.toBeNull()
+    expect(video.className).not.toMatch(/ready/)
+    let frames = 0
+    setVideo(video, { videoWidth: 1920, videoHeight: 1080, paused: false, getVideoPlaybackQuality: () => ({ totalVideoFrames: (frames += 30) }) })
+    fireEvent(video, new Event('loadedmetadata'))
+    fireEvent(video, new Event('playing'))
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(container.querySelector('video')!.className).toMatch(/ready/)
   })
 })

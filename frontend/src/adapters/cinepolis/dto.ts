@@ -46,7 +46,37 @@ export interface CarteleraDto {
   formatos: FormatoDto[]
 }
 
+/** `GET /peliculas/proximamente`: todo el catálogo por estrenarse, sin filtro de cine. */
+export interface ProximoEstrenoDto {
+  peliculaId: number
+  titulo: string
+  clasificacion: string
+  genero: string
+  duracionMin: number
+  sinopsis: string
+  categoria: string
+  esEspecial: boolean
+  posterUrl: string | null
+  bannerUrl: string | null
+  trailerUrl: string | null
+  /** Primera función programada (YYYY-MM-DD); null si aún no tiene funciones. */
+  primeraFuncion: string | null
+  preventa: boolean
+}
+
+/** `GET /contenido/banners`: anuncios vigentes del carrusel (tabla banner_promo). */
+export interface BannerDto {
+  bannerId: number
+  titulo: string
+  imagenUrl: string
+  urlDestino: string
+  fechaInicio: string
+  fechaFin: string | null
+}
+
 export interface DetallePeliculaDto {
+  categoria?: string
+  bannerUrl?: string | null
   directores: readonly string[]
   reparto: readonly string[]
   peliculaId: number
@@ -60,7 +90,7 @@ export interface DetallePeliculaDto {
   formatos: FormatoDto[]
 }
 
-export interface Opcion { opcionId: number; nombre: string; extra: number; precioVariante: number | null }
+export interface Opcion { opcionId: number; nombre: string; extra: number; precioVariante: number | null; imagenUrl?: string | null }
 export interface Regla { reglaId: number; titulo: string; grupoTitulo: string | null; tipoModificador: string; bloquePalomitas: number | null; saboresPalomitas?: boolean; maximosPorTamano?: Record<number, number> | null; min: number; max: number; opciones: Opcion[] }
 export interface ProductoDto {
   catalogoId: number | null

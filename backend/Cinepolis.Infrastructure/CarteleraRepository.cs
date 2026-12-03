@@ -13,7 +13,7 @@ public sealed class CarteleraRepository(IDbConnectionFactory factory) : IPelicul
     {
         const string sql = """
             SELECT p.pelicula_id, p.titulo, p.clasificacion, p.sinopsis, p.trailer_url, p.poster_url,
-                   p.genero, p.duracion_min,
+                   p.genero, p.duracion_min, p.categoria, p.banner_url,
                    coalesce(array_agg(n.nombre ORDER BY n.nombre, n.persona_id)
                        FILTER (WHERE pp.rol = @Director), ARRAY[]::varchar[]) AS directores,
                    coalesce(array_agg(n.nombre ORDER BY n.nombre, n.persona_id)

@@ -8,7 +8,7 @@
  */
 import { createStore, useStore } from 'zustand'
 import { session } from '@/shared/lib/storage'
-import type { CartLine } from '@/app/stores/cart'
+import { cartStore, type CartLine } from '@/app/stores/cart'
 import type { Cents } from '@/shared/lib/money'
 import type { CheckoutPort } from '@/domain/ports'
 import { forgetCheckout, readSaved, writeSaved, type Step } from './useCheckout'
@@ -23,6 +23,12 @@ export interface ActiveSeat {
 }
 
 export interface ActiveOrder {
+  /* Datos para mostrar la película igual que en el resumen de la compra (opcionales: las compras guardadas antes no los tienen). */
+  posterUrl?: string | null
+  accent?: string
+  rating?: { code: string; description: string }
+  /** Fecha de negocio de la función (YYYY-MM-DD). */
+  businessDate?: string
   screeningId: string
   holdId: string
   /** Fin del apartado (ISO). */
@@ -79,11 +85,22 @@ export function setOrderItems(items: CartLine[]) {
   activeOrderStore.getState().set({ ...order, items })
 }
 
-/** Quita boletos de la compra en curso. Si no queda ninguno, también olvida la compra guardada. */
+/**
+ * Alimentos de una compra que se quedó sin boletos: pasan al carrito de dulcería del mismo cine, como en cinepolis.com
+ * (quitar los boletos no quita los alimentos). Si el carrito tenía alimentos de otro cine, se reemplazan.
+ */
+export function keepItemsInCart(complexId: string, items: CartLine[]) {
+  const cart = cartStore.getState()
+  for (const { key: _key, ...line } of items) cart.add(complexId, line)
+}
+
+/** Quita boletos de la compra en curso. Si no queda ninguno, olvida la compra y sus alimentos pasan al carrito. */
 export function setOrderSeats(seatIds: string[], holdExpiresAt: string) {
   const order = currentOrder()
   if (!order) return
   if (!seatIds.length) {
+    const saved = readSaved(order.screeningId)
+    keepItemsInCart(order.complexId, saved?.items ?? order.items)
     forgetCheckout(order.screeningId)
     activeOrderStore.getState().set(null)
     return

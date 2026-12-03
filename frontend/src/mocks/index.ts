@@ -5,7 +5,7 @@
 import { HubConnectionState } from '@microsoft/signalr'
 import type { Transport } from '@/adapters/cinepolis/adapters'
 import type { HubLike } from '@/adapters/cinepolis/hub'
-import { atender, barrer, credencial, escuchar, liberar, liberarConexion, seleccionar } from './server'
+import { atender, barrer, credencial, escuchar, liberar, liberarConexion, renovar, seleccionar } from './server'
 
 export interface MockOptions {
   baseUrl: string
@@ -96,6 +96,7 @@ function createFakeHub(latencia: () => number): HubLike {
         case 'DejarFuncion': grupos.delete(funcionId); return undefined
         case 'SeleccionarAsiento': return seleccionar(funcionId, asientoId, conexion)
         case 'LiberarAsiento': return liberar(funcionId, asientoId, conexion)
+        case 'RenovarApartado': return renovar(funcionId, conexion)
         case 'ObtenerTokenReserva': return credencial(conexion)
         default: throw new Error(`Método desconocido del hub: ${method}`)
       }

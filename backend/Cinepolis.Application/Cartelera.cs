@@ -18,7 +18,7 @@ public sealed record CarteleraDto(int PeliculaId, string Titulo, string Clasific
 /// <summary>Ficha pública de la película y su programación.</summary>
 public sealed record DetallePeliculaDto(int PeliculaId, string Titulo, string Clasificacion, string Sinopsis,
     string? TrailerUrl, string? PosterUrl, string Genero, int DuracionMin, IReadOnlyList<FormatoDto> Formatos,
-    IReadOnlyList<string> Directores, IReadOnlyList<string> Reparto);
+    IReadOnlyList<string> Directores, IReadOnlyList<string> Reparto, string Categoria = "", string? BannerUrl = null);
 /// <summary>Proyección de una función programada en cartelera.</summary>
 public sealed record FuncionCartelera(int PeliculaId, string Titulo, string Clasificacion, string? PosterUrl,
     string TipoSala, string NombreFormato, DateOnly FechaFuncion, TimeOnly HoraInicio, int FuncionId,
@@ -53,7 +53,8 @@ public sealed class ConsultarCartelera(IPeliculaQueryRepository peliculas, IFunc
         if (ficha is null) return null;
         var funciones = await funcionesCartelera.FuncionesAsync(new(), id, token);
         return new(ficha.PeliculaId, ficha.Titulo, ficha.Clasificacion, ficha.Sinopsis, ficha.TrailerUrl,
-            ficha.PosterUrl, ficha.Genero, ficha.DuracionMin, Agrupar(funciones), ficha.Directores, ficha.Reparto);
+            ficha.PosterUrl, ficha.Genero, ficha.DuracionMin, Agrupar(funciones), ficha.Directores, ficha.Reparto,
+            ficha.Categoria, ficha.BannerUrl);
     }
 
     private static FormatoDto[] Agrupar(IEnumerable<FuncionCartelera> filas) =>

@@ -5,6 +5,7 @@ import DateStrip from './DateStrip'
 import ShowtimeGroups from './ShowtimeGroups'
 import FilterButton from './FilterButton'
 import TrailerDialog from './TrailerDialog'
+import UpcomingRow from './UpcomingRow'
 import { castOf } from './SynopsisDialog'
 import { matchesFilters, useQueryParam, useScreeningFilters } from './filters'
 import { useScheduleDays } from './dates'
@@ -22,7 +23,8 @@ import styles from './MovieView.module.css'
 export default function MovieView() {
   const { slug = '' } = useParams()
   const selectedComplexes = useAppStore(state => state.selectedComplexes)
-  const selectedComplexIds = useAppStore(state => state.selectedComplexIds)
+  // Con un cine destacado en la barra, solo sus funciones.
+  const selectedComplexIds = useAppStore(state => state.viewComplexIds)
   const askForComplexes = useAppStore(state => state.askForComplexes)
   const navigate = useNavigate()
   const movie = useMovie(slug)
@@ -90,7 +92,7 @@ export default function MovieView() {
                 <RatingBadge rating={data.rating} />
                 <span>{data.genres.join(', ')}</span>
                 <span><Clock size={15} aria-hidden="true" /> {durationLabel(data.durationMinutes)}</span>
-                <span>Estreno: {formatDate(data.releaseDate, 'short')}</span>
+                <span>Estreno: {data.releaseDate ? formatDate(data.releaseDate, 'short') : 'por confirmar'}</span>
               </p>
               <p className={styles.synopsis}>{data.synopsis}</p>
               {!data.trailerUrl && <p className={styles.trailerNote}><Film size={16} aria-hidden="true" /> Tráiler disponible próximamente.</p>}
@@ -102,7 +104,7 @@ export default function MovieView() {
             <dl className={styles.facts}>
               <div><dt>Clasificación</dt><dd><RatingBadge rating={data.rating} /> {data.rating.description}</dd></div>
               <div><dt>Duración</dt><dd>{durationLabel(data.durationMinutes)}</dd></div>
-              <div><dt>Estreno</dt><dd>{formatDate(data.releaseDate)}</dd></div>
+              <div><dt>Estreno</dt><dd>{data.releaseDate ? formatDate(data.releaseDate) : 'Fecha por confirmar'}</dd></div>
               <div><dt>Género</dt><dd>{data.genres.join(', ')}</dd></div>
               {directors.length > 0 && <div><dt>Dirección</dt><dd>{directors.join(', ')}</dd></div>}
               {actors.length > 0 && <div><dt>Reparto</dt><dd>{actors.join(', ')}</dd></div>}
@@ -136,7 +138,7 @@ export default function MovieView() {
           : (
             <StateView loading={dates.isPending} error={dates.error} empty={!dates.data?.length} skeleton="rows" onRetry={() => void dates.refetch()}
               emptyTitle={data.stage === 'coming-soon' ? 'Aún no hay venta de boletos' : 'Sin funciones en tus cines'}
-              emptyText={data.stage === 'coming-soon' ? `Estreno el ${formatDate(data.releaseDate)}.` : 'Elige otros cines en la barra superior o con el botón Cambiar.'}>
+              emptyText={data.stage === 'coming-soon' ? (data.releaseDate ? `Estreno el ${formatDate(data.releaseDate)}.` : 'Fecha de estreno por confirmar.') : 'Elige otros cines en la barra superior o con el botón Cambiar.'}>
               <div className={`card ${styles.scheduleCard}`}>
                 <div className={styles.dateRow}>
                   <DateStrip value={date} onChange={setDate} days={days} today={today} available={dates.data ?? []} />
@@ -152,6 +154,11 @@ export default function MovieView() {
             </StateView>
           )}
       </section>
+
+      {/* Como en cinepolis.com, bajo los horarios: lo que viene a todos los cines. */}
+      <div className="container">
+        <UpcomingRow excludeId={data.id} />
+      </div>
     </div>
   )
 }

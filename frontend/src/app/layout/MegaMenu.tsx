@@ -13,7 +13,7 @@ import { useActiveOrder } from '@/features/checkout/activeOrder'
 import { formatMoney } from '@/shared/lib/money'
 import { formatDate } from '@/shared/lib/datetime'
 import type { Product } from '@/domain/models'
-import { useClubProgram, useMovies, useProducts, usePromotions } from '@/app/queries'
+import { useClubProgram, useMovies, useProducts, usePromotions, useUpcomingMovies } from '@/app/queries'
 import { useAppStore } from '@/app/stores/app'
 import { STAGE_LABELS } from '@/domain/labels'
 import { cx } from '@/shared/lib/cx'
@@ -117,7 +117,7 @@ function MoviesPanel() {
   const selectedComplexIds = useAppStore(state => state.selectedComplexIds)
   const [tab, setTab] = useState<'showing' | 'coming'>('showing')
   const showing = useMovies(selectedComplexIds)
-  const coming = useMovies(selectedComplexIds, 'coming-soon')
+  const coming = useUpcomingMovies()
   const movies = tab === 'coming' ? coming : showing
   const list = (movies.data ?? []).filter(movie => tab === 'coming' || movie.stage !== 'coming-soon').slice(0, 6)
   return (
@@ -131,7 +131,7 @@ function MoviesPanel() {
           <Link key={movie.id} to={`/peliculas/${movie.slug}`} className={styles.movie}>
             <PosterArt title={movie.title} accent={movie.accent} rating={movie.rating.code} src={movie.posterUrl} decorative />
             <strong>{movie.title}</strong>
-            <small>{tab === 'coming' ? `Estreno: ${formatDate(movie.releaseDate, 'short')}` : movie.isSpecialEvent ? 'Evento especial' : STAGE_LABELS[movie.stage]}</small>
+            <small>{tab === 'coming' ? (movie.releaseDate ? `Estreno: ${formatDate(movie.releaseDate, 'short')}` : 'Fecha por confirmar') : movie.isSpecialEvent ? 'Evento especial' : STAGE_LABELS[movie.stage]}</small>
           </Link>
         ))}
         {!movies.isPending && !list.length && <p className="muted">No hay películas en esta sección.</p>}

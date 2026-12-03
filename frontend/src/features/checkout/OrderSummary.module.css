@@ -1,22 +1,41 @@
-/* Resumen como la tarjeta lateral del prototipo: fondo gris claro, título condensado y total destacado. */
-.summary { position: sticky; top: calc(var(--header-height) + 16px); display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface-soft); }
+/*
+ * «Tu pedido» en la compra: la misma tarjeta de la Dulcería (blanca, con borde). Fija al costado y, si no cabe,
+ * se desplaza por dentro; los botones del paso quedan pegados abajo.
+ */
+.summary {
+  position: sticky;
+  top: calc(var(--header-height) + var(--bar-height, 0px) + 16px);
+  /* Deja ver los botones también antes de desplazar la página (el panel empieza bajo los pasos). */
+  max-height: calc(100dvh - var(--header-height) - var(--bar-height, 0px) - 110px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 24px 24px 0;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+.heading { display: flex; align-items: center; gap: 8px; font: 800 24px/1.05 var(--font-display); text-transform: uppercase; }
+.heading svg { color: var(--blue); }
+.totals { display: grid; gap: 6px; }
+.lines { display: grid; gap: 0; }
+.lines li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.discount { color: var(--success); font-weight: 600; }
+.total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; font: 700 18px var(--font-title); }
+.small { font-size: 13px; }
+/* En pantallas angostas el pedido queda abajo, a todo lo alto, sin desplazamiento propio. */
+@media (max-width: 960px) { .summary { position: static; max-height: none; overflow: visible; padding-bottom: 20px; } }
+
+/* Película y asientos (`OrderHead`), igual en la compra, la Dulcería y el carrito. */
 .head { padding: 20px 20px 16px; display: flex; gap: 14px; border-bottom: 1px solid var(--line); }
 .poster { width: 68px; flex-shrink: 0; }
 .title { display: block; margin-bottom: 4px; font: 800 24px/1.02 var(--font-display); text-transform: uppercase; }
 .head p { margin-top: 4px; color: var(--muted); font-size: 13px; }
-.body { padding: 16px 20px; display: grid; gap: 10px; }
 .seats { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .seats span { color: var(--muted); }
 .seats strong { text-align: right; }
-.lines { display: grid; gap: 0; }
-.lines li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-.lines small { display: block; color: var(--muted); font-size: 12px; }
-.discount { color: var(--success); font-weight: 600; }
-.food { margin: 4px 0 6px; padding-top: 6px; }
-/* Con muchos productos, la lista se desplaza sola (sin mover la página) y el total queda a la vista. */
-.food-list { max-height: min(38vh, 340px); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-gutter: stable; }
-@media (max-width: 960px) { .food-list { max-height: none; overflow: visible; padding-right: 0; } }
-.food-title { color: var(--muted); font: 600 11px var(--font-title); letter-spacing: .12em; text-transform: uppercase; }
-.total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; font: 700 18px var(--font-title); }
-.small { font-size: 13px; }
-.actions { padding: 0 20px 20px; display: grid; gap: 10px; }
+.box { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface-soft); }
+.seats-box { padding: 4px 20px 12px; display: grid; gap: 8px; }

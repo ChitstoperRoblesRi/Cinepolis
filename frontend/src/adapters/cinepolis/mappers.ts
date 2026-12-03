@@ -3,9 +3,9 @@
  * Funciones puras: no hacen peticiones ni guardan estado.
  */
 import type {
-  ClubMembership, Complex, ComplexFormat, Labeled, Movie, MovieStage, Product, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
+  Banner, ClubMembership, Complex, ComplexFormat, Labeled, Movie, MovieStage, Product, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
 } from '@/domain/models'
-import { DEFAULT_TIME_ZONE, addDays, dateInZone, zonedInstant } from '@/shared/lib/datetime'
+import { DEFAULT_TIME_ZONE, addDays, zonedInstant } from '@/shared/lib/datetime'
 import { hashHue, normalizeText } from '@/shared/lib/text'
 import type * as D from './dto'
 
@@ -92,10 +92,10 @@ interface MovieSource {
   reparto?: readonly string[]
 }
 
-/** Primera fecha programada: la API no publica la fecha de estreno. */
+/** Primera fecha programada: la API no publica la fecha de estreno. Vacía si la película aún no tiene funciones. */
 function firstDate(formatos: D.FormatoDto[]): string {
   const dates = formatos.flatMap(formato => formato.horarios.map(horario => horario.fecha)).sort()
-  return dates[0] ?? dateInZone(new Date())
+  return dates[0] ?? ''
 }
 
 export function toMovie(source: MovieSource): Movie {
@@ -138,6 +138,21 @@ export function languagesOf(formatos: D.FormatoDto[]): Labeled[] {
     }
   }
   return [...seen.values()]
+}
+
+/** Película del catálogo de próximos estrenos. Sin fecha de primera función, `releaseDate` queda vacío. */
+export function toUpcomingMovie(dto: D.ProximoEstrenoDto): Movie {
+  const movie = toMovie({ ...dto, formatos: [], categoria: dto.categoria })
+  return {
+    ...movie,
+    isSpecialEvent: movie.isSpecialEvent || dto.esEspecial,
+    releaseDate: dto.primeraFuncion ?? '',
+    stage: dto.preventa ? 'presale' : 'coming-soon'
+  }
+}
+
+export function toBanner(dto: D.BannerDto): Banner {
+  return { id: String(dto.bannerId), title: dto.titulo, imageUrl: dto.imagenUrl, href: dto.urlDestino }
 }
 
 /* Funciones */
@@ -381,7 +396,8 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
         // Una variante reemplaza el precio de portada; se muestra como diferencia.
         extraCents: option.precioVariante != null ? cents(option.precioVariante) - base : cents(option.extra),
         isDefault: false,
-        available: true
+        available: true,
+        imageUrl: option.imagenUrl ?? null
       }))
     }))
   }

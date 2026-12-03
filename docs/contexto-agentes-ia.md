@@ -1,7 +1,7 @@
 # Contexto del proyecto para agentes de IA
 
 > **Para qué sirve:** que cualquier integrante del equipo pueda dárselo a su agente de IA y este entienda el proyecto, su historia y su estado sin tener que reconstruirlo.
-> **Actualizado:** 1 de diciembre de 2026.
+> **Actualizado:** 3 de diciembre de 2026.
 > **Cómo leerlo:** primero las secciones 0 a 3. Lo demás es referencia.
 > **Rutas:** todas son relativas a la raíz de este repositorio (por ejemplo, `frontend/src/mocks`). Cada quien tiene el repositorio en una carpeta distinta.
 
@@ -294,6 +294,17 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 - La dulcería se reutiliza dentro de la compra de boletos.
 - Sin folio para alimentos: cada compra se identifica por su QR y se pueden comprar solo alimentos. La Dulcería usa el cine de la compra en curso o el de la barra.
 - Todo el carrito es de un solo cine. Con boletos o con alimentos, elegir otro cine (o abrir una función de otro cine) pide confirmar y vacía el carrito. Abrir otra función avisa sin salir de la página.
+- Una sola orden por cine: los alimentos que se agregan con boletos del mismo cine van a esa compra (promocionales incluidos), y al apartar asientos los alimentos del carrito pasan a la compra.
+- Cada asiento se aparta al tocarlo y el carrito se actualiza al instante. Uno desmarcado sigue apartado para el cliente hasta que elige otro asiento o sale del paso de asientos o de la pestaña. Si la conexión con la sala se cierra (pestaña cerrada, red caída), el servidor libera sus asientos (`OnDisconnectedAsync`).
+- Al quitar todos los boletos, los alimentos de esa compra se quedan en el carrito de dulcería, como en cinepolis.com.
+- Vencimiento por inactividad: mientras el cliente está activo, el apartado se renueva cada minuto (`RenovarApartado` del hub). Tras 5 minutos sin actividad aparece una ventana modal al centro (bloquea la página; no se cierra con Esc ni con clic fuera) con una cuenta regresiva de 10 minutos y «Continuar compra»; al llegar a cero se vacía el carrito y se avisa que la sesión expiró.
+- «Tu pedido» es la misma vista en el carrito, la Dulcería y la compra (`TicketOrderView` en `features/checkout/OrderPanel.tsx`): película, boletos con tipo y precio, «Editar» y quitar, alimentos editables, total y botones. Solo cambian el total (estimado o el del servidor) y los botones. En la compra el panel se desplaza por dentro y los botones quedan pegados abajo. Tocar un asiento lleva a elegirlo de nuevo.
+- Los filtros de funciones muestran siempre los tipos de sala y proyecciones de los cines que se muestran (el destacado, los elegidos o, sin elegir, todos; más 2D) y los idiomas conocidos; los que no tienen funciones ese día se ven desactivados, como las franjas de horario. Un cine sin IMAX no ofrece el filtro IMAX (`viewFormats` en el almacén).
+- La barra de cines queda fija bajo el encabezado; su alto se publica en `--bar-height` para lo demás que es fijo.
+- La fila «Próximamente» (con «Ver todo») va en el inicio y al final de la ficha de la película.
+- Tocar un cine de la barra muestra solo sus funciones (inicio, cartelera y película) sin cambiar los cines guardados; tocarlo otra vez vuelve a todos.
+- En los productos, la última opción de una regla obligatoria no se puede quitar (se cambia eligiendo otra). Las opciones con ícono se muestran como tarjetas verticales (ícono arriba).
+- Carrusel: mientras la base no tenga anuncios vigentes se muestran 4 anuncios fijos del sitio (`FIXED_BANNERS` en `adapters/cinepolis/content.ts`), provisionales.
 - En la Dulcería se elige un solo cine: al entrar queda solo el primero, y la barra, el selector (botones de opción) y el buscador reemplazan el cine en lugar de agregar otro. Sin cine, muestra el menú de todos los cines tradicionales («Desde» el precio más bajo); al elegir un producto se abre el selector con solo los cines que lo venden y después su personalización.
 - Las experiencias del inicio (IMAX, Macro XE, 4DX, VIP, Junior) abren el selector con solo los cines que tienen ese tipo de sala y llevan a la cartelera filtrada.
 - Los cines muestran sus tipos de sala y el 3D (buscador y selector). La API no los publica: se deducen de la cartelera completa, así que solo aparecen las salas con funciones.
@@ -303,7 +314,7 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 - «Próximos estrenos» (`/proximamente`): películas en preventa o con su primera función después de mañana (la API no publica fecha de estreno ni películas sin funciones).
 - Las opciones que no son obligatorias se pueden dejar sin elegir.
 - Los cines VIP se muestran sin «VIP» en el nombre y con un distintivo al final, como en cinepolis.com.
-- Carrusel del inicio: tráiler en silencio en pantallas anchas e imagen en celular. Si el navegador no puede mostrar el video (HEVC sin soporte, más de 1080 px, no arranca en 8 s o no pinta cuadros), se usa la imagen. «En otros días» (películas con funciones solo en días posteriores) va en Inicio y Cartelera.
+- Carrusel del inicio: anuncios vigentes de `banner_promo` (los decide el administrador) y después las películas destacadas. Tráiler en silencio en pantallas anchas sobre la imagen: aparece con un fundido cuando ya pinta cuadros, la diapositiva espera mientras carga (hasta 12 s) y dura 25 s mientras se ve. Si no se puede mostrar (HEVC sin soporte, más de 1080 px, no arranca o no pinta cuadros) queda la imagen. «Ver tráiler» lo abre con sonido en una ventana. «En otros días» (películas con funciones solo en días posteriores) va en Inicio y Cartelera.
 - Mezcla de sabores limitada por tamaño, cobrando solo el extra más caro.
 - Colores de ocupación: menos de 25 % azul, menos de 50 % verde, menos de 75 % naranja y 75 % o más rojo. Hoy no se muestran porque la API no envía la ocupación.
 - Marca Cinépolis con aviso de prototipo no oficial.
@@ -372,9 +383,11 @@ El diccionario vigente está en `AGENTS.md` (50 tablas). Al principio del proyec
 15. **Catálogo de productos** desactualizado (lo actualiza el responsable de la base).
 16. **Clasificación TBC:** la base tiene «A» en películas que cinepolis.com muestra como «TBC» (sin clasificación oficial). La columna ya admite `TBC` y `S/C`; hay que corregir los datos (lista en `docs/integracion-frontend-borrador.md`).
 17. **Tráileres en HEVC:** 6 de 20 tráileres están en H.265 y muchos navegadores solo reproducen su audio; uno pesa 403 MB (4K). Conviene publicar versiones H.264 de hasta 1080p con `faststart`. El frontend ya usa la imagen cuando el video no se ve.
-18. **Próximos estrenos:** `pelicula` no tiene fecha de estreno y la API solo lista películas con funciones. Para igualar «Próximamente» de cinepolis.com se necesita la fecha de estreno (DDL) y un endpoint con las películas por estrenarse aunque no tengan funciones.
+18. **Fecha de estreno:** ya existe `GET /peliculas/proximamente` (sin cambiar la base), pero `pelicula` no tiene fecha de estreno: las películas que nunca tuvieron funciones salen como «Fecha por confirmar» y no se pueden separar de un catálogo viejo (hoy son 194, contra ~80 en cinepolis.com). Agregar `pelicula.fecha_estreno` (DDL) lo resolvería.
 19. **Formatos por complejo** en `GET /complejos` (desde `sala.tipo_sala`), para no deducirlos de la cartelera completa (~1 MB).
 20. **Menú general de dulcería:** sin cine se piden los menús de los 16 cines tradicionales (~3.5 MB). Un endpoint del catálogo general (producto, precio mínimo y cines que lo venden) lo reduciría a una consulta.
+21. **Fotos del reparto:** `persona` solo guarda el nombre y solo 49 películas tienen reparto cargado. Para las fotos de cinepolis.com hace falta `persona.foto_url` (DDL) y que la ficha la envíe; el frontend ya la muestra si llega (`CastMember.photoUrl`).
+22. **Banners:** `GET /contenido/banners` ya existe, pero los 2 banners de la base vencieron en julio y sus imágenes no existen. El administrador (sistema de gestión) debe dar de alta los anuncios vigentes.
 
 ### Del frontend
 

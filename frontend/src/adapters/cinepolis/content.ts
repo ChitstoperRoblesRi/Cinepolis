@@ -3,13 +3,37 @@
  * ni el catálogo de niveles del Club, así que se sirve desde aquí. Los textos describen lo que la API hace hoy
  * (apartado de 7 minutos, dulcería sin folio, sin cancelación en línea). Cuando existan los endpoints, solo cambia este archivo.
  */
-import type { ClubLevel, FaqItem, HomeContent, InfoPage, Promotion } from '@/domain/models'
+import type { Banner, ClubLevel, FaqItem, HomeContent, InfoPage, Promotion } from '@/domain/models'
 import { dateInZone } from '@/shared/lib/datetime'
 
 export const HIGHLIGHTS: HomeContent['highlights'] = [
   { id: 'h-promos', title: 'Promociones en taquilla', text: 'Consulta las promociones vigentes de tu cine.', ctaLabel: 'Ver promociones', ctaPath: '/promociones', tone: 'blue' },
   { id: 'h-dulceria', title: 'Pide tu dulcería en línea', text: 'Elige tu cine, arma tu pedido y recógelo en el mostrador.', ctaLabel: 'Ir a dulcería', ctaPath: '/dulceria', tone: 'violet' },
   { id: 'h-club', title: 'Club Cinépolis', text: 'Acumula puntos en cada compra con tu cuenta.', ctaLabel: 'Conocer el Club', ctaPath: '/club', tone: 'cyan' }
+]
+
+/**
+ * Anuncios fijos del carrusel, provisionales: se muestran mientras la base no tenga anuncios vigentes en `banner_promo`.
+ * Cuando el administrador los dé de alta, el carrusel usa los de la base y estos dejan de aparecer.
+ */
+export const FIXED_BANNERS: Banner[] = [
+  {
+    id: 'fijo-dulceria', title: 'Pide tu dulcería antes de llegar', href: '/dulceria', imageUrl: null,
+    text: 'Arma tu combo en línea y recógelo en el mostrador con el código QR de tu compra.', ctaLabel: 'Ir a dulcería',
+    artUrl: 'https://foods-static-content.cinepolis.com/redesign/MX/menus/tradicional/combo_clasico_promotional.png'
+  },
+  {
+    id: 'fijo-martes', title: '2×1 los martes', href: '/promociones', imageUrl: null,
+    text: 'Dos boletos al precio de uno en salas tradicionales. Válido en taquilla.', ctaLabel: 'Ver promociones'
+  },
+  {
+    id: 'fijo-club', title: 'Club Cinépolis', href: '/club', imageUrl: null,
+    text: 'Acumula puntos en cada compra y úsalos para pagar boletos y alimentos.', ctaLabel: 'Conocer el Club'
+  },
+  {
+    id: 'fijo-proximamente', title: 'Lo que viene a tus cines', href: '/proximamente', imageUrl: null,
+    text: 'Estrenos, reestrenos, eventos y festivales de los próximos meses.', ctaLabel: 'Ver próximamente'
+  }
 ]
 
 /**
