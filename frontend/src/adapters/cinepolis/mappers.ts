@@ -344,6 +344,12 @@ export function imageUrl(value: string | null | undefined): string | null {
   }
 }
 
+const ICE = /\bhielos?\b/i
+/** Regla de hielo: por su título o porque todas sus opciones son de hielo. */
+function isIceRule(rule: D.Regla) {
+  return ICE.test(`${rule.titulo} ${rule.grupoTitulo ?? ''}`) || (rule.opciones.length > 0 && rule.opciones.every(option => ICE.test(option.nombre)))
+}
+
 export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto): Product {
   const base = cents(dto.precio ?? 0)
   const seen = new Set<number>()
@@ -362,7 +368,8 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
       id: String(rule.reglaId),
       title: rule.grupoTitulo && rule.grupoTitulo !== rule.titulo ? `${rule.grupoTitulo}: ${rule.titulo}` : rule.titulo,
       kind: RULE_KINDS[rule.tipoModificador] ?? 'choice',
-      min: rule.min,
+      // El hielo nunca es obligatorio, aunque el catálogo lo marque con mínimo (de feature-mejoras-back).
+      min: isIceRule(rule) ? 0 : rule.min,
       max: rule.max,
       allowSplit: false,
       // `NormalizadorLimitesSaboresHandler`: el máximo de sabores depende del tamaño elegido.

@@ -15,7 +15,8 @@ public sealed record Registro([Required, EmailAddress, MaxLength(150)] string Co
 /// <summary>Datos del socio, nivel, saldo y progreso de visitas.</summary>
 public sealed record PerfilClub(int SocioId, string UsuarioCc, string NumeroTarjeta, string Nombre,
     string Apellidos, string Correo, int PuntosAcumulados, DateOnly PuntosVencenFecha, int NivelId,
-    string NombreNivel, decimal PorcentajeAcumulacionPuntos, int VisitasSemestreActual, string? SiguienteNivel, int? MetaVisitas);
+    string NombreNivel, decimal PorcentajeAcumulacionPuntos, int VisitasSemestreActual, string? SiguienteNivel, int? MetaVisitas,
+    [property: System.Text.Json.Serialization.JsonIgnore] int MesNacimiento = 0);
 /// <summary>Resumen de una compra del historial del socio.</summary>
 public sealed record CompraClub(string Folio, string Titulo, string Complejo, DateTime Horario, decimal Total, string Estado, bool Activa);
 /// <summary>Persiste códigos de acceso y verifica la identidad del socio.</summary>
@@ -46,8 +47,11 @@ public sealed record PagoCompra([Required, RegularExpression("Tarjeta|PayPal|Cli
     [MaxLength(20)] string? TarjetaClub = null, decimal? TotalEsperado = null);
 /// <summary>Reservas, artículos y pago que deben confirmarse en una sola venta.</summary>
 public sealed record Checkout([Range(1, int.MaxValue)] int? FuncionId, [MaxLength(2048)] string? TokenReserva,
-    [Required, MaxLength(100)] BoletoCompra[] Asientos,
-    [Required, MaxLength(100)] ProductoCompra[] Productos, [Required] PagoCompra Pago, [Range(1, int.MaxValue)] int? ComplejoId = null);
+    [Required, MaxLength(ValidadorCheckout.MaxAsientos)] BoletoCompra[] Asientos,
+    [Required, MaxLength(100)] ProductoCompra[] Productos, [Required] PagoCompra Pago, [Range(1, int.MaxValue)] int? ComplejoId = null,
+    [MaxLength(40)] string? BeneficioClub = null, DestinoVip? EntregaVip = null);
+public sealed record DestinoVip([Required, MaxLength(100)] string FolioOrigen,
+    [Range(1,int.MaxValue)] int AsientoId, [Range(1,int.MaxValue)] int FuncionId);
 /// <summary>Butaca, función y precio reflejados en el comprobante.</summary>
 public sealed record BoletoTicket(int FuncionId, int AsientoId, string Fila, int Columna, string? Numero,
     string TipoBoleto, decimal PrecioUnitario, string NombreSala, string NombreComercial, string Titulo, string Horario);
@@ -62,7 +66,10 @@ public sealed record CabeceraTicket(string Folio, string Estado, DateTime FechaV
     decimal CargoServicio, decimal ImporteTotal);
 /// <summary>Comprobante de la venta con boletos, dulcería y puntos.</summary>
 public sealed record Ticket(CabeceraTicket Orden, decimal SubtotalBoletos, decimal SubtotalDulceria,
-    decimal PuntosAcreditados, IReadOnlyList<BoletoTicket> Boletos, IReadOnlyList<ProductoTicket> Productos);
+    decimal PuntosAcreditados, IReadOnlyList<BoletoTicket> Boletos, IReadOnlyList<ProductoTicket> Productos)
+{
+    public DestinoVip? EntregaVip { get; init; }
+}
 /// <summary>Persiste compras confirmadas y recupera sus comprobantes.</summary>
 public interface IOrdenRepository
 {

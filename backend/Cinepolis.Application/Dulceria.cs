@@ -34,8 +34,18 @@ public sealed class ConsultarDulceria(IDulceriaCatalogoRepository repository)
     public async Task<IReadOnlyList<CategoriaDulceriaDto>> ListarAsync(int? complejoId, CancellationToken token)
     {
         var (categorias, productos) = await repository.CatalogoAsync(complejoId, token);
-        var grupos = productos.ToLookup(p => (p.CategoriaId, EsCombo: p.Estructura == ProductoDulceriaEstructura.Combo.TextoSql()));
-        return categorias.Select(c => new CategoriaDulceriaDto(c.CategoriaId, c.NombreCategoria,
-            grupos[(c.CategoriaId, false)].ToArray(), grupos[(c.CategoriaId, true)].ToArray())).ToArray();
+        var porCategoria = productos.ToLookup(p => p.CategoriaId);
+        return categorias.GroupBy(c => c.NombreCategoria.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var cabecera = g.MinBy(c => c.CategoriaId)!;
+                var items = g.SelectMany(c => porCategoria[c.CategoriaId])
+                    .OrderBy(p => p.NombreProducto).ThenBy(p => p.ProductoId)
+                    .Select(p => p with { CategoriaId = cabecera.CategoriaId })
+                    .ToLookup(p => p.Estructura == ProductoDulceriaEstructura.Combo.TextoSql());
+                return new CategoriaDulceriaDto(cabecera.CategoriaId, cabecera.NombreCategoria.Trim(),
+                    items[false].ToArray(), items[true].ToArray());
+            })
+            .Where(c => c.Productos.Count + c.Combos.Count > 0).ToArray();
     }
 }

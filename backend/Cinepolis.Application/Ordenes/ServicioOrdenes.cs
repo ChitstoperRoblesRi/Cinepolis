@@ -2,6 +2,9 @@ using Cinepolis.Domain;
 
 namespace Cinepolis.Application;
 
+public sealed record PoliticaPago(bool PermitirSimulacion);
+public sealed record IntentoPago(string Clave, string Huella);
+
 /// <summary>Comprobante y contenido protegido que representa el folio en el QR.</summary>
 public sealed record TicketDigital(Ticket Ticket, string QrPayload)
 {
@@ -25,26 +28,46 @@ public interface INotificadorVenta
 
 /// <summary>Coordina la publicación de ventas y la recuperación de comprobantes.</summary>
 public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, INotificadorVenta notificador,
-    IUnitOfWork unidad, OrdenCompraBuilder builder)
+    IUnitOfWork unidad, OrdenCompraBuilder builder, PoliticaPago pagos, CanjeClub beneficios)
 {
     /// <summary>Confirma la venta antes de notificar los asientos.</summary>
-    public async Task<TicketDigital> ComprarAsync(Checkout compra, string conexion, int? socioId, CancellationToken token)
+    public Task<TicketDigital> ComprarAsync(Checkout compra, string conexion, int? socioId, CancellationToken token)
+        => ComprarAsync(compra, () => conexion, socioId, token, null);
+
+    public async Task<TicketDigital> ComprarAsync(Checkout compra, Func<string> conexion, int? socioId, CancellationToken token, Guid? clave)
     {
-        var digital = await unidad.EjecutarAsync(tx => ConfirmarAsync(tx, compra, conexion, socioId), token);
-        if (digital.Ticket.Boletos.Count > 0) await notificador.PublicarAsync(digital.Ticket);
+        if (compra.Pago.FormaPago != "Puntos" && !pagos.PermitirSimulacion)
+            throw new ConflictoCompra("El cobro externo no está habilitado. No se ha registrado la venta.");
+        var intento = clave.HasValue ? new IntentoPago(clave.Value.ToString("N"),
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { socioId, compra })))) : null;
+        var (digital, nueva) = await unidad.EjecutarAsync(async tx =>
+        {
+            if (intento != null && await tx.RecuperarIntentoAsync(intento, socioId) is Ticket previa)
+                return (builder.Emitir(previa), false);
+            return (await ConfirmarAsync(tx, compra, conexion(), socioId, intento), true);
+        }, token);
+        if (nueva && digital.Ticket.Boletos.Count > 0) await notificador.PublicarAsync(digital.Ticket);
         return digital;
     }
 
-    private async Task<TicketDigital> ConfirmarAsync(ITransaccionOrden tx, Checkout compra, string conexion, int? socioId)
+    private async Task<TicketDigital> ConfirmarAsync(ITransaccionOrden tx, Checkout compra, string conexion, int? socioId, IntentoPago? intento)
     {
+        if (compra.EntregaVip is {} destino)
+        {
+            if (compra.Asientos.Length != 0 || compra.FuncionId != null || compra.ComplejoId is not int complejo || compra.Productos.Length == 0)
+                throw new ConflictoCompra("El destino VIP con boleto previo solo aplica a pedidos de alimentos.");
+            await tx.ValidarVipAsync(destino, complejo, socioId);
+        }
         var disponibilidad = compra.Asientos.Length == 0 ? new DisponibilidadCompra([], [], []) : await tx.TomarReservasAsync(compra, conexion, socioId);
         var preparacion = builder.Iniciar(compra, disponibilidad.Bloqueados, disponibilidad.Convertidos);
         preparacion.ConBoletos(disponibilidad.Tarifas);
         foreach (var seleccion in await tx.CatalogoAsync(compra))
             preparacion.AgregarProducto(seleccion.Linea, seleccion.Producto);
-        var orden = preparacion.Construir();
+        var orden = preparacion.Construir() with { EntregaVip = compra.EntregaVip, Intento = intento };
 
         var club = await tx.ClubAsync(socioId);
+        orden = await beneficios.AplicarAsync(tx, compra, orden, socioId);
         var canje = compra.Pago.FormaPago == "Puntos";
         if (compra.Pago.TarjetaClub is string tarjeta && tarjeta != club?.NumeroTarjeta)
             throw new ConflictoCompra("Inicia sesión con la cuenta titular de la tarjeta Club.");
@@ -71,9 +94,10 @@ public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, I
 /// <summary>Verifica la estructura de las líneas antes del checkout.</summary>
 public static class ValidadorCheckout
 {
+    public const int MaxAsientos = 10;
     /// <summary>Exige líneas válidas y una sola aparición de cada asiento.</summary>
     public static bool ModalidadValida(Checkout compra) => compra.Asientos.Length > 0
-        ? compra.FuncionId > 0 && !string.IsNullOrWhiteSpace(compra.TokenReserva)
+        ? compra.Asientos.Length <= MaxAsientos && compra.FuncionId > 0 && !string.IsNullOrWhiteSpace(compra.TokenReserva)
         : compra.FuncionId is null && compra.Productos.Length > 0 && compra.ComplejoId > 0;
 
     public static bool LineasValidas(Checkout compra) => ModalidadValida(compra) && compra.Asientos.All(b => b is not null)

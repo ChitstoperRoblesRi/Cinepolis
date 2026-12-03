@@ -54,7 +54,14 @@ public sealed class OrdenRepository(IDbConnectionFactory factory) : IOrdenReposi
         using var rows = await db.QueryMultipleAsync(new CommandDefinition(lineas, new { head.Id, Movimiento = "acumulacion" }, tx, cancellationToken: token));
         var boletos = (await rows.ReadAsync<BoletoTicket>()).AsList();
         var productos = (await rows.ReadAsync<ProductoTicket>()).AsList();
-        return new(head.Orden, boletos.Sum(b => b.PrecioUnitario), productos.Sum(p => p.PrecioUnitario * p.Cantidad),
-            await rows.ReadSingleAsync<decimal>(), boletos, productos);
+        var puntos = await rows.ReadSingleAsync<decimal>();
+        var ticket = new Ticket(head.Orden, boletos.Sum(b => b.PrecioUnitario), productos.Sum(p => p.PrecioUnitario * p.Cantidad),
+            puntos, boletos, productos);
+        if (boletos.Count == 0 && await db.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "SELECT to_regclass(@Tabla) IS NOT NULL", new { Tabla = "public.entrega_vip" }, tx, cancellationToken: token)))
+            ticket = ticket with { EntregaVip = await db.QuerySingleOrDefaultAsync<DestinoVip>(new CommandDefinition(
+                "SELECT folio_origen, asiento_id, funcion_id FROM public.entrega_vip WHERE venta_id = @Id",
+                new { head.Id }, tx, cancellationToken: token)) };
+        return ticket;
     }
 }

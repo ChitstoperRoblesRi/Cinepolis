@@ -114,13 +114,18 @@ public sealed class ClubRepository(IDbConnectionFactory factory) : IAccesoClubRe
         const string sql = """
             SELECT c.socio_id, c.usuario_cc, c.numero_tarjeta, c.nombre, c.apellidos, c.correo,
                 c.puntos_acumulados, c.puntos_vencen_fecha, n.nivel_id, n.nombre_nivel, n.porcentaje_acumulacion_puntos,
-                c.visitas_semestre_actual, siguiente.nombre_nivel AS siguiente_nivel, siguiente.visitas_min_semestre AS meta_visitas
+                c.visitas_semestre_actual, siguiente.nombre_nivel AS siguiente_nivel, siguiente.visitas_min_semestre AS meta_visitas,
+                extract(month FROM c.fecha_nacimiento)::integer AS mes_nacimiento
             FROM public.cuenta_club c JOIN public.nivel_club n USING (nivel_id)
             LEFT JOIN LATERAL (SELECT nombre_nivel, visitas_min_semestre FROM public.nivel_club
                 WHERE visitas_min_semestre > n.visitas_min_semestre ORDER BY visitas_min_semestre, nivel_id LIMIT 1) siguiente ON true
             WHERE c.socio_id = @SocioId
             """;
         await using var db = await factory.OpenAsync(token);
-        return await db.QuerySingleOrDefaultAsync<PerfilClub>(new CommandDefinition(sql, new { socioId }, cancellationToken: token));
+        await using var tx = await db.BeginTransactionAsync(token);
+        await PeriodoClub.ActualizarAsync(db, tx, socioId, token);
+        var perfil = await db.QuerySingleOrDefaultAsync<PerfilClub>(new CommandDefinition(sql, new { socioId }, tx, cancellationToken: token));
+        await tx.CommitAsync(token);
+        return perfil;
     }
 }

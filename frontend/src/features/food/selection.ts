@@ -20,13 +20,23 @@ export function inCategories(category: { code: string; name: string }, list: rea
   return list.some(item => item === category.code || normalizeText(item) === name)
 }
 
-/** Opciones predeterminadas: las marcadas por el catálogo o, si la regla es obligatoria y única, la primera disponible. */
+/** Opciones que se prefieren al llenar una regla obligatoria sin predeterminadas (nombre sin acentos ni espacios). */
+const PREFERRED = ['mantequilla', 'cocacola', 'hotdogindividual', 'hotdogchico', 'hotdogtradicional']
+
+/**
+ * Opciones predeterminadas: las marcadas por el catálogo. Si no alcanzan el mínimo, se eligen opciones sin costo
+ * extra, primero las preferidas (mantequilla, Coca-Cola, hot dog individual), hasta cubrir el mínimo
+ * (de feature-mejoras-back). Las reglas opcionales empiezan vacías.
+ */
 export function defaultChoices(product: Product): Choices {
   return Object.fromEntries(product.rules.map(rule => {
     const defaults = rule.options.filter(option => option.isDefault && option.available).map(option => option.id).slice(0, rule.max)
     if (defaults.length >= rule.min) return [rule.id, defaults]
-    const first = rule.options.find(option => option.available)
-    return [rule.id, rule.min > 0 && first ? [first.id] : []]
+    const included = rule.options.filter(option => option.available && option.extraCents <= 0)
+    const key = (name: string) => normalizeText(name).replace(/[^a-z0-9]/g, '')
+    const preferred = PREFERRED.map(name => included.find(option => key(option.name) === name)).find(option => option !== undefined)
+    const ordered = preferred ? [preferred, ...included.filter(option => option !== preferred)] : included
+    return [rule.id, ordered.slice(0, Math.min(rule.min, rule.max)).map(option => option.id)]
   }))
 }
 

@@ -103,7 +103,14 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
           </div>
           <h2 className={styles.name}>{editing ? `Editar ${product.name}` : product.name}</h2>
           <p className={styles.description}>{product.description}</p>
-          {product.rules.map(rule => {
+          {product.rules.map((rule, index) => {
+            // En la primera regla (normalmente el tamaño) cada opción muestra el precio total del producto con ella,
+            // como en el mostrador; si ninguna cambia el precio, no se muestra (de feature-mejoras-back).
+            const prices = index === 0 ? rule.options.map(option => {
+              const ids = rule.max === 1 ? [option.id] : [...new Set([...picked(rule.id), option.id])].slice(-limit(rule))
+              return estimateCents(product, fitChoices(product, { ...choices, [rule.id]: ids }))
+            }) : []
+            const showPrices = prices.some(price => price !== product.basePriceCents)
             const problem = touched ? ruleProblem(rule, choices[rule.id] ?? [], limit(rule)) : ''
             return (
               <fieldset key={rule.id} className={styles.rule}>
@@ -114,7 +121,7 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                 {rule.max === 1 && rule.min === 0 && <p className={styles.hint}>Puedes dejarlo sin elegir: toca otra vez la opción para quitarla.</p>}
                 {rule.allowSplit && <p className={styles.hint}>Si eliges dos, te servimos mitad y mitad.</p>}
                 <div className={styles.options}>
-                  {rule.options.map(option => {
+                  {rule.options.map((option, optionIndex) => {
                     const checked = picked(rule.id).includes(option.id)
                     const off = blocked(rule, option)
                     return (
@@ -122,7 +129,9 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                         <input type={rule.max === 1 ? 'radio' : 'checkbox'} name={rule.id} checked={checked}
                           disabled={off} aria-disabled={off} onChange={() => toggle(rule, option.id)} onClick={() => unpick(rule, option.id)} />
                         <span>{option.name}</span>
-                        {option.extraCents > 0 && <small>+{formatMoney(option.extraCents)}</small>}
+                        {showPrices
+                          ? <small>{formatMoney(prices[optionIndex]!)}</small>
+                          : option.extraCents > 0 && <small>+{formatMoney(option.extraCents)}</small>}
                         {!option.available && <small>Agotado</small>}
                       </label>
                     )

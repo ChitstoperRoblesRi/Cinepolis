@@ -6,10 +6,18 @@ public sealed record DisponibilidadCompra(IReadOnlyList<int> Bloqueados, IReadOn
 public sealed record SeleccionCatalogo(ProductoCompra Linea, ProductoDto Producto);
 /// <summary>Saldo y condiciones de la cuenta bloqueada para la venta.</summary>
 public sealed record SaldoClub(string NumeroTarjeta, int Saldo, decimal Porcentaje, bool Vigente);
+public sealed record ButacaEntregaVip(int FuncionId, int AsientoId, string Fila, int Columna);
+public sealed record OpcionesEntregaVip(bool Habilitada, IReadOnlyList<ButacaEntregaVip> Butacas);
 
 /// <summary>Operaciones disponibles dentro de una única transacción de checkout.</summary>
 public interface ITransaccionOrden
 {
+    Task<bool> PuedeCanjearBoletoAsync(int socioId, OfertaBoletoClub oferta, int unidades);
+    Task<Ticket?> RecuperarIntentoAsync(IntentoPago intento, int? socio);
+    Task ValidarVipAsync(DestinoVip destino, int complejo, int? socio);
+    Task<OpcionesEntregaVip> ConsultarVipAsync(string folio, int complejo, int? socio);
+    Task<bool> PuedeCanjearAsync(int socioId, int funcionId, int promocionId, bool lunes);
+    Task<int?> CupoPromocionAsync(int socioId, int funcionId, int promocionId, bool lunes);
     /// <summary>Bloquea las butacas en orden y convierte únicamente las reservas del titular.</summary>
     Task<DisponibilidadCompra> TomarReservasAsync(Checkout compra, string conexion, int? socioId);
     /// <summary>Resuelve cada selección en el catálogo correspondiente al complejo de la función.</summary>

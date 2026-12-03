@@ -8,7 +8,7 @@ namespace Cinepolis.Infrastructure;
 
 /// <summary>Recupera el catálogo regional de productos y combos.</summary>
 public sealed class DulceriaRepository(IDbConnectionFactory factory, NormalizadorCatalogo normalizador,
-    CalculadoraPrecioDulceriaContext calculadora) : IDulceriaCatalogoRepository
+    CalculadoraPrecioDulceriaContext calculadora, DisponibilidadDulceriaWeb? web = null) : IDulceriaCatalogoRepository
 {
     private sealed record Fila(int ProductoId, int CategoriaId, string NombreProducto, string Estructura,
         string? Descripcion, string? ImagenUrl, int? CatalogoId, decimal? Precio, string Reglas, string? SkuProducto, bool EsCombo);
@@ -178,7 +178,8 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
             ParaLlevar = "para llevar",
             CombosCiel = new[] { "14511", "26165" }, GrupoAgua = "%agua%" };
         var filas = await db.QueryAsync<Fila>(new CommandDefinition(sql, parametros, tx, cancellationToken: token));
-        return filas.Select(NormalizarFila).ToArray();
+        return filas.Where(f => complejoId is not int cine || web?.Permite(cine, f.ProductoId) != false)
+            .Select(NormalizarFila).ToArray();
     }
 
     private ProductoDto NormalizarFila(Fila fila)
