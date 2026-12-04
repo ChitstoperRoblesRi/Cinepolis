@@ -37,6 +37,8 @@ public sealed class ValidadorSeleccionDulceria : IValidadorSeleccionDulceria
             var cantidad = regla.Opciones.Count(o => ids.Contains(o.OpcionId));
             return cantidad < regla.Min || cantidad > maximo;
         }
+        if (!producto.Disponible || opciones.Any(o => !o.Disponible))
+            throw new ConflictoCompra("Producto no disponible con las opciones elegidas en este complejo.");
         if (opciones.Length != seleccion.Length || producto.Reglas.Any(FueraDeRango))
             throw new ConflictoCompra("Revisa las opciones de " + producto.NombreProducto + ".");
         return opciones;

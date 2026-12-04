@@ -21,6 +21,12 @@ public sealed class NormalizadorEtiquetasPasoHandler : INormalizadorCatalogoHand
     private static string Accion(ReglaDto regla)
     {
         if (regla.Titulo is "TIPO DE HOT DOG" or "SELECCIONA EL TAMAÑO" or "SELECCIONA LA PREPARACIÓN") return regla.Titulo;
+        if (regla.GrupoTitulo?.StartsWith("ICEE", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            if (regla.Titulo.Contains("primera mitad", StringComparison.OrdinalIgnoreCase)) return "ELIGE EL SABOR DE LA PRIMERA MITAD";
+            if (regla.Titulo.Contains("segunda mitad", StringComparison.OrdinalIgnoreCase)) return "ELIGE EL SABOR DE LA SEGUNDA MITAD";
+            if (regla.Titulo == "ELIGE TUS TOPPINGS") return regla.Titulo;
+        }
         if (regla.TipoModificador == "ingredient" && regla.Opciones.Any(o => o.Nombre.Contains("hielo", StringComparison.OrdinalIgnoreCase)))
             return "CANTIDAD DE HIELOS";
         var bebidaOPalomitas = regla.BloquePalomitas.HasValue || NormalizadorCombosHandler.EsBebida(regla);

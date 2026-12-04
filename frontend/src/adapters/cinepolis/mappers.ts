@@ -337,7 +337,8 @@ export function unitPriceCents(product: D.ProductoDto, optionIds: number[]): num
       if (!optionIds.includes(option.opcionId)) continue
       if (option.precioVariante != null) base = cents(option.precioVariante)
       else {
-        const extra = cents(option.extra)
+        const selectedPrice = optionIds.map(id => option.extrasPorOpcion?.[id]).find(amount => amount !== undefined)
+        const extra = cents(selectedPrice ?? option.extra)
         charge = popcornFlavors(rule) ? Math.max(charge ?? extra, extra) : (charge ?? 0) + extra
       }
     }
@@ -377,7 +378,8 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
     structure: dto.estructura,
     basePriceCents: base,
     imageUrl: imageUrl(dto.imagenUrl),
-    available: dto.catalogoId != null && dto.precio != null && rules.every(rule => rule.opciones.length >= rule.min),
+    available: dto.disponible !== false && dto.catalogoId != null && dto.precio != null &&
+      rules.every(rule => rule.opciones.filter(option => option.disponible !== false).length >= rule.min),
     requiresTicketCode: false,
     rules: rules.map(rule => ({
       id: String(rule.reglaId),
@@ -395,8 +397,10 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
         name: option.nombre,
         // Una variante reemplaza el precio de portada; se muestra como diferencia.
         extraCents: option.precioVariante != null ? cents(option.precioVariante) - base : cents(option.extra),
-        isDefault: false,
-        available: true,
+        ...(option.extrasPorOpcion ? { extraCentsByOption: Object.fromEntries(
+          Object.entries(option.extrasPorOpcion).map(([id, amount]) => [id, cents(amount)])) } : {}),
+        isDefault: option.esPredeterminada === true,
+        available: option.disponible !== false,
         imageUrl: option.imagenUrl ?? null
       }))
     }))

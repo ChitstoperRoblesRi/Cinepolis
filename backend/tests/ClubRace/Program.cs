@@ -7,6 +7,11 @@ using Microsoft.AspNetCore.DataProtection;
 
 PruebasDulceria.Ejecutar();
 if (args is ["--solo-dulceria"]) return;
+if (args is ["--catalogo-lectura", var config, var complejo])
+{
+    await PruebaCatalogoLectura.Verificar(config, int.Parse(complejo));
+    return;
+}
 
 // Fixed throwaway endpoint. Never take the application's connection string.
 var cs = new NpgsqlConnectionStringBuilder {

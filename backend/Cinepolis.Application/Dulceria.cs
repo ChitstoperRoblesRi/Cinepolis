@@ -5,7 +5,17 @@ namespace Cinepolis.Application;
 /// <summary>Identidad y nombre de una categoría de dulcería.</summary>
 public sealed record CategoriaDto(int CategoriaId, string NombreCategoria);
 /// <summary>Opción seleccionable, ajuste de precio del catálogo e ícono (modificador_opcion.imagen_url).</summary>
-public sealed record OpcionDto(int OpcionId, string Nombre, decimal Extra, decimal? PrecioVariante, string? ImagenUrl = null);
+public sealed record OpcionDto(int OpcionId, string Nombre, decimal Extra, decimal? PrecioVariante, string? ImagenUrl = null,
+    bool Disponible = true, bool EsPredeterminada = false, IReadOnlyDictionary<int, decimal>? ExtrasPorOpcion = null)
+{
+    public decimal ExtraAplicable(IReadOnlySet<int> seleccion)
+    {
+        if (ExtrasPorOpcion is not null)
+            foreach (var (id, importe) in ExtrasPorOpcion)
+                if (seleccion.Contains(id)) return importe;
+        return Extra;
+    }
+}
 /// <summary>Límites de selección y opciones de un componente.</summary>
 public sealed record ReglaDto(int ReglaId, string Titulo, int Min, int Max, OpcionDto[] Opciones,
     string? GrupoTitulo, string TipoModificador, int? BloquePalomitas = null,
@@ -15,7 +25,7 @@ public sealed record ReglaDto(int ReglaId, string Titulo, int Min, int Max, Opci
 }
 /// <summary>Presentación de dulcería y reglas aplicables en su catálogo.</summary>
 public sealed record ProductoDto(int ProductoId, int CategoriaId, string NombreProducto, string Estructura,
-    string? Descripcion, string? ImagenUrl, int? CatalogoId, decimal? Precio, ReglaDto[] Reglas);
+    string? Descripcion, string? ImagenUrl, int? CatalogoId, decimal? Precio, ReglaDto[] Reglas, bool Disponible = true);
 /// <summary>Productos y combos agrupados por categoría.</summary>
 public sealed record CategoriaDulceriaDto(int CategoriaId, string NombreCategoria,
     IReadOnlyList<ProductoDto> Productos, IReadOnlyList<ProductoDto> Combos);

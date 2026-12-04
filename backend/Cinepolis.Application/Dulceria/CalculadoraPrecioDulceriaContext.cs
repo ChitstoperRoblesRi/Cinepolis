@@ -29,7 +29,7 @@ public sealed class CalculadoraPrecioDulceriaContext(IEnumerable<IPrecioDulceria
         {
             var grupo = new GrupoPrecio(producto.Estructura == "combo",
                 regla.SaboresPalomitas,
-                regla.Opciones.Where(o => ids.Contains(o.OpcionId)).Select(o => o.Extra).ToArray());
+                regla.Opciones.Where(o => ids.Contains(o.OpcionId)).Select(o => o.ExtraAplicable(ids)).ToArray());
             precio += Resolver(grupo).Diferencial(grupo);
         }
         return precio;

@@ -11,9 +11,9 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
     CalculadoraPrecioDulceriaContext calculadora, DisponibilidadDulceriaWeb? web = null) : IDulceriaCatalogoRepository
 {
     private sealed record Fila(int ProductoId, int CategoriaId, string NombreProducto, string Estructura,
-        string? Descripcion, string? ImagenUrl, int? CatalogoId, decimal? Precio, string Reglas, string? SkuProducto, bool EsCombo);
+        string? Descripcion, string? ImagenUrl, int? CatalogoId, decimal? Precio, string Reglas, string? SkuProducto, bool EsCombo, bool Disponible);
     private sealed record OpcionCatalogo(int OpcionId, string Sku, string Nombre, PrecioOpcionCatalogo Importe,
-        bool PrecioVariante, string? ImagenUrl = null);
+        bool PrecioVariante, bool Disponible, string? ImagenUrl = null);
     private sealed record ReglaCatalogo(int ReglaId, string Titulo, int Min, int Max, OpcionCatalogo[] Opciones,
         string? GrupoTitulo, string TipoModificador, int? BloquePalomitas);
 
@@ -50,7 +50,8 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
                 ) variantes WHERE precio_actual > 0 GROUP BY catalogo_id, sku
             )
             SELECT p.producto_id, p.categoria_id, p.nombre_producto, p.estructura, p.descripcion, p.imagen_url,
-                cat.catalogo_id, cat.precio_actual AS precio, coalesce(reglas.lista, '[]')::text AS reglas, p.api_id AS sku_producto, tipo.es_combo
+                cat.catalogo_id, cat.precio_actual AS precio, coalesce(reglas.lista, '[]')::text AS reglas, p.api_id AS sku_producto, tipo.es_combo,
+                coalesce(cat.disponibilidad, false) AS disponible
             FROM public.producto_dulceria p
             JOIN public.categoria_dulceria categoria USING (categoria_id)
             CROSS JOIN LATERAL (SELECT categoria.nombre_categoria = @CategoriaCombos
@@ -58,18 +59,24 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
                 OR categoria.nombre_categoria ILIKE @Compartir AS es_combo,
                 p.nombre_producto ILIKE @Maxicombo OR categoria.nombre_categoria ILIKE @Compartir AS es_maxicombo) tipo
             LEFT JOIN LATERAL (
-                SELECT d.catalogo_id, d.precio_actual FROM public.detalle_catalogo d
+                SELECT d.catalogo_id, d.precio_actual, d.disponibilidad FROM public.detalle_catalogo d
                 JOIN public.catalogo_complejo c USING (catalogo_id)
-                WHERE c.complejo_id = @ComplejoId AND d.producto_id = p.producto_id AND d.disponibilidad
+                WHERE c.complejo_id = @ComplejoId AND d.producto_id = p.producto_id
                   AND (@CatalogoId::int IS NULL OR c.catalogo_id = @CatalogoId)
-                ORDER BY d.precio_actual, d.catalogo_id LIMIT 1
+                ORDER BY d.disponibilidad DESC, d.precio_actual, d.catalogo_id LIMIT 1
             ) cat ON true
             LEFT JOIN LATERAL (
                 WITH catalogadas AS (
-                    SELECT r.*, o.opcion_id, o.api_id_opcion, o.nombre_opcion, o.es_default, o.imagen_url AS imagen_opcion, m.activo,
+                    SELECT r.*, o.opcion_id, o.api_id_opcion, o.nombre_opcion, o.es_default,
+                        coalesce(nullif(trim(o.imagen_url), ''), fotos.imagen_url) AS imagen_opcion, m.activo,
                         d.precio_actual, m.precio_extra, individual.base_incluida
                     FROM public.modificador_regla r
                     JOIN public.modificador_opcion o USING (regla_id)
+                    LEFT JOIN (
+                        SELECT api_id_opcion, min(trim(imagen_url)) AS imagen_url FROM public.modificador_opcion
+                        WHERE nullif(trim(imagen_url), '') IS NOT NULL GROUP BY api_id_opcion
+                        HAVING count(DISTINCT trim(imagen_url)) = 1
+                    ) fotos USING (api_id_opcion)
                     JOIN public.disponibilidad_modificador m ON m.opcion_id = o.opcion_id
                     JOIN public.detalle_catalogo d ON d.catalogo_id = m.catalogo_id AND d.producto_id = r.producto_id
                     LEFT JOIN precios_individuales individual ON individual.catalogo_id = m.catalogo_id
@@ -144,8 +151,8 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
                             'NombreOrigen', nombre_opcion, 'OpcionIncluidaCombo', tipo.es_combo AND min_items > 0,
                             'VarianteHelado', eleccion_unica AND unica_obligatoria AND categoria.nombre_categoria = @CategoriaHelados),
                         'PrecioVariante', NOT tipo.es_combo AND eleccion_unica AND unica_obligatoria,
-                        'ImagenUrl', imagen_opcion
-                    ) ORDER BY opcion_id) FILTER (WHERE activo), '[]') AS opciones
+                        'ImagenUrl', imagen_opcion, 'Disponible', activo
+                    ) ORDER BY opcion_id), '[]') AS opciones
                     FROM clasificadas GROUP BY grupo_id
                 )
                 SELECT jsonb_agg(jsonb_build_object('ReglaId', r.regla_id, 'Titulo', r.titulo_regla,
@@ -190,10 +197,10 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
             r.Opciones.Select(o =>
             {
                 var extra = calculadora.Diferencial(o.Importe);
-                return new OpcionDto(o.OpcionId, o.Nombre, extra, o.PrecioVariante ? o.Importe.PrecioCatalogo + extra : null, o.ImagenUrl);
+                return new OpcionDto(o.OpcionId, o.Nombre, extra, o.PrecioVariante ? o.Importe.PrecioCatalogo + extra : null, o.ImagenUrl, o.Disponible);
             }).ToArray(), r.GrupoTitulo, r.TipoModificador, r.BloquePalomitas)).ToArray();
         var producto = new ProductoDto(fila.ProductoId, fila.CategoriaId, fila.NombreProducto, fila.Estructura,
-            fila.Descripcion, fila.ImagenUrl, fila.CatalogoId, fila.Precio, reglas);
+            fila.Descripcion, fila.ImagenUrl, fila.CatalogoId, fila.Precio, reglas, fila.Disponible);
         var claves = origen.SelectMany(r => r.Opciones).ToDictionary(o => o.OpcionId, o => o.Sku);
         return normalizador.Normalizar(producto, new(fila.SkuProducto, fila.EsCombo, claves));
     }

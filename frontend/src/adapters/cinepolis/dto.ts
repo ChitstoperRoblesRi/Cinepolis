@@ -90,9 +90,10 @@ export interface DetallePeliculaDto {
   formatos: FormatoDto[]
 }
 
-export interface Opcion { opcionId: number; nombre: string; extra: number; precioVariante: number | null; imagenUrl?: string | null }
+export interface Opcion { opcionId: number; nombre: string; extra: number; precioVariante: number | null; imagenUrl?: string | null; disponible?: boolean; esPredeterminada?: boolean; extrasPorOpcion?: Record<string, number> | null }
 export interface Regla { reglaId: number; titulo: string; grupoTitulo: string | null; tipoModificador: string; bloquePalomitas: number | null; saboresPalomitas?: boolean; maximosPorTamano?: Record<number, number> | null; min: number; max: number; opciones: Opcion[] }
 export interface ProductoDto {
+  disponible?: boolean
   catalogoId: number | null
   precio: number | null
   reglas: Regla[]

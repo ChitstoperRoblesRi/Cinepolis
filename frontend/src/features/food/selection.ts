@@ -2,7 +2,7 @@
  * Reglas de personalización en la interfaz: solo guían al cliente.
  * El servidor vuelve a validar mínimos, máximos y opciones, y calcula el precio.
  */
-import type { ItemSelection, ModifierRule, Product } from '@/domain/models'
+import type { ItemSelection, ModifierOption, ModifierRule, Product } from '@/domain/models'
 import type { Cents } from '@/shared/lib/money'
 import { normalizeText } from '@/shared/lib/text'
 
@@ -54,15 +54,28 @@ export function maxFor(product: Product, rule: ModifierRule, choices: Choices): 
 
 /** Quita lo que sobra cuando un cambio (por ejemplo de tamaño) baja el máximo de otra regla. */
 export function fitChoices(product: Product, choices: Choices): Choices {
-  return Object.fromEntries(Object.entries(choices).map(([ruleId, ids]) => {
-    const rule = product.rules.find(item => item.id === ruleId)
-    return [ruleId, rule ? ids.slice(0, maxFor(product, rule, choices)) : ids]
-  }))
+  const current = Object.fromEntries(product.rules.map(rule => [rule.id, (choices[rule.id] ?? [])
+    .filter(id => rule.options.some(option => option.id === id && option.available))]))
+  return Object.fromEntries(product.rules.map(rule => [rule.id, current[rule.id]!.slice(0, maxFor(product, rule, current))]))
+}
+
+/** Cambiar de canasta restablece exclusivamente los sabores vinculados a ese tamaño por la API. */
+export function changeChoices(product: Product, choices: Choices, rule: ModifierRule, ids: string[]): Choices {
+  const next = { ...choices, [rule.id]: ids }
+  if (rule.kind === 'size' && ids.length === 1 && choices[rule.id]?.[0] !== ids[0]) {
+    for (const flavor of product.rules) {
+      if (flavor.kind !== 'flavor' || flavor.maxByOption?.[ids[0]!] === undefined) continue
+      const butter = flavor.options.find(o => o.available && normalizeText(o.name).trim() === 'mantequilla')
+      next[flavor.id] = butter ? [butter.id] : []
+    }
+  }
+  return fitChoices(product, next)
 }
 
 export function ruleProblem(rule: ModifierRule, picked: string[], max = rule.max): string | null {
   if (picked.length < rule.min) return rule.min === 1 ? 'Elige una opción.' : `Elige al menos ${rule.min}.`
   if (picked.length > max) return `Elige como máximo ${max}.`
+  if (picked.some(id => !rule.options.some(option => option.id === id && option.available))) return 'Elige una opción disponible.'
   return null
 }
 
@@ -71,12 +84,17 @@ export function isComplete(product: Product, choices: Choices): boolean {
 }
 
 /** Estimación para mostrar. Al repartir sabores no hay cargo extra, igual que en el servidor. */
+export function optionExtraCents(option: ModifierOption, selectedIds: string[]): Cents {
+  return selectedIds.map(id => option.extraCentsByOption?.[id]).find(amount => amount !== undefined) ?? option.extraCents
+}
+
 export function estimateCents(product: Product, choices: Choices): Cents {
+  const selectedIds = Object.values(choices).flat()
   return product.basePriceCents + product.rules.reduce((sum, rule) => {
     const picked = rule.options.filter(option => (choices[rule.id] ?? []).includes(option.id))
     if (rule.allowSplit && picked.length > 1) return sum
-    if (rule.chargeHighest) return sum + Math.max(0, ...picked.map(option => option.extraCents))
-    return sum + picked.reduce((total, option) => total + option.extraCents, 0)
+    if (rule.chargeHighest) return sum + Math.max(0, ...picked.map(option => optionExtraCents(option, selectedIds)))
+    return sum + picked.reduce((total, option) => total + optionExtraCents(option, selectedIds), 0)
   }, 0)
 }
 

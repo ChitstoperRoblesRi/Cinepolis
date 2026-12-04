@@ -182,6 +182,7 @@ export interface ModifierOption {
   id: Id
   name: string
   extraCents: Cents
+  extraCentsByOption?: Record<Id, Cents>
   isDefault: boolean
   available: boolean
   /** Ícono de la opción (modificador_opcion.imagen_url); sin él solo se muestra el nombre. */

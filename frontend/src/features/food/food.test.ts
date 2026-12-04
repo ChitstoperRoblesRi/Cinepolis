@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Product } from '@/domain/models'
 import { createCartStore, type CartLine, type CartState } from '@/app/stores/cart'
-import { defaultChoices, describe as describeChoices, estimateCents, fitChoices, isComplete, maxFor, ruleProblem, toSelection } from './selection'
+import { changeChoices, defaultChoices, describe as describeChoices, estimateCents, fitChoices, isComplete, maxFor, ruleProblem, toSelection } from './selection'
 
 const option = (id: string, extraCents = 0, isDefault = false, available = true) => ({ id, name: id, extraCents, isDefault, available })
 
@@ -108,5 +108,21 @@ describe('límite de opciones según otra elección', () => {
   })
   it('cobra solo el sabor más caro', () => {
     expect(estimateCents(product, { tam: ['llevar'], sab: ['b', 'c'] })).toBe(11500)
+  })
+  it.each([['jumbo', 'llevar'], ['llevar', 'jumbo']])('al cambiar de %s a %s vuelve solo a mantequilla', (from, to) => {
+    const flavor = { ...product.rules[1]!, options: [...product.rules[1]!.options, option('mantequilla')] }
+    const combo = { ...product, rules: [product.rules[0]!, flavor,
+      { ...flavor, id: 'otra', maxByOption: { jumbo2: 2 }, options: [option('queso')] }] }
+    const before = { tam: [from], sab: ['b', 'c'], otra: ['queso'] }
+    expect(changeChoices(combo, before, combo.rules[0]!, [to])).toEqual({ tam: [to], sab: ['mantequilla'], otra: ['queso'] })
+    expect(changeChoices(combo, before, combo.rules[0]!, [from])).toEqual(before)
+  })
+  it('si la mantequilla se agotó exige una nueva selección y no añade un sabor con recargo', () => {
+    const combo = { ...product, rules: [product.rules[0]!, { ...product.rules[1]!, options: [
+      { ...option('mantequilla'), available: false }, option('caramelo', 1000)] }] }
+    const changed = changeChoices(combo, { tam: ['llevar'], sab: ['caramelo'] }, combo.rules[0]!, ['jumbo'])
+    expect(changed.sab).toEqual([])
+    expect(isComplete(combo, changed)).toBe(false)
+    expect(isComplete(combo, { ...changed, sab: ['mantequilla'] })).toBe(false)
   })
 })

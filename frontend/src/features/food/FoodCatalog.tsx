@@ -66,7 +66,7 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
     else setCustomizing(product)
   }
 
-  const available = (products.data ?? []).filter(product => !inCategories(product.category, excludeCategories))
+  const available = (products.data ?? []).filter(product => product.available && !inCategories(product.category, excludeCategories))
   const seen = new Map<string, { label: string; count: number }>()
   for (const product of available) {
     const entry = seen.get(product.category.code) ?? { label: product.category.name, count: 0 }

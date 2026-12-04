@@ -1,0 +1,33 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import type { Product } from '@/domain/models'
+import FoodCatalog from './FoodCatalog'
+
+const products: Product[] = []
+vi.mock('@/app/queries', () => ({
+  useProducts: () => ({ data: products, isPending: false }),
+  useProductsIn: () => ({ products, isPending: false })
+}))
+afterEach(cleanup)
+
+it('oculta las tarjetas agotadas y reserva las opciones agotadas para el interior de los combos', () => {
+  const individual: Product = {
+    id: '1', name: 'Palomitas', category: { code: '2', name: 'Clásicos' }, structure: 'combo',
+    description: '', basePriceCents: 10000, available: true, requiresTicketCode: false,
+    rules: [{ id: 'sabor', title: 'Sabor', kind: 'flavor', min: 1, max: 1, allowSplit: false,
+      options: ['Mantequilla', 'Caramelo'].map((name, i) =>
+        ({ id: String(i), name, available: i === 0, isDefault: false, extraCents: 0 })) }]
+  }
+  products.splice(0, products.length, individual, { ...individual, id: '2', name: 'Combo Cuates' },
+    { ...individual, id: '3', name: 'Combo Nachos', available: false })
+  const ui = render(<FoodCatalog complexId="6" category="todas" onCategory={vi.fn()} onAdd={vi.fn()} />)
+  expect(ui.queryByText('Combo Nachos')).toBeNull()
+  expect(ui.getByRole('button', { name: /Todo\s+2/ })).toBeTruthy()
+  fireEvent.click(ui.getByRole('button', { name: 'Agregar Palomitas' }))
+  expect(ui.queryByText('Caramelo')).toBeNull()
+  expect(ui.getByRole('radio', { name: 'Mantequilla' })).toBeTruthy()
+  fireEvent.click(ui.getByRole('button', { name: 'Cerrar' }))
+  fireEvent.click(ui.getByRole('button', { name: 'Agregar Combo Cuates' }))
+  const flavor = ui.getByRole('radio', { name: /Caramelo.*Agotado/ }) as HTMLInputElement
+  expect(flavor.disabled).toBe(true)
+})
