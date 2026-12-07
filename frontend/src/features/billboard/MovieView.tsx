@@ -7,7 +7,7 @@ import FilterButton from './FilterButton'
 import TrailerDialog from './TrailerDialog'
 import UpcomingRow from './UpcomingRow'
 import { castOf } from './SynopsisDialog'
-import { matchesFilters, useQueryParam, useScreeningFilters } from './filters'
+import { matchesFilters, useScreeningFilters } from './filters'
 import { useScheduleDays } from './dates'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
@@ -30,19 +30,12 @@ export default function MovieView() {
   const movie = useMovie(slug)
   const movieId = movie.data?.id
   const dates = useScreeningDates(movieId, selectedComplexIds)
-  const { today, days, timeZone } = useScheduleDays(dates.data)
-  const [date, setDate] = useQueryParam('fecha', today)
+  const { today, days, timeZone, date, setDate } = useScheduleDays(dates.data)
   const screenings = useScreenings(selectedComplexIds, date, movieId)
   const filterState = useScreeningFilters()
   const shown = (screenings.data ?? []).filter(item => matchesFilters(item, filterState.filters, timeZone))
   const hasComplexes = selectedComplexIds.length > 0
   const [trailerOpen, setTrailerOpen] = useState(false)
-
-  // Si el día elegido no tiene funciones, se salta al primero disponible.
-  useEffect(() => {
-    const available = dates.data
-    if (available?.length && !available.includes(date)) setDate(available[0]!)
-  }, [dates.data, date, setDate])
 
   const title = movie.data?.title
   useEffect(() => {
@@ -144,7 +137,7 @@ export default function MovieView() {
                   <DateStrip value={date} onChange={setDate} days={days} today={today} available={dates.data ?? []} />
                   <FilterButton screenings={screenings.data ?? []} timeZone={timeZone} state={filterState} />
                 </div>
-                <StateView loading={screenings.isPending} error={screenings.error} empty={!shown.length} skeleton="rows"
+                <StateView loading={screenings.isPending || screenings.isPlaceholderData} error={screenings.error} empty={!shown.length} skeleton="rows"
                   emptyTitle={filterState.activeCount && screenings.data?.length ? 'Ninguna función cumple estos filtros' : 'No quedan funciones este día'}
                   emptyText={filterState.activeCount && screenings.data?.length ? 'Desmarca algún filtro o prueba con otra fecha.' : undefined}
                   onRetry={() => void screenings.refetch()}>

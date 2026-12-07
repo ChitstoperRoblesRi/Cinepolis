@@ -227,7 +227,7 @@ internal static class ComposicionCombo
             .Select(o => !refresco ? o : datos.SkuOpciones.GetValueOrDefault(o.OpcionId) switch
             {
                 _ when r.TipoModificador == "size" && Regex.IsMatch(descripcion, @"refrescos? (?:tamano )?medianos?\b") &&
-                    Clave(o.Nombre) is "jumbo" or "refresco" => o with { Nombre = "Mediano" },
+                    Clave(o.Nombre) is "jumbo" or "refresco" or "seleccion bebidas cb ref jumbo" => o with { Nombre = "Mediano" },
                 "17329" => o with { Nombre = "Coca-Cola® Zero Azúcar" }, "26560" => o with { Nombre = "Del Valle Frut®" },
                 "19211" => o with { Nombre = "Manzana" }, "275" when r.TipoModificador == "flavor" => o with { Nombre = "Agua Ciel® 1 lt" },
                 "4334" or "18793" when r.TipoModificador == "flavor" => o with { Nombre = "Agua Ciel® 1.2 L" },
@@ -258,9 +258,8 @@ internal static class ComposicionCombo
                         "14212" => "Chico", "21213" => "M&M's®", "8138" => "Oreo®",
                         "17866" => "ICEE Grande Frambuesa Azul", _ => opcion.Nombre
                     },
-                    Extra = sku is "23534" or "23223" ? 5m : 0m,
-                    PrecioVariante = null,
-                    EsPredeterminada = sku == "18670"
+                    Extra = sku is "23534" or "23223" ? opcion.Extra : 0m,
+                    PrecioVariante = null
                 };
             })
             .OrderBy(opcion =>

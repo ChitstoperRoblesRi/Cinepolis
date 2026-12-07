@@ -366,6 +366,29 @@ function isIceRule(rule: D.Regla) {
   return ICE.test(`${rule.titulo} ${rule.grupoTitulo ?? ''}`) || (rule.opciones.length > 0 && rule.opciones.every(option => ICE.test(option.nombre)))
 }
 
+function modifierTitle(rule: D.Regla, productName: string): string {
+  const group = rule.grupoTitulo?.trim().replace(
+    /^(?:selecciona(?:r)?|elige|personalizar)\s+(?:(?:el sabor|el tama[ñn]o|la preparaci[óo]n)\s+de\s+)?(?:(?:tus?|el|las?)\s+)?/i, ''
+  )
+  const name = group && group !== rule.titulo ? group.charAt(0).toLocaleUpperCase('es-MX') + group.slice(1) : productName
+  const rawTitle = rule.titulo.trim()
+  const title = normalizeText(rawTitle)
+  let action: string
+  if (isIceRule(rule)) action = 'SELECCIONA LA CANTIDAD DE HIELO'
+  else if (title.includes('primera mitad')) action = 'SELECCIONA EL SABOR DE LA PRIMERA MITAD'
+  else if (title.includes('segunda mitad')) action = 'SELECCIONA EL SABOR DE LA SEGUNDA MITAD'
+  else if (title.includes('preparacion')) action = 'SELECCIONA LA PREPARACIÓN'
+  else if (title === 'tipo de hot dog') action = 'SELECCIONA EL TIPO DE HOT DOG'
+  else if (title.includes('topping')) action = 'SELECCIONA TUS TOPPINGS'
+  else if (rule.tipoModificador === 'size' || /\btamano\b/.test(title)) action = 'SELECCIONA EL TAMAÑO'
+  else if (rule.tipoModificador === 'flavor' || rule.tipoModificador === 'popcorn') action = 'SELECCIONA EL SABOR'
+  else if (rule.tipoModificador === 'extra') action = 'SELECCIONA TUS EXTRAS'
+  else if (/^(?:selecciona|elige)\s+\S/i.test(rawTitle))
+    action = rawTitle.replace(/^elige\b/i, 'selecciona').toLocaleUpperCase('es-MX')
+  else action = 'SELECCIONA TU OPCIÓN'
+  return `${name}: ${action}`
+}
+
 export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto): Product {
   const base = cents(dto.precio ?? 0)
   const seen = new Set<number>()
@@ -383,7 +406,7 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
     requiresTicketCode: false,
     rules: rules.map(rule => ({
       id: String(rule.reglaId),
-      title: rule.grupoTitulo && rule.grupoTitulo !== rule.titulo ? `${rule.grupoTitulo}: ${rule.titulo}` : rule.titulo,
+      title: modifierTitle(rule, dto.nombreProducto),
       kind: RULE_KINDS[rule.tipoModificador] ?? 'choice',
       // El hielo nunca es obligatorio, aunque el catálogo lo marque con mínimo (de feature-mejoras-back).
       min: isIceRule(rule) ? 0 : rule.min,

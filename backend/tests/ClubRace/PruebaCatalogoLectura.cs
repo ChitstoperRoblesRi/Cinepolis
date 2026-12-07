@@ -35,6 +35,42 @@ internal static class PruebaCatalogoLectura
             .ToDictionary(s => (s.CatalogoId, s.ProductoId, s.OpcionId), s => s.Activo);
         foreach (var p in productos)
         {
+            if (complejo == 6 && p.ProductoId == 6691)
+            {
+                var sabores = p.Reglas.Where(r => r.TipoModificador == "flavor").ToArray();
+                if (sabores.Length != 1 || sabores[0].Min != 1 || sabores[0].Max != 1 ||
+                    !sabores[0].Opciones.Any(o => o.Nombre.Contains("Doritos", StringComparison.OrdinalIgnoreCase)))
+                    throw new Exception("Nachos debe ofrecer un único selector obligatorio de sabor.");
+            }
+            if (complejo == 6 && p.ProductoId is 6685 or 6733)
+            {
+                var tamanos = p.Reglas.Single(r => r.TipoModificador == "size").Opciones;
+                if (p.ProductoId == 6685 &&
+                    (tamanos.Single(o => o.EsPredeterminada).Nombre != "Jumbo" ||
+                     p.Precio + tamanos.Single(o => o.Nombre == "Jumbo").Extra != 98m ||
+                     p.Precio + tamanos.Single(o => o.Nombre == "Chico").Extra != 75m ||
+                     p.Reglas.Count(r => r.Titulo == "Cantidad de hielo" && r.Min == 0 && r.Max == 1) != 1 ||
+                     p.Reglas.Count(r => r.TipoModificador == "ingredient" &&
+                         r.Opciones.Any(o => o.Nombre.Contains("hielo", StringComparison.OrdinalIgnoreCase))) != 1))
+                    throw new Exception("Refresco debe ofrecer Jumbo por defecto, Chico a $75 y un solo grupo de hielo.");
+                if (p.ProductoId == 6733 &&
+                    (p.Precio + tamanos.Single(o => o.Nombre.Equals("600 ml", StringComparison.OrdinalIgnoreCase)).Extra != 37m ||
+                     p.Precio + tamanos.Single(o => o.Nombre == "Agua Ciel® 1 lt").Extra != 40m))
+                    throw new Exception("Los precios del agua de 600 ml y de 1 litro son incorrectos.");
+            }
+            if (complejo == 6 && p.ProductoId == 6722)
+            {
+                var mitades = p.Reglas.Where(r => r.TipoModificador == "flavor").ToArray();
+                if (mitades.Length != 2 || !mitades[0].Titulo.Contains("primera mitad") ||
+                    !mitades[1].Titulo.Contains("segunda mitad") ||
+                    !mitades[0].Opciones.Select(o => (o.Nombre, o.Disponible)).ToHashSet()
+                        .SetEquals(mitades[1].Opciones.Select(o => (o.Nombre, o.Disponible))))
+                    throw new Exception("El ICEE de Acaya debe ofrecer dos mitades con el mismo surtido.");
+            }
+            if (complejo == 6 && p.ProductoId == 11623 &&
+                (p.Reglas.Single(r => r.TipoModificador == "size").Opciones.Length != 2 ||
+                    p.Reglas.Single(r => r.TipoModificador == "flavor").Opciones.Length != 4))
+                throw new Exception("El Hot Dog Individual debe separar tamaño y preparación.");
             if (complejo == 6 && p.ProductoId == 6720)
             {
                 var reglas = p.Reglas.Where(r => r.GrupoTitulo == "Nachos").ToArray();
@@ -80,9 +116,18 @@ internal static class PruebaCatalogoLectura
                     || tradicional.ImagenUrl?.EndsWith("/salchicha_icon.png", StringComparison.Ordinal) != true)
                     throw new Exception("El Combo Clásico debe mostrar Para llevar y las imágenes del tipo y del sabor del hot dog.");
             }
-            foreach (var o in p.Reglas.SelectMany(r => r.Opciones).Where(o => o.OpcionId > 0))
-                if (!inventario.TryGetValue((p.CatalogoId!.Value, p.ProductoId, o.OpcionId), out var activo) || activo != o.Disponible)
-                    throw new Exception($"La opción {o.OpcionId} no corresponde al inventario de {p.NombreProducto}.");
+            foreach (var r in p.Reglas)
+            foreach (var o in r.Opciones.Where(o => o.OpcionId > 0))
+            {
+                if (inventario.TryGetValue((p.CatalogoId!.Value, p.ProductoId, o.OpcionId), out var activo) &&
+                    activo == o.Disponible) continue;
+                if (p.ProductoId == 6722 && r.Titulo.Contains("segunda mitad") &&
+                    p.Reglas.Where(primera => primera.Titulo.Contains("primera mitad")).SelectMany(primera => primera.Opciones)
+                        .Any(sabor => sabor.Nombre == o.Nombre &&
+                            inventario.TryGetValue((p.CatalogoId.Value, p.ProductoId, sabor.OpcionId), out var activoOriginal) &&
+                            activoOriginal == o.Disponible)) continue;
+                throw new Exception($"La opción {o.OpcionId} no corresponde al inventario de {p.NombreProducto}.");
+            }
             var ids = p.Reglas.SelectMany(r => r.Opciones).Select(o => o.OpcionId).ToArray();
             if (ids.Length != ids.Distinct().Count()) throw new Exception("Opción duplicada en " + p.NombreProducto);
             if (!p.NombreProducto.Contains("combo", StringComparison.OrdinalIgnoreCase)) continue;
@@ -96,10 +141,9 @@ internal static class PruebaCatalogoLectura
                 if (complejo == 6 && p.ProductoId is 6729 or 6671 or 6690)
                 {
                     var opciones = p.Reglas.Single(r => r.GrupoTitulo == "Producto personalizado" && r.TipoModificador == "flavor").Opciones;
-                    var disponibles = opciones.Where(o => o.Disponible).ToArray();
-                    if (disponibles.Length < 4 || !disponibles[0].EsPredeterminada ||
-                        !disponibles[1].Nombre.Contains("Cereza") || !disponibles[2].Nombre.Contains("Frambuesa Azul") ||
-                        !disponibles.Any(o => o.Nombre == "Chico") ||
+                    if (opciones.Length < 4 || !opciones[0].EsPredeterminada ||
+                        !opciones[1].Nombre.Contains("Cereza") || !opciones[2].Nombre.Contains("Frambuesa Azul") ||
+                        !opciones.Any(o => o.Nombre == "Chico") ||
                         opciones.Any(o => o.Extra != (o.Nombre.Contains("Fuze Tea", StringComparison.OrdinalIgnoreCase) ? 5m : 0m)))
                         throw new Exception("Orden o recargos incorrectos en la selección personalizada.");
                 }

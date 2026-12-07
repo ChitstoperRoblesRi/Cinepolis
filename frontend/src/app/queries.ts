@@ -108,7 +108,8 @@ export function useScreeningDates(movieId: string | null | undefined, complexIds
   return useQuery({
     queryKey: keys.screeningDates(movieId ?? '*', complexIds),
     queryFn: ({ signal }) => catalog.listScreeningDates(movieId ?? null, complexIds, signal),
-    enabled: movieId !== undefined && complexIds.length > 0
+    enabled: movieId !== undefined && complexIds.length > 0,
+    refetchInterval: 60_000
   })
 }
 

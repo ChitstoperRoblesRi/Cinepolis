@@ -39,6 +39,10 @@ public sealed class NormalizadorCombosHandler : INormalizadorCatalogoHandler
     /// <inheritdoc/>
     public ProductoDto Normalizar(ProductoDto producto, DatosCatalogo datos)
     {
+        if (datos.SkuProducto == "29223") return SepararHotDogIndividual(producto);
+        if (datos.SkuProducto == "18972") return OrdenarIceeIndividual(producto);
+        if (datos.SkuProducto is "14089" or "14575") return NormalizarBebidaIndividual(producto, datos);
+
         var reglas = producto.Reglas.Select(r =>
         {
             var opciones = r.Opciones.Select(o =>
@@ -69,6 +73,77 @@ public sealed class NormalizadorCombosHandler : INormalizadorCatalogoHandler
         if (producto.NombreProducto.Contains("maxicombo", StringComparison.OrdinalIgnoreCase))
             reglas = reglas.GroupBy(r => r.GrupoTitulo).SelectMany(DesglosarHotDog);
         return producto with { Reglas = reglas.ToArray() };
+    }
+
+    private static ProductoDto NormalizarBebidaIndividual(ProductoDto producto, DatosCatalogo datos)
+    {
+        var esRefresco = datos.SkuProducto == "14089";
+        var skuPortada = esRefresco ? "14089" : "275";
+        string? Sku(OpcionDto opcion) => datos.SkuOpciones.GetValueOrDefault(opcion.OpcionId);
+
+        var gruposHielo = esRefresco ? producto.Reglas.Where(r => r.TipoModificador == "ingredient" &&
+            r.Opciones.Length > 0 && r.Opciones.All(o => o.Nombre.Contains("hielo", StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(r => r.Titulo.Contains("hielo", StringComparison.OrdinalIgnoreCase)).ToArray() : [];
+        var hielo = gruposHielo.FirstOrDefault();
+        var reglas = producto.Reglas.Where(r => !gruposHielo.Contains(r) || r == hielo).Select(r =>
+        {
+            if (r == hielo)
+                return r with { Titulo = "Cantidad de hielo", GrupoTitulo = null, Min = 0, Max = 1,
+                    Opciones = gruposHielo.SelectMany(g => g.Opciones).GroupBy(o => Sku(o) ?? o.Nombre)
+                        .Select(g => g.OrderByDescending(o => o.Disponible).First()).ToArray() };
+
+            var portada = r.TipoModificador == "size" ? r.Opciones.FirstOrDefault(o => Sku(o) == skuPortada) : null;
+            if (portada is null) return r;
+            return r with { Opciones = r.Opciones.Select(o => o with
+            {
+                Nombre = Sku(o) == skuPortada ? esRefresco ? "Jumbo" : "Agua Ciel® 1 lt" : o.Nombre,
+                Extra = o.Extra - portada.Extra,
+                PrecioVariante = null,
+                EsPredeterminada = Sku(o) == skuPortada
+            }).ToArray() };
+        }).ToArray();
+        return producto with { Reglas = reglas };
+    }
+
+    private static ProductoDto SepararHotDogIndividual(ProductoDto producto) => producto with
+    {
+        Reglas = producto.Reglas.SelectMany(regla =>
+        {
+            if (regla.TipoModificador != "flavor") return new[] { regla };
+            var tamanos = regla.Opciones.Where(EsTamanoHotDog).ToArray();
+            var preparaciones = regla.Opciones.Where(o => !EsTamanoHotDog(o)).ToArray();
+            if (tamanos.Length == 0 || preparaciones.Length == 0) return [regla];
+            return [
+                regla with { ReglaId = -regla.ReglaId, Titulo = "Selecciona el tamaño", GrupoTitulo = null,
+                    TipoModificador = "size", Opciones = tamanos.Select(o => o with { PrecioVariante = null }).ToArray() },
+                regla with { Titulo = "Elige la preparación", GrupoTitulo = null,
+                    Opciones = preparaciones.Select(o => o with { PrecioVariante = null }).ToArray() }
+            ];
+        }).ToArray()
+    };
+
+    private static bool EsTamanoHotDog(OpcionDto opcion) =>
+        opcion.Nombre.Equals("Chico", StringComparison.OrdinalIgnoreCase) ||
+        opcion.Nombre.Equals("Jumbo", StringComparison.OrdinalIgnoreCase);
+
+    private static ProductoDto OrdenarIceeIndividual(ProductoDto producto)
+    {
+        var tienePrimeraMitad = producto.Reglas.Any(r => r.Titulo.Contains("primera mitad", StringComparison.OrdinalIgnoreCase));
+        var tieneSegundaMitad = producto.Reglas.Any(r => r.Titulo.Contains("segunda mitad", StringComparison.OrdinalIgnoreCase));
+        return producto with
+        {
+            Reglas = producto.Reglas
+                .Where(r => !tienePrimeraMitad || !tieneSegundaMitad || !r.Titulo.Equals("Elige el sabor", StringComparison.OrdinalIgnoreCase))
+                .Select(r => r with
+                {
+                    GrupoTitulo = null,
+                    Titulo = tieneSegundaMitad && r.Titulo.Equals("Elige el sabor", StringComparison.OrdinalIgnoreCase)
+                        ? "Elige el sabor de la primera mitad" : r.Titulo,
+                    Opciones = r.TipoModificador == "size"
+                        ? r.Opciones.OrderBy(o => o.Nombre.Equals("Jumbo", StringComparison.OrdinalIgnoreCase)).ToArray()
+                        : r.Opciones
+                }).ToArray()
+        };
     }
 
     private static IEnumerable<ReglaDto> DesglosarHotDog(IGrouping<string?, ReglaDto> grupo)

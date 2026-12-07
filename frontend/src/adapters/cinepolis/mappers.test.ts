@@ -93,7 +93,8 @@ describe('adaptador de la API del equipo', () => {
       ]
     }, category)
     expect(product.rules[0]!.options[0]!.extraCents).toBe(2400)
-    expect(product.rules[1]).toMatchObject({ title: 'Palomitas: Sabor', max: 4, maxByOption: { '10': 2, '11': 4 }, chargeHighest: true })
+    expect(product.rules[0]?.title).toBe('Palomitas: SELECCIONA EL TAMAÑO')
+    expect(product.rules[1]).toMatchObject({ title: 'Palomitas: SELECCIONA EL SABOR', max: 4, maxByOption: { '10': 2, '11': 4 }, chargeHighest: true })
   })
 
   it('convierte el comprobante en compra confirmada', () => {

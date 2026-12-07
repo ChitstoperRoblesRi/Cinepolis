@@ -31,9 +31,7 @@ export default function BillboardView() {
   const navigate = useNavigate()
   const [, setParams] = useSearchParams()
   const available = useScreeningDates(null, selectedComplexIds)
-  const { today, days, timeZone } = useScheduleDays(available.data)
-
-  const [date, setDate] = useQueryParam('fecha', today)
+  const { today, days, timeZone, date, setDate } = useScheduleDays(available.data)
   const [category, setCategory] = useQueryParam('categoria', 'todas')
   const [view, setView] = useQueryParam('vista', 'lista')
   const [roomTypes, setRoomTypes] = useQueryList('sala')
@@ -91,7 +89,7 @@ export default function BillboardView() {
     setParams(next, { replace: true, preventScrollReset: true })
   }
   const pick = (screening: Screening) => { void navigate(`/compra/${screening.id}`) }
-  const loading = movies.isPending || (!comingSoon && screenings.isPending)
+  const loading = movies.isPending || (!comingSoon && (available.isLoading || screenings.isPending || screenings.isPlaceholderData))
   const error = movies.error ?? screenings.error
   function retry() {
     void movies.refetch()

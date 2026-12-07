@@ -5,9 +5,10 @@ import BaseDialog from '@/shared/ui/BaseDialog'
 import QuantityStepper from '@/shared/ui/QuantityStepper'
 import { formatMoney } from '@/shared/lib/money'
 import type { ModifierOption, ModifierRule, Product } from '@/domain/models'
-import { changeChoices, defaultChoices, describe, estimateCents, fitChoices, inCategories, isComplete, maxFor, optionExtraCents, ruleProblem, toSelection, type Choices } from './selection'
+import { changeChoices, defaultChoices, describe, estimateCents, fitChoices, inCategories, isComboProduct, isComplete, maxFor, ruleProblem, toSelection, type Choices } from './selection'
 import type { CartLine } from '@/app/stores/cart'
 import { cx } from '@/shared/lib/cx'
+import { normalizeText } from '@/shared/lib/text'
 import styles from './ProductCustomizer.module.css'
 
 interface Props {
@@ -36,11 +37,14 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
     }
   }
 
-  const selectedIds = Object.values(choices).flat()
   const unit = product ? estimateCents(product, choices) : 0
   const ready = product ? isComplete(product, choices) : false
   // La estructura importada también llama «combo» a individuales configurables como las palomitas.
-  const isCombo = product && (inCategories(product.category, ['combos', 'para compartir']) || /combo| \+ /i.test(product.name))
+  const isCombo = product && isComboProduct(product)
+  const showUnavailable = isCombo || (product &&
+    (product.structure === 'combo' || inCategories(product.category, ['clásicos'])))
+  const presentationOnly = product && inCategories(product.category, ['para compartir']) &&
+    /^maxicombo (?:familiar|m&m)/i.test(normalizeText(product.name))
   const noun = isCombo ? 'combo' : 'producto'
   const quantityLabel = `Cantidad de ${noun}s`
   const addLabel = editing
@@ -108,18 +112,18 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
           <h2 className={styles.name}>{editing ? `Editar ${product.name}` : product.name}</h2>
           <p className={styles.description}>{product.description}</p>
           {product.rules.map((rule, index) => {
+            // En estos maxicombos el dulce incluido se personaliza en un solo selector.
+            // La opción fija sigue en la selección enviada al carrito.
+            if (presentationOnly && rule.kind === 'size' && rule.title.startsWith('Dulce:') &&
+              rule.options.length === 1 && rule.options[0]?.available && rule.options[0].extraCents === 0 &&
+              picked(rule.id).includes(rule.options[0].id) &&
+              product.rules.some(other => other.kind === 'flavor' && other.title.startsWith('Dulce:'))) return null
             const preferred = defaults[rule.id] ?? []
-            const options = isCombo ? [...rule.options].sort((a, b) => Number(b.available) - Number(a.available) ||
+            const options = showUnavailable ? [...rule.options].sort((a, b) => Number(b.available) - Number(a.available) ||
               Number(preferred.includes(b.id)) - Number(preferred.includes(a.id))) : rule.options.filter(option => option.available)
             const cards = options.some(option => option.imageUrl) || Boolean(isCombo && rule.kind === 'flavor')
             if (!isCombo && !options.length && rule.min === 0) return null
-            // En la primera regla (normalmente el tamaño) cada opción muestra el precio total del producto con ella,
-            // como en el mostrador; si ninguna cambia el precio, no se muestra (de feature-mejoras-back).
-            const prices = index === 0 ? options.map(option => {
-              const ids = rule.max === 1 ? [option.id] : [...new Set([...picked(rule.id), option.id])].slice(-limit(rule))
-              return estimateCents(product, changeChoices(product, choices, rule, ids))
-            }) : []
-            const showPrices = prices.some(price => price !== product.basePriceCents)
+            const showPrices = index === 0 && options.some(option => option.available && option.extraCents !== 0)
             const problem = touched ? ruleProblem(rule, choices[rule.id] ?? [], limit(rule)) : ''
             return (
               <fieldset key={rule.id} className={styles.rule}>
@@ -131,8 +135,12 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                 {rule.allowSplit && <p className={styles.hint}>Si eliges dos, te servimos mitad y mitad.</p>}
                 {/* Con íconos, cada opción es una tarjeta vertical (ícono arriba), como las tarjetas de películas. */}
                 <div className={cx(styles.options, cards && styles.cards)}>
-                  {options.map((option, optionIndex) => {
-                    const extra = optionExtraCents(option, selectedIds)
+                  {options.map(option => {
+                    const sizePrices = option.extraCentsByOption && product.rules
+                      .filter(item => item.kind === 'size')
+                      .flatMap(item => item.options)
+                      .filter(size => size.available && option.extraCentsByOption?.[size.id] !== undefined)
+                      .map(size => ({ name: size.name, amount: option.extraCentsByOption![size.id]! }))
                     const hidePrice = isCombo && /^agua ciel®?\s+1[.,]2\s*l(?:t)?$/i.test(option.name.trim())
                     const checked = picked(rule.id).includes(option.id)
                     const off = blocked(rule, option)
@@ -145,9 +153,11 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                           onChange={() => toggle(rule, option.id)} onClick={() => unpick(rule, option.id)} />
                         {cards && <OptionIcon src={option.imageUrl} name={option.name} />}
                         <span>{option.name}</span>
-                        {!hidePrice && (showPrices && !option.extraCentsByOption
-                          ? <small>{formatMoney(prices[optionIndex]!)}</small>
-                          : extra > 0 && <small>+{formatMoney(extra)}</small>)}
+                        {option.available && !hidePrice && (sizePrices?.length
+                          ? <small>{sizePrices.map(({ name, amount }) => `${name} +${formatMoney(amount)}`).join(' · ')}</small>
+                          : showPrices
+                            ? <small>{formatMoney(product.basePriceCents + option.extraCents)}</small>
+                            : option.extraCents > 0 && <small>+{formatMoney(option.extraCents)}</small>)}
                         {!option.available && <small>Agotado</small>}
                       </label>
                     )

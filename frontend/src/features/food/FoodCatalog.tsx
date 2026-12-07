@@ -12,7 +12,7 @@ import StateView from '@/shared/ui/StateView'
 import { useProducts, useProductsIn } from '@/app/queries'
 import { toast } from '@/shared/feedback'
 import { normalizeText } from '@/shared/lib/text'
-import { inCategories } from './selection'
+import { inCategories, isComboProduct } from './selection'
 import { classicMenu } from './browse'
 import type { CartLine } from '@/app/stores/cart'
 import type { Product } from '@/domain/models'
@@ -72,7 +72,12 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
     else setCustomizing(product)
   }
 
-  const available = (products.data ?? []).filter(product => product.available && !inCategories(product.category, excludeCategories) &&
+  const available = (products.data ?? []).filter(product =>
+    (product.available || inCategories(product.category, ['clásicos']) ||
+      (product.structure === 'combo' && !isComboProduct(product)) ||
+      (complexId === '6' && ['combo micha', 'maxicombo micha mix'].includes(normalizeText(product.name)) &&
+        !products.data?.some(other => other.available && normalizeText(other.name) === normalizeText(product.name)))) &&
+    !inCategories(product.category, excludeCategories) &&
     (!onlyCategories || inCategories(product.category, onlyCategories)))
   const seen = new Map<string, { label: string; count: number }>()
   for (const product of available) {

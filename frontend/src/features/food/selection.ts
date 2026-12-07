@@ -20,6 +20,10 @@ export function inCategories(category: { code: string; name: string }, list: rea
   return list.some(item => item === category.code || normalizeText(item) === name)
 }
 
+export function isComboProduct(product: Product): boolean {
+  return inCategories(product.category, ['combos', 'para compartir']) || /combo| \+ /i.test(product.name)
+}
+
 /** Opciones que se prefieren al llenar una regla obligatoria sin predeterminadas (nombre sin acentos ni espacios). */
 const PREFERRED = ['mantequilla', 'cocacola', 'hotdogindividual', 'hotdogchico', 'hotdogtradicional']
 
@@ -30,6 +34,7 @@ const PREFERRED = ['mantequilla', 'cocacola', 'hotdogindividual', 'hotdogchico',
  */
 export function defaultChoices(product: Product): Choices {
   return Object.fromEntries(product.rules.map(rule => {
+    if (rule.min === 0) return [rule.id, []]
     const defaults = rule.options.filter(option => option.isDefault && option.available).map(option => option.id).slice(0, rule.max)
     if (defaults.length >= rule.min) return [rule.id, defaults]
     const available = rule.options.filter(option => option.available)

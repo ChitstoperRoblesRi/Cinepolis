@@ -13,7 +13,7 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
     private sealed record Fila(int ProductoId, int CategoriaId, string NombreProducto, string Estructura,
         string? Descripcion, string? ImagenUrl, int? CatalogoId, decimal? Precio, string Reglas, string? SkuProducto, bool EsCombo, bool Disponible);
     private sealed record OpcionCatalogo(int OpcionId, string Sku, string Nombre, PrecioOpcionCatalogo Importe,
-        bool PrecioVariante, bool Disponible, string? ImagenUrl = null);
+        bool PrecioVariante, bool Disponible, bool EsPredeterminada, string? ImagenUrl = null);
     private sealed record ReglaCatalogo(int ReglaId, string Titulo, int Min, int Max, OpcionCatalogo[] Opciones,
         string? GrupoTitulo, string TipoModificador, int? BloquePalomitas);
 
@@ -77,7 +77,21 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
                         WHERE nullif(trim(imagen_url), '') IS NOT NULL GROUP BY api_id_opcion
                         HAVING count(DISTINCT trim(imagen_url)) = 1
                     ) fotos USING (api_id_opcion)
-                    JOIN public.disponibilidad_modificador m ON m.opcion_id = o.opcion_id
+                    JOIN LATERAL (
+                        SELECT stock.catalogo_id, stock.activo, stock.precio_extra
+                        FROM public.disponibilidad_modificador stock
+                        WHERE stock.opcion_id = o.opcion_id
+                        UNION ALL
+                        SELECT stock.catalogo_id, stock.activo, @SinRecargo
+                        FROM public.modificador_regla sabor
+                        JOIN public.modificador_opcion origen USING (regla_id)
+                        JOIN public.disponibilidad_modificador stock ON stock.opcion_id = origen.opcion_id
+                        WHERE p.api_id = @SkuIcee AND r.titulo_regla ILIKE @SegundaMitad
+                          AND sabor.producto_id = r.producto_id AND sabor.titulo_regla ILIKE @SaborOriginal
+                          AND origen.api_id_opcion = o.api_id_opcion
+                          AND NOT EXISTS (SELECT 1 FROM public.disponibilidad_modificador propio
+                              WHERE propio.opcion_id = o.opcion_id AND propio.catalogo_id = stock.catalogo_id)
+                    ) m ON true
                     JOIN public.detalle_catalogo d ON d.catalogo_id = m.catalogo_id AND d.producto_id = r.producto_id
                     LEFT JOIN precios_individuales individual ON individual.catalogo_id = m.catalogo_id
                         AND individual.sku = o.api_id_opcion AND tipo.es_combo AND r.min_items > 0
@@ -107,7 +121,16 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
                         THEN min(c.regla_id) OVER (PARTITION BY c.grupo_orden, n.nombre_unico) END AS bloque_palomitas,
                         min(c.regla_id) OVER (PARTITION BY n.nombre_unico,
                         CASE WHEN n.nombre_unico LIKE @GrupoPalomitas THEN c.grupo_orden END,
-                        lower(trim(c.titulo_regla)), c.tipo_modificador, c.min_items, c.max_items) AS grupo_id
+                        CASE
+                            WHEN (p.api_id = @SkuNachosGrandes OR (tipo.es_combo AND n.nombre_unico LIKE @GrupoNachos)
+                                  OR (p.estructura = @Combo AND NOT tipo.es_combo))
+                                 AND c.tipo_modificador = @TipoSabor AND lower(trim(c.titulo_regla)) = ANY(@EtiquetasSabor)
+                                THEN @TipoSabor
+                            WHEN p.estructura = @Combo AND NOT tipo.es_combo
+                                 AND c.tipo_modificador = @TipoTamano AND lower(trim(c.titulo_regla)) = ANY(@EtiquetasTamano)
+                                THEN @TipoTamano
+                            ELSE lower(trim(c.titulo_regla)) END,
+                        c.tipo_modificador, c.min_items, c.max_items) AS grupo_id
                     FROM catalogadas c JOIN nombres n ON n.grupo_orden IS NOT DISTINCT FROM c.grupo_orden
                         AND n.nombre IS NOT DISTINCT FROM lower(trim(c.grupo_titulo))
                 ), unicas AS (
@@ -151,7 +174,7 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
                             'NombreOrigen', nombre_opcion, 'OpcionIncluidaCombo', tipo.es_combo AND min_items > 0,
                             'VarianteHelado', eleccion_unica AND unica_obligatoria AND categoria.nombre_categoria = @CategoriaHelados),
                         'PrecioVariante', NOT tipo.es_combo AND eleccion_unica AND unica_obligatoria,
-                        'ImagenUrl', imagen_opcion, 'Disponible', activo
+                        'ImagenUrl', imagen_opcion, 'Disponible', activo, 'EsPredeterminada', coalesce(es_default, false)
                     ) ORDER BY opcion_id), '[]') AS opciones
                     FROM clasificadas GROUP BY grupo_id
                 )
@@ -177,11 +200,14 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
             Nachos = "Nachos", Grandes = "Grandes", Maxicombo = "%maxicombo%", Compartir = "Para Compartir",
             TipoSabor = "flavor", Refresco = "refresco", AguaCiel = "Agua Ciel® 1 lt",
             GrupoNachos = "%nachos%", SkuNachosGrandes = "14175", NombreCombo = "%combo%", ProductosJuntos = "% + %",
+            EtiquetasSabor = new[] { "elige el sabor", "selecciona el sabor" },
+            EtiquetasTamano = new[] { "elige el tamaño", "selecciona el tamaño" },
             GruposDosBebidas = new[] { "%refresco", "%icee®" }, GruposRefresco = new[] { "%refresco%", "%bebida%" },
             CombosDosBebidas = new[] { "17497", "17509", "14179", "17500", "16454", "17504" },
             CategoriaHelados = "Helados", TipoTamano = "size", SkuAguaLitro = "275", SkuAguaRegional = "18795",
             GrupoPalomitas = "%palomitas%",
             SkuIcee = "18972", SaboresIceeGrande = new[] { "17866", "19235", "24099" },
+            SegundaMitad = "%segunda mitad%", SaborOriginal = "Elige el sabor", SinRecargo = 0m,
             Palomitas = "palomitas", Combo = "combo", Jumbo = "Jumbo", CategoriaCombos = "Combos",
             ParaLlevar = "para llevar",
             CombosCiel = new[] { "14511", "26165" }, GrupoAgua = "%agua%" };
@@ -197,7 +223,8 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Normalizado
             r.Opciones.Select(o =>
             {
                 var extra = calculadora.Diferencial(o.Importe);
-                return new OpcionDto(o.OpcionId, o.Nombre, extra, o.PrecioVariante ? o.Importe.PrecioCatalogo + extra : null, o.ImagenUrl, o.Disponible);
+                return new OpcionDto(o.OpcionId, o.Nombre, extra, o.PrecioVariante ? o.Importe.PrecioCatalogo + extra : null,
+                    o.ImagenUrl, o.Disponible, o.EsPredeterminada);
             }).ToArray(), r.GrupoTitulo, r.TipoModificador, r.BloquePalomitas)).ToArray();
         var producto = new ProductoDto(fila.ProductoId, fila.CategoriaId, fila.NombreProducto, fila.Estructura,
             fila.Descripcion, fila.ImagenUrl, fila.CatalogoId, fila.Precio, reglas, fila.Disponible);

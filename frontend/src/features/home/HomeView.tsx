@@ -8,7 +8,7 @@ import FilterButton from '@/features/billboard/FilterButton'
 import UpcomingMovies from '@/features/billboard/UpcomingMovies'
 import SynopsisButton from '@/features/billboard/SynopsisButton'
 import UpcomingRow from '@/features/billboard/UpcomingRow'
-import { matchesFilters, useQueryParam, useScreeningFilters } from '@/features/billboard/filters'
+import { matchesFilters, useScreeningFilters } from '@/features/billboard/filters'
 import PosterArt from '@/shared/ui/PosterArt'
 import StateView from '@/shared/ui/StateView'
 import { useBanners, useHome, useMovies, useScreeningDates, useScreenings } from '@/app/queries'
@@ -45,8 +45,7 @@ export default function HomeView() {
   const banners = useBanners(selectedComplexIds)
   // Sin cines elegidos se muestra lo que hay en todos los complejos.
   const available = useScreeningDates(null, browseComplexIds)
-  const { today, days, timeZone } = useScheduleDays(available.data)
-  const [date, setDate] = useQueryParam('fecha', today)
+  const { today, days, timeZone, date, setDate } = useScheduleDays(available.data)
   const screenings = useScreenings(browseComplexIds, date)
   const filterState = useScreeningFilters()
   const { filters, activeCount } = filterState
@@ -115,7 +114,7 @@ export default function HomeView() {
             <DateStrip value={date} onChange={setDate} days={days} today={today} available={available.data} />
             <FilterButton screenings={screenings.data ?? []} timeZone={timeZone} state={filterState} />
           </div>
-          <StateView loading={screenings.isPending || movies.isPending} error={screenings.error} empty={!showing.length} skeleton="cards"
+          <StateView loading={available.isLoading || screenings.isPending || screenings.isPlaceholderData || movies.isPending} error={screenings.error} empty={!showing.length} skeleton="cards"
             emptyTitle={activeCount ? 'Ninguna función cumple estos filtros' : `No hay funciones el ${formatDate(date)}`}
             emptyText={activeCount ? 'Desmarca algún filtro o prueba con otra fecha.' : where ? 'Prueba con otra fecha u otros cines.' : 'Prueba con otra fecha.'}
             onRetry={() => void screenings.refetch()}>
