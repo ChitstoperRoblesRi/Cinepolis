@@ -1,217 +1,118 @@
 /**
- * Acceso sin contraseña con código de un solo uso al correo (tabla otp_verificacion).
- * Las compras de invitado de este navegador se ven sin iniciar sesión.
+ * Mi cuenta (`/mi-cuenta` y `/mi-cuenta/:seccion`).
+ * - Sin sesión: el acceso al Club (iniciar sesión, crear cuenta o vincular tarjeta) y las compras hechas desde este navegador.
+ * - Con sesión: la página del socio. Encabezado con sus iniciales, «Bienvenido, <nombre>», puntos y nivel; a la izquierda,
+ *   el menú vertical con las secciones (información personal, Club, compras, favoritos, métodos de pago y ajustes) y
+ *   cerrar sesión.
  */
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
-import { LogOut, Mail } from 'lucide-react'
+import { useEffect, useRef, type JSX } from 'react'
+import { Link, NavLink, Navigate, useParams } from 'react-router'
+import { LogOut } from 'lucide-react'
 import StateView from '@/shared/ui/StateView'
-import { useConfig, useServices } from '@/app/services'
-import { appStore, useAppStore } from '@/app/stores/app'
-import { keys, useMyPurchases } from '@/app/queries'
-import { PURCHASE_STATUS_LABELS } from '@/domain/labels'
-import { dateInZone, formatDateTime } from '@/shared/lib/datetime'
-import { formatMoney } from '@/shared/lib/money'
-import { toApiError } from '@/shared/lib/errors'
-import { errorMessage } from '@/shared/lib/messages'
-import { toast } from '@/shared/feedback'
+import { useConfig } from '@/app/services'
+import { useAppStore } from '@/app/stores/app'
+import { useClubMembership, useMyPurchases } from '@/app/queries'
+import { formatPoints } from '@/shared/lib/money'
+import { cx } from '@/shared/lib/cx'
+import AccountAccess from './AccountAccess'
+import PurchaseList from './PurchaseList'
+import { ACCOUNT_SECTIONS, sectionPath, type AccountSection } from './accountSections'
+import { initials, levelTone } from './clubLevels'
+import { useSignOut } from './useSignOut'
+import { ClubSection, FavoritesSection, PaymentSection, PersonalSection, PurchasesSection, SettingsSection } from './MemberSections'
 import styles from './AccountView.module.css'
 
 export default function AccountView() {
-  const { account, mode } = useServices()
+  const signedIn = useAppStore(state => state.session.kind === 'customer')
+  return signedIn ? <MemberArea /> : <GuestArea />
+}
+
+function GuestArea() {
   const config = useConfig()
-  const session = useAppStore(state => state.session)
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  // Desde la página del Club: al entrar o crear la cuenta se regresa ahí.
-  const [query] = useSearchParams()
-  const toClub = query.get('destino') === 'club'
   const purchases = useMyPurchases()
-
-  const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
-  const [step, setStep] = useState<'email' | 'code'>('email')
-  const [devCode, setDevCode] = useState<string | null>(null)
-  // Alta en Club: se elige antes de enviar el código, porque el backend lo da por usado al primer intento correcto.
-  const [newMember, setNewMember] = useState(false)
-  const [profile, setProfile] = useState({ username: '', firstName: '', lastName: '', birthDate: '' })
-  const canRegister = typeof account.register === 'function'
-  const today = dateInZone(new Date())
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const signedIn = session.kind === 'customer'
-
-  async function requestCode(event: FormEvent) {
-    event.preventDefault()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError('Escribe un correo válido.'); return }
-    setBusy(true)
-    setError('')
-    try {
-      const result = await account.requestCode(email.trim())
-      setDevCode(result.devCode)
-      setStep('code')
-    } catch (failure) {
-      setError(errorMessage(toApiError(failure)))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  function profileProblem(): string | null {
-    const { username, firstName, lastName, birthDate } = profile
-    if (!username.trim() || !firstName.trim() || !lastName.trim() || !birthDate) return 'Completa tus datos para crear la cuenta.'
-    if (birthDate > today) return 'La fecha de nacimiento no puede ser futura.'
-    return null
-  }
-
-  async function verify(event: FormEvent) {
-    event.preventDefault()
-    const registering = newMember && canRegister
-    const problem = registering ? profileProblem() : null
-    if (problem) { setError(problem); return }
-    setBusy(true)
-    setError('')
-    try {
-      const next = registering
-        ? await account.register!({
-          email: email.trim(), code: code.trim(), username: profile.username.trim(),
-          firstName: profile.firstName.trim(), lastName: profile.lastName.trim(), birthDate: profile.birthDate
-        })
-        : await account.verifyCode(email.trim(), code.trim())
-      appStore.getState().setSession(next)
-      // La caché de la sesión anterior no debe mostrarse con la nueva.
-      queryClient.removeQueries({ queryKey: keys.purchases() })
-      toast(registering ? 'Cuenta Club creada. Sesión iniciada.' : 'Sesión iniciada.')
-      if (toClub) void navigate('/club')
-    } catch (failure) {
-      setError(errorMessage(toApiError(failure)))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function signOut() {
-    appStore.getState().setSession(await account.signOut())
-    queryClient.clear()
-    setStep('email')
-    setCode('')
-    toast('Sesión cerrada.', 'info')
-  }
-
   return (
     <div className={`container page ${styles.grid}`}>
-      <section className={`card ${styles.access}`}>
-        {signedIn
-          ? (
+      <section className={`card ${styles.access}`} aria-label="Acceso al Club">
+        {config.features.accounts
+          ? <AccountAccess />
+          : (
             <>
               <p className="eyebrow">Mi cuenta</p>
-              <h1>Hola</h1>
-              <p className="muted">Sesión iniciada como <strong>{session.email}</strong>.</p>
-              <Link to="/club" className="btn btn-primary">Ir a mi Club</Link>
-              <button type="button" className="btn btn-secondary" onClick={() => void signOut()}><LogOut size={18} /> Cerrar sesión</button>
+              <h1>Tus compras</h1>
+              <p className="muted">El acceso con correo no está disponible por ahora. Aquí ves las compras hechas desde este navegador; tus boletos también llegan por correo.</p>
             </>
-          )
-          : !config.features.accounts
-            ? (
-              <>
-                <p className="eyebrow">Mi cuenta</p>
-                <h1>Tus compras</h1>
-                <p className="muted">El acceso con correo no está disponible por ahora. Aquí ves las compras hechas desde este navegador; tus boletos también llegan por correo.</p>
-              </>
-            )
-            : (
-              <>
-                <p className="eyebrow">Mi cuenta</p>
-                <h1>{toClub ? 'Entra a tu Club' : 'Consulta tus compras'}</h1>
-                <p className="muted">
-                  {toClub
-                    ? 'Te enviamos un código de un solo uso a tu correo. Si aún no eres socio, marca «Es mi primera vez» al escribir el código.'
-                    : 'Te enviamos un código de un solo uso al correo con el que compraste. No necesitas contraseña.'}
-                </p>
-                {step === 'email'
-                  ? (
-                    <form className={styles.form} noValidate onSubmit={event => void requestCode(event)}>
-                      <label className="field">
-                        <span>Correo electrónico</span>
-                        <input value={email} onChange={event => setEmail(event.target.value)} className="input" type="email" autoComplete="email" inputMode="email" required aria-invalid={!!error} />
-                      </label>
-                      <button type="submit" className="btn btn-primary" disabled={busy}><Mail size={18} /> {busy ? 'Enviando…' : 'Enviar código'}</button>
-                    </form>
-                  )
-                  : (
-                    <form className={styles.form} noValidate onSubmit={event => void verify(event)}>
-                      <p className="muted">Escribe el código de 6 dígitos que enviamos a <strong>{email}</strong>.</p>
-                      {mode === 'mock' && devCode && <p className="notice">Simulación: tu código es <strong>{devCode}</strong>.</p>}
-                      <label className="field">
-                        <span>Código</span>
-                        <input value={code} onChange={event => setCode(event.target.value)} className={`input ${styles.code}`} inputMode="numeric" autoComplete="one-time-code"
-                          maxLength={6} required aria-invalid={!!error} />
-                      </label>
-                      {canRegister && (
-                        <label className={styles.newMember}>
-                          <input type="checkbox" checked={newMember} onChange={event => setNewMember(event.target.checked)} />
-                          <span>Es mi primera vez: crear mi cuenta Club</span>
-                        </label>
-                      )}
-                      {canRegister && newMember && (
-                        <fieldset className={styles.profile}>
-                          <legend>Tus datos</legend>
-                          <label className="field">
-                            <span>Usuario Club</span>
-                            <input value={profile.username} onChange={event => setProfile({ ...profile, username: event.target.value })} className="input"
-                              autoComplete="username" maxLength={100} required />
-                          </label>
-                          <label className="field">
-                            <span>Nombre</span>
-                            <input value={profile.firstName} onChange={event => setProfile({ ...profile, firstName: event.target.value })} className="input"
-                              autoComplete="given-name" maxLength={100} required />
-                          </label>
-                          <label className="field">
-                            <span>Apellidos</span>
-                            <input value={profile.lastName} onChange={event => setProfile({ ...profile, lastName: event.target.value })} className="input"
-                              autoComplete="family-name" maxLength={150} required />
-                          </label>
-                          <label className="field">
-                            <span>Fecha de nacimiento</span>
-                            <input type="date" value={profile.birthDate} onChange={event => setProfile({ ...profile, birthDate: event.target.value })} className="input"
-                              autoComplete="bday" max={today} required />
-                          </label>
-                        </fieldset>
-                      )}
-                      <div className={styles.row}>
-                        <button type="submit" className="btn btn-primary" disabled={busy || code.length !== 6}>{busy ? 'Verificando…' : newMember && canRegister ? 'Crear cuenta y entrar' : 'Entrar'}</button>
-                        <button type="button" className="btn btn-ghost" onClick={() => setStep('email')}>Cambiar correo</button>
-                      </div>
-                    </form>
-                  )}
-                {error && <p className="field-error" role="alert">{error}</p>}
-              </>
-            )}
+          )}
       </section>
-
       <section className={styles.purchases} aria-labelledby="mis-compras">
         <h2 id="mis-compras">Mis compras</h2>
-        {!signedIn && <p className="muted">Se muestran las compras hechas desde este navegador.</p>}
+        <p className="muted">Se muestran las compras hechas desde este navegador. Inicia sesión para ver las de tu cuenta Club.</p>
         <StateView loading={purchases.isPending} error={purchases.error} empty={!purchases.data?.length} skeleton="rows"
           emptyTitle="Sin compras" emptyText="Tus boletos y pedidos aparecerán aquí." onRetry={() => void purchases.refetch()}>
-          <ul className={styles.list} role="list">
-            {purchases.data?.map(purchase => (
-              <li key={purchase.id}>
-                <Link to={`/compras/${purchase.id}`} className={`card ${styles.item}`}>
-                  <span className={styles.title}>{purchase.screening?.movieTitle ?? 'Pedido de dulcería'}</span>
-                  <span className="muted">{purchase.complex.name} · {formatDateTime(purchase.screening?.startsAt ?? purchase.createdAt)}</span>
-                  <span className={styles.meta}>
-                    <span className="badge">{PURCHASE_STATUS_LABELS[purchase.status]}</span>
-                    <strong>{formatMoney(purchase.totals.totalCents)}</strong>
-                    {purchase.ticketCode && <span className="muted">Folio {purchase.ticketCode}</span>}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <PurchaseList purchases={purchases.data ?? []} />
         </StateView>
       </section>
+    </div>
+  )
+}
+
+const SECTIONS: Record<AccountSection, () => JSX.Element> = {
+  informacion: PersonalSection,
+  club: ClubSection,
+  compras: PurchasesSection,
+  favoritos: FavoritesSection,
+  pagos: PaymentSection,
+  ajustes: SettingsSection
+}
+
+function MemberArea() {
+  const { seccion } = useParams()
+  const membership = useClubMembership()
+  const name = useAppStore(state => state.session.displayName)
+  const signOut = useSignOut()
+  const member = membership.data
+  // En celular el menú es una fila deslizable: la sección elegida se trae a la vista.
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    nav.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [seccion])
+  if (seccion && !(seccion in SECTIONS)) return <Navigate to="/mi-cuenta" replace />
+  const Section = SECTIONS[(seccion ?? 'club') as AccountSection]
+  const firstName = member?.firstName ?? name ?? ''
+
+  return (
+    <div className={styles.memberPage}>
+      <header className={cx(styles.hero, member && styles[levelTone(member.levelName)])}>
+        <div className={`container ${styles.heroInner}`}>
+          <span className={styles.avatar} aria-hidden="true">{initials(firstName, member?.lastName ?? '')}</span>
+          <div>
+            <h1>Bienvenido, {firstName || 'socio'}</h1>
+            {member
+              ? <p><strong>{formatPoints(member.pointsBalanceCents)}</strong> puntos · Nivel <strong>{member.levelName}</strong></p>
+              : <p>{membership.isPending ? 'Cargando tu Club…' : 'No pudimos cargar tu Club.'}</p>}
+          </div>
+        </div>
+      </header>
+      <div className={`container ${styles.member}`}>
+        <nav ref={nav} className={styles.side} aria-label="Mi cuenta">
+          {ACCOUNT_SECTIONS.map(item => (
+            <NavLink key={item.id} to={sectionPath(item.id)}
+              className={({ isActive }) => cx(styles.sideLink, (isActive || (!seccion && item.id === 'club')) && styles.active)}>
+              <item.icon size={19} aria-hidden="true" /> <span>{item.label}</span>
+            </NavLink>
+          ))}
+          <button type="button" className={cx(styles.sideLink, styles.signOut)} onClick={() => void signOut()}>
+            <LogOut size={19} aria-hidden="true" /> <span>Cerrar sesión</span>
+          </button>
+        </nav>
+        <div className={styles.content}>
+          <StateView loading={membership.isPending} error={membership.error} skeleton="block" onRetry={() => void membership.refetch()}>
+            <Section />
+          </StateView>
+          <p className={`muted ${styles.note}`}>
+            Proyecto universitario inspirado en Club Cinépolis, sin relación con la empresa. <Link to="/club">Conoce los beneficios del Club</Link>.
+          </p>
+        </div>
+      </div>
     </div>
   )
 }

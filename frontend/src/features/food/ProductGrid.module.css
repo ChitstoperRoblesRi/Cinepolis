@@ -12,3 +12,6 @@
 .copy h3 { font: 600 15px var(--font-title); }
 .copy p { color: var(--muted); font-size: 13px; }
 .copy strong { color: var(--ink); font: 700 15px var(--font-title); }
+/* Corazón de favoritos sobre la imagen del producto (fuera de la rejilla de la tarjeta). */
+.product { position: relative; }
+.favorite { position: absolute; top: 10px; right: 10px; z-index: 1; box-shadow: 0 2px 8px rgba(17, 24, 39, .16); }

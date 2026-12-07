@@ -1,17 +1,44 @@
-.grid { display: grid; grid-template-columns: 380px 1fr; gap: 28px; align-items: start; }
-.access { padding: 24px; display: grid; gap: 12px; justify-items: start; }
+/* Sin sesión: acceso al Club y compras de este navegador. */
+.grid { display: grid; grid-template-columns: 420px 1fr; gap: 28px; align-items: start; }
+.access { padding: 28px; }
 .access h1 { font: 800 32px/1.05 var(--font-display); text-transform: uppercase; }
-.form { width: 100%; display: grid; gap: 14px; }
-.code { font: 700 22px var(--font-title); letter-spacing: .3em; text-align: center; }
-.row { display: flex; flex-wrap: wrap; gap: 8px; }
 .purchases h2 { margin-bottom: 8px; font: 800 28px/1.05 var(--font-display); text-transform: uppercase; }
 .list { margin-top: 12px; display: grid; gap: 12px; }
 .item { padding: 16px 18px; display: grid; gap: 4px; text-decoration: none; transition: box-shadow .3s, transform .3s var(--ease); }
 .item:hover { transform: translateY(-2px); border-color: var(--blue); box-shadow: var(--shadow-hover); }
 .title { font: 600 16px var(--font-title); }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.newMember { display: flex; gap: 10px; align-items: center; font-weight: 600; cursor: pointer; }
-.newMember input { width: 18px; height: 18px; accent-color: var(--blue); }
-.profile { display: grid; gap: 12px; padding: 0; border: 0; }
-.profile legend { margin-bottom: 4px; font: 600 15px var(--font-title); }
-@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Con sesión: encabezado con iniciales y bienvenida, menú vertical y sección. */
+.member-page { padding-bottom: 48px; }
+.hero { padding: 32px 0; background: linear-gradient(120deg, #1e3a8a, #3b82f6 60%, #2dd4bf); color: #fff; }
+.fanatico { background: linear-gradient(120deg, #9a3412, #f97316 60%, #facc15); }
+.super { background: linear-gradient(120deg, #4c1d95, #9333ea 55%, #db2777); }
+.hero-inner { display: flex; align-items: center; gap: 20px; }
+.avatar { width: 84px; height: 84px; flex: none; display: grid; place-items: center; border: 3px solid rgba(255, 255, 255, .75); border-radius: 50%; background: rgba(255, 255, 255, .16); font: 800 32px var(--font-title); }
+.hero h1 { font: 800 clamp(30px, 4vw, 44px)/1.02 var(--font-display); text-transform: uppercase; overflow-wrap: anywhere; }
+.hero p { margin-top: 6px; font-size: 16px; }
+.member { margin-top: 28px; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px; align-items: start; }
+.side { position: sticky; top: calc(var(--header-height) + var(--bar-height, 0px) + 16px); padding: 8px; display: grid; gap: 2px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface); }
+.side-link { min-height: 46px; padding: 0 14px; display: flex; align-items: center; gap: 12px; border: 0; border-radius: var(--radius-m); background: none; color: var(--ink); font: 600 15px var(--font-title); text-align: left; text-decoration: none; cursor: pointer; }
+.side-link svg { flex: none; color: var(--muted); }
+.side-link:hover { background: var(--surface-soft); }
+.active { background: var(--accent-soft); color: var(--blue); }
+.active svg { color: var(--blue); }
+.sign-out { margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-m) var(--radius-m); color: var(--danger); }
+.sign-out svg { color: var(--danger); }
+.content { min-width: 0; }
+.note { margin-top: 28px; font-size: 13px; }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .member { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  /* En pantallas angostas el menú vertical pasa a una fila con desplazamiento lateral. */
+  .side { position: static; grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; scrollbar-width: thin; }
+  .sign-out { margin-top: 0; border-top: 0; border-left: 1px solid var(--line); border-radius: 0; }
+}
+@media (max-width: 480px) {
+  .hero-inner { gap: 14px; }
+  .avatar { width: 62px; height: 62px; font-size: 24px; }
+  .access { padding: 20px; }
+}

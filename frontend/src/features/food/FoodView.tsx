@@ -11,6 +11,7 @@ import { MapPin, ShoppingBag } from 'lucide-react'
 import FoodCatalog from './FoodCatalog'
 import OrderPanel from '@/features/checkout/OrderPanel'
 import ComplexName from '@/shared/ui/ComplexName'
+import { sellsFoodFor } from '@/features/checkout/sameDay'
 import { appStore, useAppStore } from '@/app/stores/app'
 import { cartStore, lineKey, type CartLine } from '@/app/stores/cart'
 import { setOrderItems, useActiveOrder } from '@/features/checkout/activeOrder'
@@ -19,7 +20,11 @@ import { useQueryParam } from '@/features/billboard/filters'
 import type { Product } from '@/domain/models'
 import styles from './FoodView.module.css'
 
-export default function FoodView() {
+/** Coleccionables: la misma Dulcería, solo con los artículos promocionales (palomeras, vasos y cubetas). */
+const COLLECTIBLES = ['promocionales']
+
+export default function FoodView({ collectibles = false }: { collectibles?: boolean }) {
+  const base = collectibles ? '/coleccionables' : '/dulceria'
   const primary = useAppStore(state => state.primaryComplex)
   const askForComplexes = useAppStore(state => state.askForComplexes)
   const complexes = useAppStore(state => state.complexes)
@@ -40,14 +45,15 @@ export default function FoodView() {
       toast(`${product.name} está agotado en todos los cines.`)
       return
     }
-    askForComplexes(`/dulceria?producto=${encodeURIComponent(product.id)}`, { only: complexIds, reason: `Solo mostramos los cines donde puedes pedir ${product.name}.` })
+    askForComplexes(`${base}?producto=${encodeURIComponent(product.id)}`, { only: complexIds, reason: `Solo mostramos los cines donde puedes pedir ${product.name}.` })
   }
 
   // Con boletos en el carrito, el cine es el de esos boletos; si no, el primero elegido.
   const order = useActiveOrder()
   const complex = useAppStore(state => order ? state.complexById(order.complexId) ?? null : primary)
   const complexId = complex?.id ?? null
-  const withTickets = order && order.complexId === complexId ? order : null
+  // Los alimentos solo acompañan boletos de hoy; con boletos de otro día van al carrito de dulcería.
+  const withTickets = order && order.complexId === complexId && sellsFoodFor(order, complex?.timeZone) ? order : null
 
   async function add(line: Omit<CartLine, 'key'>) {
     if (!complexId) return
@@ -75,9 +81,13 @@ export default function FoodView() {
 
   return (
     <div className="container page">
-      <p className="eyebrow">Dulcería</p>
-      <h1 className="page-title">Pide antes de llegar</h1>
-      <p className="page-lead">Arma tu pedido y recógelo en el mostrador de tu cine mostrando el código QR de tu compra. También puedes comprar alimentos sin boletos.</p>
+      <p className="eyebrow">{collectibles ? 'Alimentos' : 'Dulcería'}</p>
+      <h1 className="page-title">{collectibles ? 'Coleccionables' : 'Pide antes de llegar'}</h1>
+      <p className="page-lead">
+        {collectibles
+          ? 'Palomeras, vasos y cubetas de tus películas favoritas, con palomitas o bebida. Las existencias dependen de cada cine.'
+          : 'Arma tu pedido y recógelo en el mostrador de tu cine mostrando el código QR de tu compra. También puedes comprar alimentos sin boletos.'}
+      </p>
 
       <div className={styles.layout}>
         <section className={styles.main} aria-label="Productos">
@@ -87,7 +97,7 @@ export default function FoodView() {
                 <p className={`muted ${styles.where}`}>
                   <MapPin size={16} aria-hidden="true" /> Menú de <strong><ComplexName complex={complex} /></strong>
                 </p>
-                <FoodCatalog category={category} onCategory={setCategory} complexId={complex.id} onAdd={line => void add(line)}
+                <FoodCatalog category={category} onCategory={setCategory} complexId={complex.id} onlyCategories={collectibles ? COLLECTIBLES : undefined} onAdd={line => void add(line)}
                   openProductId={productId || null} onOpened={() => setProductId('')} />
               </>
             )
@@ -98,7 +108,7 @@ export default function FoodView() {
                   <span>Estás viendo los productos de todos nuestros cines. Al agregar uno te pediremos el cine donde lo recogerás; precios y existencias dependen de cada cine.</span>
                   <button type="button" className="btn btn-small btn-secondary" onClick={() => askForComplexes()}>Elegir cine</button>
                 </div>
-                <FoodCatalog category={category} onCategory={setCategory} complexId={null} browseComplexIds={traditionalIds}
+                <FoodCatalog category={category} onCategory={setCategory} complexId={null} browseComplexIds={traditionalIds} onlyCategories={collectibles ? COLLECTIBLES : undefined}
                   onNeedComplex={needComplex} onAdd={line => void add(line)} />
               </>
             )}
@@ -107,7 +117,7 @@ export default function FoodView() {
         <aside className={`card ${styles.order}`} aria-labelledby="tu-pedido">
           <h2 id="tu-pedido"><ShoppingBag size={20} aria-hidden="true" /> Tu pedido</h2>
           {/* El mismo «Tu pedido» del carrito: película, asientos editables, alimentos y total. */}
-          <OrderPanel go={path => void navigate(path)} empty={<p className={`muted ${styles.empty}`}>Agrega productos para armar tu pedido.</p>} />
+          <OrderPanel go={path => void navigate(path)} empty={null} />
         </aside>
       </div>
     </div>

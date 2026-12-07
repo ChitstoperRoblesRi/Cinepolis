@@ -6,9 +6,13 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { ArrowRight, ChevronDown } from 'lucide-react'
+import {
+  ArrowRight, BadgePercent, Cake, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, CupSoda, Glasses, Mail, Music, Popcorn, Sofa, Sparkles, Ticket, Users,
+  type LucideIcon
+} from 'lucide-react'
 import PosterArt from '@/shared/ui/PosterArt'
 import { ProductArt } from '@/features/food/ProductGrid'
+import { fromPriceCents } from '@/features/food/selection'
 import { useActiveOrder } from '@/features/checkout/activeOrder'
 import { formatMoney } from '@/shared/lib/money'
 import { formatDate } from '@/shared/lib/datetime'
@@ -21,12 +25,14 @@ import styles from './MegaMenu.module.css'
 
 type Section = 'cartelera' | 'dulceria' | 'promociones' | 'club'
 
-const ITEMS: { key: Section | null; to: string; label: string }[] = [
-  { key: 'cartelera', to: '/cartelera', label: 'Cartelera' },
-  { key: 'dulceria', to: '/dulceria', label: 'Dulcería' },
-  { key: 'promociones', to: '/promociones', label: 'Promociones' },
-  { key: 'club', to: '/club', label: 'Club' },
-  { key: null, to: '/ayuda', label: 'Ayuda' }
+/** Mismo orden que cinepolis.com. Ayuda está en el pie de página y en el menú del celular. */
+export const MAIN_NAV: { key: Section | null; to: string; label: string }[] = [
+  { key: 'cartelera', to: '/cartelera', label: 'Películas' },
+  { key: 'dulceria', to: '/dulceria', label: 'Alimentos' },
+  { key: 'club', to: '/club', label: 'Club Cinépolis' },
+  { key: 'promociones', to: '/promociones', label: 'Promos' },
+  { key: null, to: '/especiales', label: 'Especiales' },
+  { key: null, to: '/coleccionables', label: 'Coleccionables' }
 ]
 
 /** Categorías de respaldo mientras no llega el menú del cine. */
@@ -73,7 +79,7 @@ export default function MegaMenu() {
       onKeyDown={event => { if (event.key === 'Escape') close(true) }}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close() }}>
       <nav className={styles.nav} aria-label="Principal">
-        {ITEMS.map(item => (
+        {MAIN_NAV.map(item => (
           <span key={item.to} className={styles.item}
             onMouseEnter={() => later(() => setOpen(item.key), open ? 0 : OPEN_DELAY)}>
             <NavLink to={item.to} className={cx(styles.link, item.key && open === item.key && styles.hot)}>{item.label}</NavLink>
@@ -167,7 +173,7 @@ function FoodPanel() {
             <Link key={product.id} to={`/dulceria?categoria=${product.category.code}`} className={styles.movie}>
               <ProductArt product={product} className={styles.productArt} />
               <strong>{product.name}</strong>
-              <small>{product.category.name} · desde {formatMoney(product.basePriceCents)}</small>
+              <small>{product.category.name} · desde {formatMoney(fromPriceCents(product))}</small>
             </Link>
           ))}
         </Cards>
@@ -200,19 +206,39 @@ function PromotionsPanel() {
   )
 }
 
+const BENEFIT_ICONS: Record<string, LucideIcon> = {
+  points: BadgePercent, queue: Users, popcorn: Popcorn, cake: Cake, ticket: Ticket, refill: CupSoda,
+  glasses: Glasses, vip: Sofa, music: Music, mail: Mail, premiere: Clapperboard
+}
+
+/** Beneficios del Club en un carrusel horizontal (flechas o desplazamiento), como el menú de cinepolis.com. */
 function ClubPanel({ onClose }: { onClose: () => void }) {
   const program = useClubProgram()
+  const track = useRef<HTMLDivElement>(null)
+  const scroll = (direction: 1 | -1) => track.current?.scrollBy({ left: direction * track.current.clientWidth * .8, behavior: 'smooth' })
   return (
     <>
-      <Cards>
-        {(program.data?.levels ?? []).map(level => (
-          <Link key={level.code} to="/club" className={styles.promo} onClick={onClose}>
-            <span className="badge">{level.minVisits ? `Desde ${level.minVisits} visitas` : 'Al registrarte'}</span>
-            <strong>{level.name}</strong>
-            <small>{level.pointsPercent} % de tus compras en puntos · {level.benefits[0]}</small>
-          </Link>
-        ))}
-      </Cards>
+      <div className={styles.clubHead}>
+        <span className={styles.clubTitle}>Club Cinépolis®</span>
+        <span className={styles.arrows}>
+          <button type="button" className={styles.arrow} aria-label="Beneficios anteriores" onClick={() => scroll(-1)}><ChevronLeft size={18} /></button>
+          <button type="button" className={styles.arrow} aria-label="Más beneficios" onClick={() => scroll(1)}><ChevronRight size={18} /></button>
+        </span>
+      </div>
+      <div ref={track} className={styles.benefits}>
+        {(program.data?.benefits ?? []).map(benefit => {
+          const Icon = BENEFIT_ICONS[benefit.icon] ?? Sparkles
+          return (
+            <Link key={benefit.id} to="/club#beneficios" className={styles.benefit} onClick={onClose}>
+              <span className={styles.benefitArt} aria-hidden="true"><Icon size={54} strokeWidth={1.4} /></span>
+              <span className={styles.benefitCopy}>
+                <strong>{benefit.title}</strong>
+                <small>{benefit.text}</small>
+              </span>
+            </Link>
+          )
+        })}
+      </div>
       <Footer to="/club" label="Conocer el Club" />
     </>
   )

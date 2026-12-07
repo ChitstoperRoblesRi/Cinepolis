@@ -36,6 +36,34 @@ public sealed class ClubRepository(IDbConnectionFactory factory) : IAccesoClubRe
         return true;
     }
 
+    /// <summary>
+    /// Comprueba el código vigente sin marcarlo como usado. Si es correcto, su vigencia vuelve a contar desde ahora
+    /// (5 minutos) para dar tiempo de llenar los datos; si no, suma un intento, igual que al iniciar sesión.
+    /// </summary>
+    public async Task<CodigoVerificado> VerificarCodigoAsync(Login login, CancellationToken token)
+    {
+        const string comprobar = """
+            UPDATE public.otp_verificacion
+            SET intentos = intentos + CASE WHEN codigo = @Codigo THEN 0 ELSE 1 END,
+                expiracion = CASE WHEN codigo = @Codigo
+                    THEN GREATEST(expiracion, LOCALTIMESTAMP + make_interval(mins => @Minutos)) ELSE expiracion END
+            WHERE otp_id = (SELECT otp_id FROM public.otp_verificacion WHERE correo = @Correo
+                ORDER BY otp_id DESC LIMIT 1)
+              AND NOT usado AND intentos < @MaxIntentos AND expiracion > clock_timestamp()::timestamp
+            RETURNING codigo = @Codigo
+            """;
+        const string cuenta = "SELECT EXISTS (SELECT FROM public.cuenta_club WHERE lower(correo) = @Correo)";
+        string correo = login.Correo.Trim().ToLowerInvariant();
+        await using var db = await factory.OpenAsync(token);
+        await using var tx = await db.BeginTransactionAsync(token);
+        await SerializarCorreo(db, tx, correo, token);
+        var valido = await db.QuerySingleOrDefaultAsync<bool>(new CommandDefinition(comprobar,
+            new { correo, login.Codigo, MaxIntentos = 3, Minutos = 5 }, tx, cancellationToken: token));
+        var tieneCuenta = valido && await db.ExecuteScalarAsync<bool>(new CommandDefinition(cuenta, new { correo }, tx, cancellationToken: token));
+        await tx.CommitAsync(token);
+        return new(valido, tieneCuenta);
+    }
+
     /// <summary>Valida el código y devuelve la identidad del socio.</summary>
     public async Task<int?> AutenticarAsync(Login login, Registro? registro, CancellationToken token)
     {

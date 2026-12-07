@@ -1,0 +1,6 @@
+.mark { display: inline-flex; align-items: baseline; gap: .28em; line-height: 1; white-space: nowrap; }
+.club { background: linear-gradient(90deg, #ff4d6d, #ff8a3d 55%, #ffb347); -webkit-background-clip: text; background-clip: text; color: transparent; font: 400 1em/1 var(--font-title); letter-spacing: .12em; }
+.name { font: 800 1.08em/1 var(--font-title); letter-spacing: -.02em; }
+.small { font-size: 16px; }
+.medium { font-size: 26px; }
+.large { font-size: clamp(34px, 5vw, 58px); }

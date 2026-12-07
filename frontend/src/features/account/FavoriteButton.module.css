@@ -1,0 +1,4 @@
+.heart { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--surface); color: var(--muted); cursor: pointer; transition: color .2s, background .2s, transform .2s var(--ease); }
+.heart:hover { background: var(--danger-soft); color: var(--danger); }
+.heart:active { transform: scale(.9); }
+.saved { color: var(--danger); }

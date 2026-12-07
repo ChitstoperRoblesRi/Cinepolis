@@ -34,3 +34,16 @@
 /* Botones al pie del pedido: quedan pegados abajo mientras el pedido se desplaza (compra, Dulcería y carrito). */
 .actions { position: sticky; bottom: 0; z-index: 1; padding: 12px 0 16px; display: grid; gap: 10px; background: var(--surface); box-shadow: 0 -10px 12px -10px rgba(17, 24, 39, .12); }
 .actions:empty { display: none; }
+/* Pedido de dulcería: cine y día arriba, recuadro vacío y totales (también sin alimentos). */
+.place { padding-bottom: 14px; display: grid; gap: 12px; border-bottom: 1px solid var(--line); }
+.place dt { color: var(--muted); font-size: 13px; }
+.place dd { font: 600 16px var(--font-title); }
+.place-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
+.place-row dd { grid-column: 1; }
+.place-row .link { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+.no-food { padding: 10px; display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 14px; border-radius: var(--radius-m); background: var(--surface-soft); color: var(--muted); font: 600 13px var(--font-title); }
+.no-food-art { height: 64px; display: grid; place-items: center; border-radius: var(--radius-s); background: var(--line); color: var(--muted); }
+.sum { margin-top: 6px; padding: 14px 16px; display: grid; gap: 10px; border-radius: var(--radius-m); background: var(--surface-soft); }
+.sum p { display: flex; justify-content: space-between; align-items: baseline; font: 600 15px var(--font-title); }
+.sum-total { padding-top: 10px; border-top: 1px solid var(--line); }
+.sum-total strong { color: var(--blue); font: 800 26px var(--font-display); }

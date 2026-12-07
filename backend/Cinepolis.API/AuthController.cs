@@ -16,6 +16,14 @@ public sealed class AuthController(AccesoClub acceso, TokensClub jwt) : Controll
         return Accepted();
     }
 
+    /// <summary>Comprueba el código sin usarlo, para validarlo en cuanto se escribe durante el registro.</summary>
+    [HttpPost("codigo/verificar")]
+    public async Task<ActionResult<CodigoVerificado>> Verificar(Login login, CancellationToken token)
+    {
+        var resultado = await acceso.VerificarAsync(login, token);
+        return resultado.Valido ? Ok(resultado) : Problem(statusCode: 401, title: "Código inválido o vencido.");
+    }
+
     /// <summary>Registra al socio después de verificar su código.</summary>
     [HttpPost("registro")]
     public async Task<ActionResult<RespuestaLogin>> Registrar(Registro registro, CancellationToken token)

@@ -23,6 +23,12 @@ public sealed class AccesoClub(IAccesoClubRepository club, ICorreoOtp correoOtp)
         return true;
     }
 
+    /// <summary>
+    /// Comprueba el código al escribirlo, antes de pedir los datos del registro o de la tarjeta física. No lo usa:
+    /// el registro lo vuelve a validar y lo da por usado.
+    /// </summary>
+    public Task<CodigoVerificado> VerificarAsync(Login login, CancellationToken token) => club.VerificarCodigoAsync(login, token);
+
     /// <summary>Verifica el código y crea la cuenta cuando se solicita el registro.</summary>
     public Task<int?> AutenticarAsync(Login login, Registro? registro, CancellationToken token) =>
         club.AutenticarAsync(login, registro, token);

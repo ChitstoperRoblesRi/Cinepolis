@@ -18,7 +18,12 @@ const TOKEN_MS = 6 * 60_000
 const OTP_MS = 10 * 60_000
 const OTRO_CLIENTE = 'otro-cliente'
 
-interface Socio { socioId: number; correo: string; usuarioCc: string; nombre: string; apellidos: string; fechaNacimiento: string | null }
+interface Socio {
+  socioId: number; correo: string; usuarioCc: string; nombre: string; apellidos: string; fechaNacimiento: string | null
+  /** Tarjeta física vinculada; las digitales usan un número derivado del id. */
+  numeroTarjeta?: string
+  genero?: string | null; codigoPostal?: string | null; telefono?: string | null
+}
 interface Orden { folio: string; socioId: number | null; asientos: number[]; digital: D.TicketDigital }
 interface Guardado { socios: Socio[]; ordenes: Orden[] }
 
@@ -33,7 +38,7 @@ const guardar = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d
 
 const vendidos = new Set(db.ordenes.flatMap(orden => orden.asientos))
 const apartados = new Map<number, { funcionId: number; conexion: string; hasta: number }>()
-const codigos = new Map<string, { codigo: string; hasta: number; pedido: number }>()
+const codigos = new Map<string, { codigo: string; hasta: number; pedido: number; intentos?: number }>()
 const credenciales = new Map<string, { conexion: string; hasta: number }>()
 
 const ok = (body?: unknown, status = 200): Reply => ({ status, body })
@@ -179,7 +184,7 @@ function perfil(socio: Socio): D.PerfilClub {
   const nivel = CLUB_LEVELS[indice]!
   const siguiente = CLUB_LEVELS[indice + 1]
   return {
-    socioId: socio.socioId, usuarioCc: socio.usuarioCc, numeroTarjeta: `1000${String(socio.socioId).padStart(12, '0')}`,
+    socioId: socio.socioId, usuarioCc: socio.usuarioCc, numeroTarjeta: socio.numeroTarjeta ?? `1000${String(socio.socioId).padStart(12, '0')}`,
     nombre: socio.nombre, apellidos: socio.apellidos, correo: socio.correo,
     puntosAcumulados: Math.max(0, Math.floor((abonos - canjes) / 100)), puntosVencenFecha: `${new Date().getFullYear() + 1}-12-31`,
     visitasSemestreActual: visitas, siguienteNivel: siguiente?.name ?? null, metaVisitas: siguiente?.minVisits ?? null,
@@ -219,12 +224,48 @@ function acceso(body: Record<string, unknown>, alta: boolean): Reply {
   if (alta) {
     socio = {
       socioId: db.socios.reduce((max, item) => Math.max(max, item.socioId), 0) + 1, correo, usuarioCc: texto(body.usuarioCc),
-      nombre: texto(body.nombre), apellidos: texto(body.apellidos), fechaNacimiento: typeof body.fechaNacimiento === 'string' ? body.fechaNacimiento : null
+      nombre: texto(body.nombre), apellidos: texto(body.apellidos), fechaNacimiento: typeof body.fechaNacimiento === 'string' ? body.fechaNacimiento : null,
+      genero: typeof body.genero === 'string' ? body.genero : null, codigoPostal: typeof body.codigoPostal === 'string' ? body.codigoPostal : null,
+      telefono: typeof body.telefono === 'string' ? body.telefono : null
     }
     db.socios.push(socio)
     guardar()
   }
   return socio ? ok(emitir(socio)) : problem(401, 'Credenciales inválidas.')
+}
+
+/** Comprueba el código sin usarlo (`POST /auth/codigo/verificar`); un código incorrecto cuenta como intento. */
+function verificar(body: Record<string, unknown>): Reply {
+  const correo = correoNormal(body.correo)
+  const vigente = codigos.get(correo)
+  if (!vigente || vigente.hasta < Date.now() || (vigente.intentos ?? 0) >= 3) return problem(401, 'Código inválido o vencido.')
+  if (vigente.codigo !== texto(body.codigo)) {
+    vigente.intentos = (vigente.intentos ?? 0) + 1
+    return problem(401, 'Código inválido o vencido.')
+  }
+  vigente.hasta = Math.max(vigente.hasta, Date.now() + OTP_MS)
+  return ok({ valido: true, tieneCuenta: db.socios.some(socio => socio.correo === correo) })
+}
+
+/**
+ * Vincular tarjeta física (endpoint propuesto al backend, `POST /auth/vincular`). En el simulador toda tarjeta de 16 dígitos
+ * existe y queda ligada al correo; si el correo ya tiene cuenta o la tarjeta ya está ligada, se rechaza como haría la API.
+ */
+function vincular(body: Record<string, unknown>): Reply {
+  const correo = correoNormal(body.correo)
+  const tarjeta = typeof body.numeroTarjeta === 'string' ? body.numeroTarjeta.replace(/\D/g, '') : ''
+  if (!/^\d{16}$/.test(tarjeta)) return problem(400, 'Datos no válidos.', { NumeroTarjeta: ['El número de tarjeta tiene 16 dígitos.'] })
+  if (db.socios.some(socio => socio.correo === correo)) return problem(409, 'El correo ya tiene una cuenta Club.')
+  if (db.socios.some(socio => socio.numeroTarjeta === tarjeta)) return problem(409, 'Esa tarjeta ya está vinculada a otra cuenta.')
+  if (!canjear(correo, body.codigo)) return problem(401, 'Credenciales inválidas.')
+  const socio: Socio = {
+    socioId: db.socios.reduce((max, item) => Math.max(max, item.socioId), 0) + 1, correo, usuarioCc: `${correo.split('@')[0]}${tarjeta.slice(-4)}`,
+    nombre: texto(body.nombre), apellidos: texto(body.apellidos), fechaNacimiento: typeof body.fechaNacimiento === 'string' ? body.fechaNacimiento : null,
+    numeroTarjeta: tarjeta
+  }
+  db.socios.push(socio)
+  guardar()
+  return ok(emitir(socio))
 }
 
 /* Compra */
@@ -336,8 +377,10 @@ export function atender({ method, path, query, body, token }: Request): Reply {
       // La API real responde 202 sin cuerpo y envía el código por correo.
       return ok({ codigoDesarrollo: codigo }, 202)
     }
+    if (path === '/auth/codigo/verificar') return verificar(datos)
     if (path === '/auth/login') return acceso(datos, false)
     if (path === '/auth/registro') return acceso(datos, true)
+    if (path === '/auth/vincular') return vincular(datos)
     if (path === '/ordenes/checkout') return checkout(body as D.Checkout, socio)
   }
 

@@ -14,7 +14,7 @@ export const ERROR_CODES = [
   'CANCELLATION_WINDOW_CLOSED', 'OTP_INVALID', 'OTP_EXPIRED', 'OTP_LOCKED', 'PAYMENT_DECLINED', 'INSUFFICIENT_POINTS',
   'RATE_LIMITED', 'SERVICE_UNAVAILABLE',
   // API del equipo: conflictos 409 sin código propio (se muestra su título) y login Club fallido.
-  'CONFLICT', 'CLUB_LOGIN_FAILED'
+  'CONFLICT', 'CLUB_LOGIN_FAILED', 'NOT_AVAILABLE'
 ] as const
 
 export type KnownErrorCode = typeof ERROR_CODES[number]

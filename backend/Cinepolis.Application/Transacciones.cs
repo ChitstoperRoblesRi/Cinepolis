@@ -19,9 +19,13 @@ public sealed record PerfilClub(int SocioId, string UsuarioCc, string NumeroTarj
     [property: System.Text.Json.Serialization.JsonIgnore] int MesNacimiento = 0);
 /// <summary>Resumen de una compra del historial del socio.</summary>
 public sealed record CompraClub(string Folio, string Titulo, string Complejo, DateTime Horario, decimal Total, string Estado, bool Activa);
+/// <summary>Resultado de comprobar un código sin usarlo: si es válido y si el correo ya tiene cuenta Club.</summary>
+public sealed record CodigoVerificado(bool Valido, bool TieneCuenta);
 /// <summary>Persiste códigos de acceso y verifica la identidad del socio.</summary>
 public interface IAccesoClubRepository
 {
+    /// <summary>Comprueba el código vigente sin marcarlo como usado; un código incorrecto cuenta como intento.</summary>
+    Task<CodigoVerificado> VerificarCodigoAsync(Login login, CancellationToken token);
     /// <summary>Registra un código si ha transcurrido el intervalo de reenvío.</summary>
     Task<bool> CrearCodigoAsync(string correo, string codigo, CancellationToken token);
     /// <summary>Valida el código y devuelve la identidad del socio.</summary>

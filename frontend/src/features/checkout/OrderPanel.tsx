@@ -5,16 +5,18 @@
  * Al quitar todos los boletos, los alimentos se quedan en el carrito, como en cinepolis.com.
  */
 import { useState, type ReactNode } from 'react'
-import { Armchair, Pencil, ShoppingCart, Trash2 } from 'lucide-react'
+import { Armchair, Pencil, Popcorn, Trash2 } from 'lucide-react'
 import ComplexName from '@/shared/ui/ComplexName'
 import EditableOrderLines from '@/features/food/EditableOrderLines'
 import { orderEstimate, setOrderItems, setOrderSeats, useActiveOrder, type ActiveOrder } from './activeOrder'
 import { OrderHeadFromOrder } from './OrderHead'
+import { sellsFoodFor } from './sameDay'
 import { cartStore, replaceLine, useCartStore, type CartLine } from '@/app/stores/cart'
 import { appStore, useAppStore } from '@/app/stores/app'
 import { useServices } from '@/app/services'
 import { confirmAction, toast } from '@/shared/feedback'
 import { formatMoney } from '@/shared/lib/money'
+import { dateInZone, formatDate } from '@/shared/lib/datetime'
 import { errorMessage } from '@/shared/lib/messages'
 import { toApiError } from '@/shared/lib/errors'
 import styles from './OrderPanel.module.css'
@@ -76,38 +78,94 @@ interface Props {
 }
 
 export default function OrderPanel({ go, onClose, empty }: Props) {
-  const { lines, complexId, needsTicketCode, estimateCents, setQuantity } = useCartStore(state => state)
-  const complex = useAppStore(state => complexId ? state.complexById(complexId) : undefined)
+  const lines = useCartStore(state => state.lines)
   const order = useActiveOrder()
-  if (!lines.length && !order) return <>{empty}</>
   return (
     <div className={styles.sections}>
       {order && <TicketOrder order={order} go={go} onClose={onClose} />}
-      {lines.length > 0 && (
-        <section className={styles.section} aria-labelledby="pedido-dulceria">
-          <h3 id="pedido-dulceria">Dulcería</h3>
-          <p className={styles.where}>Recoges en <strong><ComplexName complex={complex} /></strong></p>
-          <EditableOrderLines lines={lines} complexId={complexId} onQuantity={setQuantity} onReplace={(key, line) => cartStore.getState().replace(key, line)} />
-          {needsTicketCode && <p className={`notice ${styles.notice}`}>Para recoger alimentos necesitarás el folio de tus boletos de este complejo.</p>}
-          <div className={styles.total}><span>Total estimado</span><strong>{formatMoney(estimateCents)}</strong></div>
-          <p className={`muted ${styles.small}`}>El importe final se confirma antes de pagar.</p>
-          <button type="button" className="btn btn-primary btn-block" onClick={() => go('/dulceria/pago')}>Pagar dulcería</button>
-        </section>
-      )}
+      {/* Sin boletos, el pedido de dulcería se muestra aunque esté vacío: cine, día y total, como en cinepolis.com. */}
+      {(lines.length > 0 || !order) && <FoodOrder go={go} onClose={onClose} />}
+      {!lines.length && !order && empty}
     </div>
   )
 }
 
-/** Vacío del carrito lateral: accesos a la cartelera y la dulcería. */
+/**
+ * Pedido de dulcería: cine donde se recoge (con «Editar» para cambiarlo), día (los alimentos se venden para hoy),
+ * alimentos y total. El cine es el del carrito o, si está vacío, el cine principal elegido.
+ */
+function FoodOrder({ go, onClose }: { go: (path: string) => void; onClose?: () => void }) {
+  const { lines, complexId, needsTicketCode, estimateCents, setQuantity } = useCartStore(state => state)
+  const primary = useAppStore(state => state.primaryComplex)
+  // Con alimentos, el cine es el del carrito; vacío, el cine que el cliente tiene elegido (el carrito recuerda el anterior).
+  const cartComplex = useAppStore(state => lines.length && complexId ? state.complexById(complexId) ?? null : null)
+  const complex = cartComplex ?? primary
+  const otherComplex = cartComplex && primary && cartComplex.id !== primary.id ? primary : null
+  const today = dateInZone(new Date(), complex?.timeZone)
+
+  async function changeComplex() {
+    if (lines.length) {
+      const ok = await confirmAction({
+        title: 'Cambiar de cine',
+        text: 'Los alimentos dependen de cada cine, así que tu carrito se vaciará.',
+        cancelLabel: 'Conservar', confirmLabel: 'Vaciar y cambiar', danger: true
+      })
+      if (!ok) return
+      cartStore.getState().clear()
+    }
+    onClose?.()
+    appStore.getState().askForComplexes()
+  }
+
+  return (
+    <section className={styles.section} aria-labelledby="pedido-dulceria">
+      <h3 id="pedido-dulceria" className="visually-hidden">Dulcería</h3>
+      <dl className={styles.place}>
+        <div className={styles.placeRow}>
+          <dt>Cine</dt>
+          <dd>{complex ? <ComplexName complex={complex} /> : 'Elige un cine'}</dd>
+          <button type="button" className={styles.link} onClick={() => void changeComplex()}>{complex ? 'Editar' : 'Elegir'}</button>
+        </div>
+        <div>
+          <dt>Fecha y hora</dt>
+          <dd>Hoy, {formatDate(today)}</dd>
+        </div>
+      </dl>
+      <h4 className={styles.subhead}>Alimentos ({lines.reduce((sum, line) => sum + line.quantity, 0)})</h4>
+      {lines.length
+        ? <EditableOrderLines lines={lines} complexId={complexId} onQuantity={setQuantity} onReplace={(key, line) => cartStore.getState().replace(key, line)} />
+        : (
+          <div className={styles.noFood}>
+            <span className={styles.noFoodArt} aria-hidden="true"><Popcorn size={26} /></span>
+            <p>No has agregado alimentos a tu orden</p>
+          </div>
+        )}
+      {otherComplex && (
+        <p className={`notice notice-warning ${styles.notice}`}>
+          Tus alimentos son de <strong><ComplexName complex={complex} /></strong>. Si agregas productos de <strong><ComplexName complex={otherComplex} /></strong>, el carrito se vaciará.
+        </p>
+      )}
+      {needsTicketCode && <p className={`notice ${styles.notice}`}>Para recoger alimentos necesitarás el folio de tus boletos de este complejo.</p>}
+      <div className={styles.sum}>
+        <p><span>Subtotal</span><span>{formatMoney(estimateCents)}</span></p>
+        <p className={styles.sumTotal}><span>Total</span><strong>{formatMoney(estimateCents)}</strong></p>
+      </div>
+      {lines.length > 0 && (
+        <>
+          <p className={`muted ${styles.small}`}>El importe final se confirma antes de pagar.</p>
+          <button type="button" className="btn btn-primary btn-block" onClick={() => go('/dulceria/pago')}>Pagar dulcería</button>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** Carrito lateral vacío: debajo del pedido en $0, accesos a la cartelera y la dulcería. */
 export function EmptyCart({ go }: { go: (path: string) => void }) {
   return (
-    <div className={styles.empty}>
-      <ShoppingCart size={40} aria-hidden="true" />
-      <p>Tu carrito está vacío.</p>
-      <div className={styles.emptyActions}>
-        <button type="button" className="btn btn-primary" onClick={() => go('/cartelera')}>Ver cartelera</button>
-        <button type="button" className="btn btn-secondary" onClick={() => go('/dulceria')}>Ver dulcería</button>
-      </div>
+    <div className={styles.emptyActions}>
+      <button type="button" className="btn btn-primary" onClick={() => go('/cartelera')}>Ver cartelera</button>
+      <button type="button" className="btn btn-secondary" onClick={() => go('/dulceria')}>Ver dulcería</button>
     </div>
   )
 }
@@ -115,6 +173,7 @@ export function EmptyCart({ go }: { go: (path: string) => void }) {
 function TicketOrder({ order, go, onClose }: { order: ActiveOrder; go: (path: string) => void; onClose?: () => void }) {
   const { checkout } = useServices()
   const [busy, setBusy] = useState(false)
+  const timeZone = useAppStore(state => state.complexById(order.complexId)?.timeZone)
   const editSeats = () => go(`/compra/${order.screeningId}?paso=asientos`)
   const setItemQuantity = (key: string, quantity: number) => setOrderItems(quantity <= 0
     ? order.items.filter(item => item.key !== key)
@@ -157,7 +216,7 @@ function TicketOrder({ order, go, onClose }: { order: ActiveOrder; go: (path: st
   }
 
   return (
-    <TicketOrderView title={order.movieTitle} busy={busy}
+    <TicketOrderView title={order.movieTitle} busy={busy} noFood={!sellsFoodFor(order, timeZone)}
       head={(
         <OrderHeadFromOrder order={order} seatLinks={<SeatLinks labels={order.seats.map(seat => seat.label)} onEdit={editSeats} />}>
           <button type="button" className={styles.link} onClick={changeFunction}><Pencil size={14} /> Cambiar cine u horario</button>
@@ -166,7 +225,7 @@ function TicketOrder({ order, go, onClose }: { order: ActiveOrder; go: (path: st
       seats={order.seats} onEditSeats={editSeats} onRemoveSeat={id => void removeSeat(id)}
       items={order.items} complexId={order.complexId} onItemQuantity={setItemQuantity}
       onItemReplace={(key, line) => setOrderItems(replaceLine(order.items, key, line))}
-      onAddFood={() => go(`/dulceria?complejo=${order.complexId}`)}
+      onAddFood={sellsFoodFor(order, timeZone) ? () => go(`/dulceria?complejo=${order.complexId}`) : undefined}
       totals={(
         <>
           <div className={styles.total}><span>Total estimado</span><strong>{formatMoney(orderEstimate(order))}</strong></div>
@@ -198,13 +257,15 @@ interface TicketOrderViewProps {
   totals: ReactNode
   actions: ReactNode
   busy?: boolean
+  /** Función de otro día: los alimentos no se venden, así que no se muestra su apartado. */
+  noFood?: boolean
 }
 
 /**
  * La compra de boletos como se ve en todas partes: carrito, Dulcería y proceso de compra. Solo cambian el total
  * (estimado o el del servidor) y los botones; película, boletos y alimentos son idénticos.
  */
-export function TicketOrderView({ title, head, seats, onEditSeats, onRemoveSeat, items, complexId, onItemQuantity, onItemReplace, onAddFood, totals, actions, busy = false }: TicketOrderViewProps) {
+export function TicketOrderView({ title, head, seats, onEditSeats, onRemoveSeat, items, complexId, onItemQuantity, onItemReplace, onAddFood, totals, actions, busy = false, noFood = false }: TicketOrderViewProps) {
   return (
     <section className={styles.section} aria-labelledby="pedido-boletos" aria-busy={busy}>
       <h3 id="pedido-boletos" className="visually-hidden">Compra de boletos: {title}</h3>
@@ -213,7 +274,7 @@ export function TicketOrderView({ title, head, seats, onEditSeats, onRemoveSeat,
       {seats.length
         ? <SeatRows seats={seats} onEdit={onEditSeats} onRemove={onRemoveSeat} busy={busy} />
         : <p className={`muted ${styles.small}`}>Elige tus asientos en el mapa.</p>}
-      <h4 className={styles.subhead}>Alimentos ({items.reduce((sum, item) => sum + item.quantity, 0)})</h4>
+      {!(noFood && !items.length) && <h4 className={styles.subhead}>Alimentos ({items.reduce((sum, item) => sum + item.quantity, 0)})</h4>}
       {items.length > 0 && <EditableOrderLines lines={items} complexId={complexId} onQuantity={onItemQuantity} onReplace={onItemReplace} />}
       {onAddFood && <button type="button" className={styles.addMore} onClick={onAddFood}>Añadir más alimentos</button>}
       {totals}

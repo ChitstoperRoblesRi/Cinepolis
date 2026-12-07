@@ -314,10 +314,26 @@ export interface Purchase {
 export interface Registration {
   email: string
   code: string
-  username: string
+  /** Usuario Club; si falta, se genera a partir del correo. */
+  username?: string
   firstName: string
   lastName: string
   /** Fecha AAAA-MM-DD. */
+  birthDate: string
+  /* Datos de la tarjeta digital. `cuenta_club` tiene columnas para ellos, pero `/auth/registro` todavía no los recibe. */
+  gender?: 'Hombre' | 'Mujer' | 'Prefiero no responder'
+  postalCode?: string
+  /** Celular a 10 dígitos. */
+  phone?: string
+}
+
+/** Vincular una tarjeta física a una cuenta digital con el código recibido por correo. */
+export interface CardLink {
+  email: string
+  code: string
+  cardNumber: string
+  firstName: string
+  lastName: string
   birthDate: string
 }
 
@@ -338,14 +354,37 @@ export interface ClubLevel {
   benefits: string[]
 }
 
+/** Beneficio del Club para las tarjetas del menú y la página del Club. `icon` es el nombre de un ícono de la interfaz. */
+export interface ClubBenefit {
+  id: string
+  title: string
+  text: string
+  icon: string
+}
+
+/** Fila de la tabla de beneficios: por nivel (mismo orden que `levels`), incluido (`true`), no (`false`) o un texto. */
+export interface ClubPerk {
+  title: string
+  text: string
+  values: (boolean | string)[]
+}
+
 export interface ClubProgram {
   /** Ordenados del nivel de entrada al más alto. */
   levels: ClubLevel[]
+  benefits: ClubBenefit[]
+  /** Tabla de beneficios por nivel, en grupos («Todos los días», «Especiales por día»…). */
+  perks: { title: string; rows: ClubPerk[] }[]
+  /** Reglas para subir o mantener el nivel. */
+  levelRules: string[]
+  faq: FaqItem[]
 }
 
 export interface ClubMembership {
   /** Número de la tarjeta Club. */
   memberNumber: string
+  username: string
+  email: string
   firstName: string
   lastName: string
   levelName: string

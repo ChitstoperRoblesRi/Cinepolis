@@ -168,6 +168,32 @@ Revisión del responsable del frontend contra cinepolis.com. Cada punto, su caus
 
 **Tráileres en HEVC** (`pelicula_id`): 698, 708, 1030, 1060, 1125 y 1126. **Muy pesado:** 1051 (4K, 403 MB). **Índice al final del archivo** (tardan más en empezar): 795, 883, 1030, 1045, 1051, 963, 1060 y 1039.
 
+## Club Cinépolis y revisión del 6 de diciembre (rama `club-test`)
+
+| Punto | Causa | Cambio |
+|---|---|---|
+| El contador de inactividad no avanzaba en otra pestaña | El navegador frena los temporizadores de una pestaña oculta y, al volver, el primer movimiento del mouse reiniciaba la cuenta. | La inactividad se mide con el reloj. Al volver, si ya pasaron 5 minutos sale el aviso con el tiempo restante; si pasaron 15, la compra expira. |
+| M&M's® a $0 | Portada en $0 con el sabor obligatorio de $40. | «Desde» es la combinación válida más barata (`fromPriceCents`), también para ordenar y en el menú. |
+| «Tu pedido» vacío | Solo decía que estaba vacío. | Cine (con «Editar»: si hay alimentos de otro cine, se confirma vaciar el carrito), «Hoy, <fecha>», alimentos y totales en $0. |
+| Funciones de otro día | Se ofrecían alimentos. | Regla del mismo día (`sameDay.ts`): sin paso «Alimentos», con aviso; los alimentos que ya había pasan al carrito de dulcería. El backend aún no valida esta regla. |
+| Menú superior | — | Películas, Alimentos, Club Cinépolis, Promos, Especiales (`/especiales`: `es_especial` o categoría Evento) y Coleccionables (`/coleccionables`: categoría «Promocionales»). Ayuda queda en el pie y en el menú del celular. |
+| Asiento soltado que se veía ocupado | No se reprodujo en el simulador. | El mapa se vuelve a leer del servidor solo al confirmar los asientos y al confirmar los tipos de boleto; mientras se elige, cambia con los avisos del hub. |
+| Asientos ocupados antes de confirmar | Cada clic apartaba el asiento en el servidor. | Tocar solo marca el asiento en el navegador; se aparta al pulsar «Confirmar asientos» (`confirmSeats`), donde se avisa si alguien lo tomó antes. |
+| Dulcería sin cine | El menú de cada cine tarda de 8 a 20 s y se esperaba a los 17 cines tradicionales. | El catálogo aparece con el primer cine que responde y se completa con los demás («Cargando el menú de más cines…»). Con un cine VIP elegido se muestra su menú. |
+| «Tu pedido» con el cine anterior | Al vaciarse, el carrito conservaba su cine. | Vacío, sigue al cine elegido; con alimentos de otro cine lo avisa. |
+| Código de verificación | Se validaba al final del registro. | `POST /auth/codigo/verificar` (nuevo en el backend) lo comprueba sin usarlo en cuanto se escribe, reinicia su vigencia de 5 minutos y avisa si el correo ya es socio («Entrar con este código»). Con una API sin el endpoint, se valida al final como antes. |
+| Club | — | Página con la información de la página pública (portada, tutorial, niveles, reglas, tabla de beneficios y preguntas), con el estilo del resto del sitio. El menú del Club es un carrusel de beneficios (sin tarjeta de la página: se abre con el enlace del menú). |
+| Acceso | — | El botón de usuario abre «Inicia sesión», «Crea tu cuenta» o «Vincular cuenta». Registro: correo, código (comprobado al escribirlo), tarjeta digital o física y datos. Si el código vence mientras se llenan los datos, se vuelve a pedir sin perderlos. |
+| Socio | — | Menú del botón de usuario (puntos, nivel, barra de visitas y secciones) y `/mi-cuenta/:seccion`: información personal, Club (tarjeta con QR y movimientos), compras activas y pasadas, favoritos, métodos de pago y ajustes. |
+| Favoritos | — | Corazón en el selector de cines y en los productos; sin sesión de socio se avisa y se abre el acceso. |
+
+**Pendiente en el backend** (hoy el frontend lo resuelve así):
+- `POST /auth/vincular` (vincular tarjeta física): no existe; con la API real se avisa que no está disponible. El simulador lo implementa.
+- `/auth/registro` no guarda género, código postal ni celular; el frontend los envía (`genero`, `codigoPostal`, `telefono`) y los conserva en el navegador.
+- El usuario Club que pide el registro se genera a partir del correo.
+- Favoritos, tarjetas guardadas (solo alias, marca, últimos 4 dígitos y vencimiento) y ajustes viven en el navegador (`cp-club-member-data`).
+- No hay endpoint de movimientos de puntos (`detalle_puntos`); se deducen de las compras.
+
 ## Revisión del 3 de diciembre (rama `pruebas-ux`)
 
 El encargado del backend autorizó cambios en la API; la base no se modificó (solo consultas).

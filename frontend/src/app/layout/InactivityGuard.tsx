@@ -43,16 +43,30 @@ export default function InactivityGuard() {
   useEffect(() => { phaseRef.current = phase }, [phase])
 
   // Cualquier interacción cuenta como actividad, salvo con la ventana de aviso abierta: ahí solo el botón la reinicia.
+  // El tiempo se mide con el reloj, no con los ticks: en otra pestaña el navegador frena o detiene los temporizadores.
+  // Por eso, si ya pasó el tiempo de inactividad (por ejemplo, al volver de otra pestaña), mover el mouse no reinicia
+  // la cuenta: primero se muestra el aviso o, si ya llegó a cero, la sesión expira.
   useEffect(() => {
     let last = 0
     const mark = () => {
       const time = Date.now()
       if (time - last < 1000 || phaseRef.current !== 'active') return
       last = time
+      if (time - lastActivity.current >= IDLE_MS) {
+        setNow(time)
+        return
+      }
       lastActivity.current = time
     }
+    const onVisible = () => { if (document.visibilityState === 'visible') setNow(Date.now()) }
     ACTIVITY.forEach(type => window.addEventListener(type, mark, { passive: true, capture: true }))
-    return () => ACTIVITY.forEach(type => window.removeEventListener(type, mark, { capture: true }))
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      ACTIVITY.forEach(type => window.removeEventListener(type, mark, { capture: true }))
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
   }, [])
 
   // Al llenarse el carrito empieza la cuenta desde cero; vacío, no hay nada que vigilar.
@@ -102,7 +116,6 @@ export default function InactivityGuard() {
 
   function keepGoing() {
     lastActivity.current = Date.now()
-    setNow(Date.now())
     setPhase('active')
   }
 

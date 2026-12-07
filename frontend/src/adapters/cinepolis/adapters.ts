@@ -20,7 +20,7 @@ import { normalizeText } from '@/shared/lib/text'
 import { addDays, dateInZone } from '@/shared/lib/datetime'
 import { createApiClient, readToken, saveToken } from './client'
 import { createSalaHubClient, type HubLike } from './hub'
-import { CLUB_LEVELS, FAQ, FIXED_BANNERS, HIGHLIGHTS, PAGES, promotions } from './content'
+import { CLUB_BENEFITS, CLUB_FAQ, CLUB_LEVEL_RULES, CLUB_LEVELS, CLUB_PERKS, FAQ, FIXED_BANNERS, HIGHLIGHTS, PAGES, promotions } from './content'
 import * as M from './mappers'
 import type * as D from './dto'
 
@@ -426,15 +426,46 @@ export function createCinepolisAdapters(transport: Transport): Services {
         }
         return session()
       },
+      async checkCode(email, code) {
+        try {
+          const reply = await api.post<{ valido: boolean; tieneCuenta: boolean }>('/auth/codigo/verificar', { correo: email, codigo: code })
+          return { hasAccount: reply.tieneCuenta }
+        } catch (error) {
+          const apiError = toApiError(error)
+          // Una API sin este endpoint: el código se valida al crear la cuenta.
+          if (apiError.status === 404 || apiError.status === 405) return null
+          if (apiError.status === 401 || apiError.status === 400) throw new ApiError({ status: 401, code: 'OTP_INVALID' })
+          throw apiError
+        }
+      },
       async register(input) {
         try {
+          // Género, código postal y celular van por si el backend los acepta; hoy `/auth/registro` los ignora.
           saveToken(await api.post<D.RespuestaLogin>('/auth/registro', {
-            correo: input.email, codigo: input.code, usuarioCc: input.username,
-            nombre: input.firstName, apellidos: input.lastName, fechaNacimiento: input.birthDate
+            correo: input.email, codigo: input.code, usuarioCc: input.username ?? M.clubUsername(input.email),
+            nombre: input.firstName, apellidos: input.lastName, fechaNacimiento: input.birthDate,
+            genero: input.gender ?? null, codigoPostal: input.postalCode ?? null, telefono: input.phone ?? null
           }))
         } catch (error) {
           const apiError = toApiError(error)
           // 401: código incorrecto, vencido o ya usado. 409: correo o usuario Club repetidos (se muestra su texto).
+          if (apiError.status === 401) throw new ApiError({ status: 401, code: 'OTP_INVALID', detail: apiError.detail })
+          throw apiError
+        }
+        return session()
+      },
+      /** Endpoint propuesto al backend (`POST /auth/vincular`); mientras no exista, se avisa que no está disponible. */
+      async linkCard(input) {
+        try {
+          saveToken(await api.post<D.RespuestaLogin>('/auth/vincular', {
+            correo: input.email, codigo: input.code, numeroTarjeta: input.cardNumber.replace(/\D/g, ''),
+            nombre: input.firstName, apellidos: input.lastName, fechaNacimiento: input.birthDate
+          }))
+        } catch (error) {
+          const apiError = toApiError(error)
+          if (apiError.status === 404 || apiError.status === 405) {
+            throw new ApiError({ status: 404, code: 'NOT_AVAILABLE', detail: 'La vinculación de tarjetas físicas aún no está disponible. Mientras tanto, puedes crear tu tarjeta digital.' })
+          }
           if (apiError.status === 401) throw new ApiError({ status: 401, code: 'OTP_INVALID', detail: apiError.detail })
           throw apiError
         }
@@ -447,7 +478,7 @@ export function createCinepolisAdapters(transport: Transport): Services {
     },
 
     club: {
-      getProgram: () => Promise.resolve({ levels: CLUB_LEVELS }),
+      getProgram: () => Promise.resolve({ levels: CLUB_LEVELS, benefits: CLUB_BENEFITS, perks: CLUB_PERKS, levelRules: CLUB_LEVEL_RULES, faq: CLUB_FAQ }),
       async getMembership(signal) {
         if (!readToken()) return null
         try {

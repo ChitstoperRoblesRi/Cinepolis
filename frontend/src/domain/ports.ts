@@ -5,7 +5,7 @@
 import type {
   Banner, Bootstrap, Complex, ComplexFormat, FaqItem, HomeContent, Hold, Id, InfoPage, ItemSelection, Movie, MovieStage, Product, Promotion,
   Purchase, Quote, QuoteRequest, Registration, Screening, SeatEvent, SeatLayout, SeatSnapshot, Session, TicketCodeGrant, TicketPrice,
-  Customer, ClubMembership, ClubProgram
+  Customer, CardLink, ClubMembership, ClubProgram
 } from './models'
 
 export interface MovieQuery {
@@ -84,8 +84,15 @@ export interface AccountPort {
   /** Envía un código de un solo uso. En simulación devuelve el código para mostrarlo. */
   requestCode(email: string): Promise<{ resendAfterSeconds: number; devCode: string | null }>
   verifyCode(email: string, code: string): Promise<Session>
+  /**
+   * Comprueba el código sin usarlo (alta y vinculación), para avisar en cuanto se escribe. Falla con `OTP_INVALID` si es
+   * incorrecto o venció. Devuelve `null` si el backend no lo ofrece: entonces el código se valida al final.
+   */
+  checkCode(email: string, code: string): Promise<{ hasAccount: boolean } | null>
   /** Crea la cuenta y abre sesión. Opcional: solo lo ofrecen los backends con alta de socios. */
   register?(input: Registration): Promise<Session>
+  /** Vincula una tarjeta física y abre sesión. Si el backend aún no lo ofrece, falla con `NOT_AVAILABLE`. */
+  linkCard(input: CardLink): Promise<Session>
   signOut(): Promise<Session>
 }
 

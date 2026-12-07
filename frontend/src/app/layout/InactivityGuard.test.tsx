@@ -59,6 +59,25 @@ describe('vencimiento por inactividad', () => {
     expect(screen.getByRole('button', { name: 'Ir a la página principal' })).toBeTruthy()
   })
 
+  it('en otra pestaña la cuenta sigue: al volver, mover el mouse no la reinicia', () => {
+    setup()
+    act(() => cartStore.getState().add('3', line))
+    // Pestaña oculta: el navegador detiene los temporizadores, pero el reloj sigue.
+    vi.setSystemTime(Date.now() + IDLE_MS + 2 * 60_000)
+    act(() => { fireEvent.pointerMove(window) })
+    expect(screen.getByText('¿Sigues ahí?')).toBeTruthy()
+    expect(screen.getByRole('timer').textContent).toBe('8:00')
+  })
+
+  it('al volver después de que llegó a cero, la sesión ya expiró', () => {
+    setup()
+    act(() => cartStore.getState().add('3', line))
+    vi.setSystemTime(Date.now() + IDLE_MS + COUNTDOWN_MS + 60_000)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(cartStore.getState().lines).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Ir a la página principal' })).toBeTruthy()
+  })
+
   it('con boletos renueva el apartado mientras el cliente sigue activo', () => {
     const checkout = setup()
     const order: ActiveOrder = {

@@ -6,7 +6,8 @@ import FoodCatalog from './FoodCatalog'
 const products: Product[] = []
 vi.mock('@/app/queries', () => ({
   useProducts: () => ({ data: products, isPending: false }),
-  useProductsIn: () => ({ products, isPending: false })
+  // Todos los productos están en el menú de los dos cines (menú clásico).
+  useProductsIn: () => ({ products, isPending: false, offeredBy: {}, listedBy: Object.fromEntries(products.map(item => [item.id, 2])) })
 }))
 afterEach(cleanup)
 
@@ -30,4 +31,19 @@ it('oculta las tarjetas agotadas y reserva las opciones agotadas para el interio
   fireEvent.click(ui.getByRole('button', { name: 'Agregar Combo Cuates' }))
   const flavor = ui.getByRole('radio', { name: /Caramelo.*Agotado/ }) as HTMLInputElement
   expect(flavor.disabled).toBe(true)
+})
+
+it('sin cine elegido no muestra precios: cambian según el cine', () => {
+  const soda: Product = {
+    id: '9', name: 'Refresco', category: { code: '3', name: 'Bebidas' }, structure: 'simple',
+    description: '', basePriceCents: 6200, available: true, requiresTicketCode: false, rules: []
+  }
+  products.splice(0, products.length, soda)
+  const withComplex = render(<FoodCatalog complexId="6" category="todas" onCategory={vi.fn()} onAdd={vi.fn()} />)
+  expect(withComplex.getByText('$62')).toBeTruthy()
+  cleanup()
+  const browsing = render(<FoodCatalog complexId={null} browseComplexIds={['1', '6']} category="todas" onCategory={vi.fn()} onAdd={vi.fn()} />)
+  expect(browsing.getByText('Refresco')).toBeTruthy()
+  // Solo las tarjetas: la ventana de personalización (cerrada) no cuenta.
+  expect(browsing.getByText('Refresco').closest('li')?.textContent).not.toContain('$')
 })

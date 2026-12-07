@@ -13,6 +13,7 @@ import { useProducts, useProductsIn } from '@/app/queries'
 import { toast } from '@/shared/feedback'
 import { normalizeText } from '@/shared/lib/text'
 import { inCategories } from './selection'
+import { classicMenu } from './browse'
 import type { CartLine } from '@/app/stores/cart'
 import type { Product } from '@/domain/models'
 import styles from './FoodCatalog.module.css'
@@ -27,6 +28,8 @@ interface Props {
   onOpened?: () => void
   /** Categorías que no aplican en este contexto. */
   excludeCategories?: string[]
+  /** Solo estas categorías (por ejemplo, los coleccionables); sin botones de categoría. */
+  onlyCategories?: string[]
   category: string
   onCategory: (value: string) => void
   onAdd: (line: Omit<CartLine, 'key'>) => void
@@ -34,12 +37,14 @@ interface Props {
 
 const NONE: string[] = []
 
-export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeedComplex, openProductId = null, onOpened, excludeCategories = NONE, category, onCategory, onAdd }: Props) {
+export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeedComplex, openProductId = null, onOpened, excludeCategories = NONE, onlyCategories, category, onCategory, onAdd }: Props) {
   const browsing = !complexId && browseComplexIds.length > 0
   const single = useProducts(complexId)
   const merged = useProductsIn(browsing ? browseComplexIds : NONE)
+  // Sin cine, solo el menú clásico; mientras ningún producto llega al mínimo de cines, se sigue cargando.
+  const classic = browsing ? classicMenu(merged, browseComplexIds.length) : []
   const products = browsing
-    ? { data: merged.products, loading: merged.isPending, error: merged.error, refetch: merged.refetch }
+    ? { data: classic, loading: merged.isPending || (merged.loadingMore && !classic.length), error: merged.error, refetch: merged.refetch }
     : { data: single.data, loading: single.isPending && Boolean(complexId), error: single.error, refetch: single.refetch }
   const [customizing, setCustomizing] = useState<Product | null>(null)
   const [term, setTerm] = useState('')
@@ -62,11 +67,13 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
   }, [opened])
 
   function choose(product: Product) {
-    if (browsing) onNeedComplex?.(product, merged.offeredBy[product.id] ?? [])
+    // Mientras faltan cines por responder, se ofrecen todos: aún no se sabe cuáles venden el producto.
+    if (browsing) onNeedComplex?.(product, merged.loadingMore ? browseComplexIds : merged.offeredBy[product.id] ?? [])
     else setCustomizing(product)
   }
 
-  const available = (products.data ?? []).filter(product => product.available && !inCategories(product.category, excludeCategories))
+  const available = (products.data ?? []).filter(product => product.available && !inCategories(product.category, excludeCategories) &&
+    (!onlyCategories || inCategories(product.category, onlyCategories)))
   const seen = new Map<string, { label: string; count: number }>()
   for (const product of available) {
     const entry = seen.get(product.category.code) ?? { label: product.category.name, count: 0 }
@@ -103,13 +110,13 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
   return (
     <div className={styles.catalog}>
       <div className={styles.bar}>
-        <div className="chip-row" role="group" aria-label="Categoría">
+        {!onlyCategories && <div className="chip-row" role="group" aria-label="Categoría">
           {categories.map(item => (
             <button key={item.value} type="button" className="chip" aria-pressed={category === item.value} onClick={() => onCategory(item.value)}>
               {item.label} <span className={styles.n}>{item.count}</span>
             </button>
           ))}
-        </div>
+        </div>}
         <label className={styles.search}>
           <Search size={17} aria-hidden="true" />
           <span className="visually-hidden">Buscar en dulcería</span>
@@ -118,20 +125,21 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
         </label>
       </div>
 
+      {browsing && merged.loadingMore && <p className={`muted ${styles.more}`} role="status">Cargando el menú de más cines…</p>}
       <StateView loading={products.loading} error={products.error} empty={!shown.length} skeleton="cards"
-        emptyTitle={term ? `No hay productos con «${term}»` : 'No hay productos en esta categoría'} onRetry={() => void products.refetch()}>
+        emptyTitle={term ? `No hay productos con «${term}»` : onlyCategories ? 'Por ahora no hay coleccionables en este cine' : 'No hay productos en esta categoría'} onRetry={() => void products.refetch()}>
         {category === 'todas'
           ? (
             <div className={styles.sections}>
               {sections.map(section => (
                 <section key={section.code} aria-labelledby={`dulceria-${section.code}`}>
                   <h2 id={`dulceria-${section.code}`} className={styles.sectionTitle}>{section.label}</h2>
-                  <ProductGrid products={section.items} onChoose={choose} fromPrice={browsing} />
+                  <ProductGrid products={section.items} onChoose={choose} hidePrice={browsing} complexId={complexId} />
                 </section>
               ))}
             </div>
           )
-          : <ProductGrid products={shown} onChoose={choose} fromPrice={browsing} />}
+          : <ProductGrid products={shown} onChoose={choose} hidePrice={browsing} complexId={complexId} />}
       </StateView>
 
       <ProductCustomizer product={customizing} onClose={() => setCustomizing(null)} onAdd={add} />

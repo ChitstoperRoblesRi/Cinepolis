@@ -143,9 +143,11 @@ export function useProductsIn(complexIds: string[]) {
     combine: results => {
       const loaded = results.flatMap((result, i) => result.data ? [{ complexId: complexIds[i]!, products: result.data }] : [])
       const settled = results.every(result => !result.isPending)
+      // El menú de cada cine tarda varios segundos: se muestra en cuanto responde el primero y se completa con los demás.
       return {
-        ...mergeCatalogs(settled ? loaded : []),
-        isPending: !settled,
+        ...mergeCatalogs(loaded),
+        isPending: !settled && !loaded.length,
+        loadingMore: !settled && loaded.length > 0,
         // Solo es error si ningún cine respondió.
         error: settled && !loaded.length ? results.find(result => result.error)?.error ?? null : null,
         refetch: () => Promise.all(results.map(result => result.refetch()))

@@ -30,10 +30,12 @@ interface Props {
   onItemReplace: (key: string, line: Omit<CartLine, 'key'>) => void
   /** Lleva al paso de alimentos. */
   onAddFood?: () => void
+  /** Función de otro día: sin apartado de alimentos. */
+  noFood?: boolean
   children?: ReactNode
 }
 
-export default function OrderSummary({ movie, screening, layout, seatIds, quote, quoting, seatRows, onEditSeats, onRemoveSeat, items, onItemQuantity, onItemReplace, onAddFood, children }: Props) {
+export default function OrderSummary({ movie, screening, layout, seatIds, quote, quoting, seatRows, onEditSeats, onRemoveSeat, items, onItemQuantity, onItemReplace, onAddFood, noFood = false, children }: Props) {
   const complex = useAppStore(state => state.complexById(screening.complexId))
   const map = new Map(layout?.rows.flatMap(row => row.cells.flatMap(cell => cell ? [[cell.id, cell.label] as const] : [])) ?? [])
   const labels = seatIds.map(id => map.get(id) ?? id)
@@ -56,7 +58,7 @@ export default function OrderSummary({ movie, screening, layout, seatIds, quote,
           </div>
         )}
         seats={seatRows} onEditSeats={onEditSeats} onRemoveSeat={onRemoveSeat}
-        items={items} complexId={screening.complexId} onItemQuantity={onItemQuantity} onItemReplace={onItemReplace} onAddFood={onAddFood}
+        items={items} complexId={screening.complexId} onItemQuantity={onItemQuantity} onItemReplace={onItemReplace} onAddFood={onAddFood} noFood={noFood}
         totals={quote
           ? (
             <div className={styles.totals} aria-busy={quoting}>

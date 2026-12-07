@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Product } from '@/domain/models'
 import { createCartStore, type CartLine, type CartState } from '@/app/stores/cart'
-import { changeChoices, defaultChoices, describe as describeChoices, estimateCents, fitChoices, isComplete, maxFor, ruleProblem, toSelection } from './selection'
+import { changeChoices, defaultChoices, describe as describeChoices, estimateCents, fitChoices, fromPriceCents, isComplete, maxFor, ruleProblem, toSelection } from './selection'
 
 const option = (id: string, extraCents = 0, isDefault = false, available = true) => ({ id, name: id, extraCents, isDefault, available })
 
@@ -31,6 +31,16 @@ describe('personalización de productos', () => {
     // Si todas las opciones obligatorias cuestan extra, se elige la más barata para no dejar la regla vacía.
     const allExtra = { ...popcorn, rules: popcorn.rules.map(rule => ({ ...rule, options: rule.options.map((option, i) => ({ ...option, isDefault: false, extraCents: 500 * (rule.options.length - i) })) })) }
     expect(isComplete(allExtra, defaultChoices(allExtra))).toBe(true)
+  })
+
+  it('«Desde» es la combinación válida más barata, aunque la portada sea $0', () => {
+    // M&M's®: portada en $0 y el sabor obligatorio cuesta $40.
+    const mms: Product = { ...popcorn, id: 'mms', basePriceCents: 0, rules: [
+      { id: 'sabor', title: 'Elige el sabor', kind: 'size', min: 1, max: 1, allowSplit: false, options: [option('cacahuate', 4000), option('chocolate', 4000)] }
+    ] }
+    expect(fromPriceCents(mms)).toBe(4000)
+    // Con opciones sin costo, el precio es la portada; los extras opcionales no cuentan.
+    expect(fromPriceCents(popcorn)).toBe(5900)
   })
 
   it('al repartir sabores no cobra el extra del sabor (igual que el servidor)', () => {

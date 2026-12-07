@@ -16,6 +16,7 @@ import { normalizeText } from '@/shared/lib/text'
 import { cx } from '@/shared/lib/cx'
 import type { Complex } from '@/domain/models'
 import ComplexName from '@/shared/ui/ComplexName'
+import FavoriteButton from '@/features/account/FavoriteButton'
 import styles from './ComplexPicker.module.css'
 
 export default function ComplexPicker() {
@@ -144,7 +145,8 @@ export default function ComplexPicker() {
             {list.length > 1 && !single && <button type="button" className={styles.all} onClick={() => selectCity(list)}>Elegir todos</button>}
           </legend>
           {list.map(complex => (
-            <label key={complex.id} className={cx(styles.option, draft.includes(complex.id) && styles.checked)}>
+            <div key={complex.id} className={styles.optionRow}>
+            <label className={cx(styles.option, draft.includes(complex.id) && styles.checked)}>
               <input type={single ? 'radio' : 'checkbox'} name={single ? 'cine' : undefined} checked={draft.includes(complex.id)} onChange={event => toggle(complex, event.target.checked)} />
               <span className={styles.copy}>
                 <strong><ComplexName complex={complex} /></strong>
@@ -156,6 +158,8 @@ export default function ComplexPicker() {
               </span>
               {!single && draftCity && city !== draftCity && <small className={styles.switch}>Cambiar a esta ciudad</small>}
             </label>
+            <FavoriteButton kind="complex" item={{ id: complex.id, name: complex.name }} className={styles.favorite} />
+            </div>
           ))}
         </fieldset>
       ))}

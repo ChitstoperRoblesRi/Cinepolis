@@ -13,7 +13,8 @@ import PromoCodeField from './PromoCodeField'
 import { promotionApplies } from './promotions'
 import ShowtimeTabs from './ShowtimeTabs'
 import { STEPS, seedCheckout, useCheckout, type Step } from './useCheckout'
-import { activeOrderStore, clearActiveOrder, currentOrder } from './activeOrder'
+import { activeOrderStore, clearActiveOrder, currentOrder, keepItemsInCart } from './activeOrder'
+import { FOOD_SAME_DAY_NOTICE, sellsFoodFor } from './sameDay'
 import { confirmOpenScreening, needsOpenConfirm } from './orderGuard'
 import BaseSelect from '@/shared/ui/BaseSelect'
 import StateView from '@/shared/ui/StateView'
@@ -80,7 +81,11 @@ export default function CheckoutView() {
       void releaseParked()
     }
   }, [releaseParked])
-  const stepIndex = STEPS.findIndex(step => step.id === state.step)
+  // Los alimentos solo se venden para funciones de hoy: para otro día se omite el paso «Alimentos».
+  const stepTimeZone = useAppStore(app => screening.data ? app.complexById(screening.data.complexId)?.timeZone : undefined)
+  const foodAllowed = !screening.data || sellsFoodFor(screening.data, stepTimeZone)
+  const steps = foodAllowed ? STEPS : STEPS.filter(step => step.id !== 'food')
+  const stepIndex = steps.findIndex(step => step.id === state.step)
   const paymentForm = useRef<PaymentFormHandle>(null)
 
   /**
@@ -151,8 +156,33 @@ export default function CheckoutView() {
     })
   }, [snapshot, state.syncing, layout, checkout.store, set])
 
+  // Una compra recuperada de otro día no puede quedarse en «Alimentos» ni llevar alimentos: pasan al carrito de dulcería.
+  useEffect(() => {
+    if (foodAllowed || !state.restored || !complexId) return
+    const current = checkout.store.getState()
+    if (current.items.length) {
+      keepItemsInCart(complexId, current.items)
+      set({ items: [] })
+      toast('Los alimentos solo se venden para funciones de hoy: los dejamos en tu carrito de dulcería.', 'info')
+    }
+    if (current.step === 'food') goTo('payment')
+  }, [foodAllowed, state.restored, complexId, checkout.store, set, goTo])
+
+  /*
+   * El mapa se vuelve a leer del servidor solo al confirmar: al pasar de asientos a boletos (se confirmó la selección)
+   * y al salir de boletos (se confirmó el tipo de boleto). Mientras el cliente elige, el mapa solo cambia con los avisos
+   * del hub, como en cinepolis.com.
+   */
+  const refreshSeats = seatMap.refresh
+  const lastStep = useRef(state.step)
+  useEffect(() => {
+    const confirmed = (lastStep.current === 'seats' && state.step === 'tickets') || (lastStep.current === 'tickets' && state.step !== 'seats')
+    if (confirmed) void refreshSeats()
+    lastStep.current = state.step
+  }, [state.step, refreshSeats])
+
   function onSeat(seat: SeatCell) {
-    toggleSeat(seat.id, max, seatMap.refresh)
+    toggleSeat(seat.id, max)
   }
 
   function addItem(line: Omit<CartLine, 'key'>) {
@@ -177,7 +207,7 @@ export default function CheckoutView() {
 
   async function next() {
     if (state.step === 'seats') return confirmSeats(seatMap.refresh)
-    if (state.step === 'tickets') return goTo('food')
+    if (state.step === 'tickets') return goTo(foodAllowed ? 'food' : 'payment')
     if (state.step === 'food') return goTo('payment')
     const data = paymentForm.current?.submit()
     if (!data) return
@@ -192,13 +222,13 @@ export default function CheckoutView() {
     : state.step === 'seats' ? shownIds.map(seatLabel).join(', ') : `Total · ${shownIds.map(seatLabel).join(', ')}`
 
   function back(step: Step) {
-    if (STEPS.findIndex(item => item.id === step) < stepIndex) goTo(step)
+    if (steps.findIndex(item => item.id === step) < stepIndex) goTo(step)
   }
 
   const nextLabel = state.step === 'seats'
     ? state.selected.length ? `Confirmar ${state.selected.length} ${state.selected.length === 1 ? 'asiento' : 'asientos'}` : 'Elige tus asientos'
     : state.step === 'tickets'
-      ? 'Continuar a alimentos'
+      ? foodAllowed ? 'Continuar a alimentos' : 'Continuar al pago'
       : state.step === 'food'
         ? state.items.length ? 'Continuar al pago' : 'Omitir alimentos'
         : state.quote ? `Pagar ${formatMoney(state.quote.totalCents)}` : 'Pagar'
@@ -307,7 +337,7 @@ export default function CheckoutView() {
             <div className={`container ${styles.layout}`}>
               <section>
                 <ol className={styles.steps} aria-label="Pasos de la compra">
-                  {STEPS.map((step, index) => (
+                  {steps.map((step, index) => (
                     <li key={step.id} className={cx(step.id === state.step && styles.current, index < stepIndex && styles.done)}>
                       <button type="button" disabled={index >= stepIndex} aria-current={step.id === state.step ? 'step' : undefined} onClick={() => back(step.id)}>
                         <i>{index < stepIndex ? <Check size={14} /> : index + 1}</i>{step.label}
@@ -315,6 +345,7 @@ export default function CheckoutView() {
                     </li>
                   ))}
                 </ol>
+                {!foodAllowed && state.step !== 'seats' && <p className={`notice ${styles.notice}`}>{FOOD_SAME_DAY_NOTICE}</p>}
                 {state.error && <p className={`notice notice-error ${styles.notice}`} role="alert">{state.error}</p>}
                 {state.quoteError && state.step !== 'seats' && <p className={`notice notice-error ${styles.notice}`} role="alert">{errorMessage(state.quoteError)}</p>}
 
@@ -396,9 +427,9 @@ export default function CheckoutView() {
                 // Los alimentos se editan aquí, igual que en el carrito y en «Tu pedido» de la Dulcería.
                 items={state.items} onItemQuantity={setItemQuantity}
                 onItemReplace={(key, line) => set({ items: replaceLine(checkout.store.getState().items, key, line) })}
-                onAddFood={state.step === 'food' || state.step === 'seats' ? undefined : () => goTo('food')}>
+                onAddFood={!foodAllowed || state.step === 'food' || state.step === 'seats' ? undefined : () => goTo('food')} noFood={!foodAllowed}>
                 {nextButton(`btn btn-primary btn-block ${styles.wideOnly}`)}
-                {stepIndex > 0 && <button type="button" className="btn btn-ghost btn-block" onClick={() => goTo(STEPS[stepIndex - 1]!.id)}>Atrás</button>}
+                {stepIndex > 0 && <button type="button" className="btn btn-ghost btn-block" onClick={() => goTo(steps[stepIndex - 1]!.id)}>Atrás</button>}
               </OrderSummary>
 
               {/* En pantallas angostas el resumen queda abajo: la acción principal siempre está a la mano. */}

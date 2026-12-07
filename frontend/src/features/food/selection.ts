@@ -98,6 +98,21 @@ export function estimateCents(product: Product, choices: Choices): Cents {
   }, 0)
 }
 
+/**
+ * Precio «Desde»: el de la combinación válida más barata. Algunos productos tienen precio de portada $0 y el costo
+ * real está en una regla obligatoria (por ejemplo, el sabor de M&M's®), así que la portada sola no sirve.
+ */
+export function fromPriceCents(product: Product): Cents {
+  const choices: Choices = Object.fromEntries(product.rules.map(rule => {
+    const available = rule.options.filter(option => option.available).sort((a, b) => a.extraCents - b.extraCents)
+    const needed = Math.min(rule.min, rule.max)
+    // Una opción opcional que baja el precio (una variante más barata) también cuenta.
+    const cheaper = rule.min === 0 && available[0] && available[0].extraCents < 0 ? [available[0]] : []
+    return [rule.id, (needed > 0 ? available.slice(0, needed) : cheaper).map(option => option.id)]
+  }))
+  return Math.max(0, estimateCents(product, fitChoices(product, choices)))
+}
+
 export function describe(product: Product, choices: Choices): string {
   return product.rules.map(rule => {
     const names = rule.options.filter(option => (choices[rule.id] ?? []).includes(option.id)).map(option => option.name)

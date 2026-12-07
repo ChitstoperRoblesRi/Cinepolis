@@ -3,7 +3,7 @@
  * ni el catálogo de niveles del Club, así que se sirve desde aquí. Los textos describen lo que la API hace hoy
  * (apartado de 7 minutos, dulcería sin folio, sin cancelación en línea). Cuando existan los endpoints, solo cambia este archivo.
  */
-import type { Banner, ClubLevel, FaqItem, HomeContent, InfoPage, Promotion } from '@/domain/models'
+import type { Banner, ClubBenefit, ClubLevel, ClubProgram, FaqItem, HomeContent, InfoPage, Promotion } from '@/domain/models'
 import { dateInZone } from '@/shared/lib/datetime'
 
 export const HIGHLIGHTS: HomeContent['highlights'] = [
@@ -37,26 +37,87 @@ export const FIXED_BANNERS: Banner[] = [
 ]
 
 /**
- * Niveles de referencia del Club, inspirados en el programa de Cinépolis (proyecto universitario, sin relación comercial).
- * La tabla `nivel_club` tiene los valores reales, pero la API solo publica el nivel del socio y el siguiente
- * (`/club/perfil`); esos sí vienen de la base. Los beneficios distintos de los puntos son informativos.
+ * Programa del Club, redactado a partir de la página pública de Club Cinépolis (proyecto universitario, sin relación
+ * comercial). La tabla `nivel_club` tiene los valores reales de visitas y puntos, pero la API solo publica el nivel del
+ * socio y el siguiente (`/club/perfil`); esos sí vienen de la base. Los beneficios distintos de los puntos son informativos.
  */
 export const CLUB_LEVELS: ClubLevel[] = [
   {
     code: 'fan', name: 'Fan', minVisits: 0, pointsPercent: 5,
-    benefits: ['Tarjeta digital gratuita', 'Acumulas 5 % de tus compras en puntos', 'Pagas boletos y dulcería con tus puntos']
+    benefits: ['Acumulas el 5 % de cada compra en puntos.', 'Al afiliarte recibes un regalo de bienvenida en tu correo.']
   },
   {
     code: 'fanatico', name: 'Fanático', minVisits: 12, pointsPercent: 10,
     benefits: [
-      'Acumulas 10 % de tus compras en puntos', 'Precio especial en 3D, Macro XE, 4DX y Sala Junior',
-      'Descuentos en dulcería', '2×1 durante el mes de tu cumpleaños'
+      'Acumulas el 10 % de cada compra en puntos.',
+      'Entradas a precio especial en 3D, Macro XE, 4DX, Pluus y Sala Junior.',
+      'Descuento en el refill de palomitas grandes o jumbo y de refresco grande.'
     ]
   },
   {
     code: 'super-fanatico', name: 'Súper Fanático', minVisits: 24, pointsPercent: 10,
-    benefits: ['Todos los beneficios de Fanático', 'Precio especial en salas VIP', 'Descuentos en combos VIP']
+    benefits: ['Acumulas el 10 % de cada compra en puntos.', 'Entradas a salas VIP a precio especial y descuentos en combos VIP.']
   }
+]
+
+export const CLUB_BENEFITS: ClubBenefit[] = [
+  { id: 'puntos', title: 'Acumula puntos', text: 'Hasta el 10 % de tus compras regresa en puntos. Un punto vale un peso.', icon: 'points' },
+  { id: 'cinefila', title: 'Cinefila', text: 'Fila preferencial en la dulcería para Fanáticos y Súper Fanáticos.', icon: 'queue' },
+  { id: 'lunes', title: 'Combo Lunes', text: 'Dos entradas, palomitas jumbo de mantequilla y refresco jumbo a precio especial.', icon: 'popcorn' },
+  { id: 'cumple', title: 'Cumpleaños', text: '2×1 en entradas, palomitas de mantequilla y refresco grande todo el mes.', icon: 'cake' },
+  { id: 'martes', title: 'Martes 2×1', text: 'Dos entradas por una en todos los formatos: Macro XE, IMAX, 4DX, VIP y más.', icon: 'ticket' },
+  { id: 'refill', title: 'Refill Fanático', text: 'Precio especial al rellenar palomitas y refresco.', icon: 'refill' },
+  { id: 'entradas', title: 'Entradas a precio especial', text: 'Hasta 12 por semestre en 3D, 2D y VIP, según tu nivel.', icon: 'glasses' },
+  { id: 'vip', title: 'VIP a $110', text: 'Cuatro entradas al mes en salas VIP para Súper Fanáticos, más descuento en combos VIP.', icon: 'vip' },
+  { id: 'quecine', title: '+QueCine', text: 'Descuentos para conciertos, eventos deportivos y culturales.', icon: 'music' },
+  { id: 'retos', title: 'Promociones personalizadas', text: 'Retos por correo para ganar puntos y descuentos especiales.', icon: 'mail' },
+  { id: 'premieres', title: 'Premieres y eventos', text: 'Pases dobles para estrenos, trivias y eventos especiales del mundo del cine.', icon: 'premiere' }
+]
+
+export const CLUB_PERKS: ClubProgram['perks'] = [
+  {
+    title: 'Todos los días',
+    rows: [
+      { title: 'Acumula puntos en todas tus compras', text: '1 punto = $1. Cámbialos por boletos o alimentos.', values: ['5 %', '10 %', '10 %'] },
+      { title: 'Regalo de bienvenida', text: 'Una sorpresa en tu correo al afiliarte.', values: [true, false, false] },
+      { title: '2×1 en el mes de tu cumpleaños', text: 'En entradas, palomitas de mantequilla y refresco grande.', values: [true, true, true] },
+      { title: 'Promociones personalizadas', text: 'Retos por correo para ganar puntos y descuentos.', values: [true, true, true] },
+      { title: 'Precio especial en +QueCine', text: 'Conciertos, eventos deportivos y culturales.', values: [true, true, true] },
+      { title: 'Cinefila', text: 'Fila preferencial en la dulcería.', values: [false, true, true] },
+      { title: 'Refill Fanático', text: 'Precio especial en palomitas y refresco.', values: [false, true, true] },
+      { title: 'Entradas a precio especial', text: 'En formatos como 3D, 2D y VIP, por semestre.', values: [false, '6 entradas', '12 entradas'] },
+      { title: '4 entradas al mes por $110 en VIP', text: 'Y descuento en combos VIP.', values: [false, false, true] }
+    ]
+  },
+  {
+    title: 'Especiales por día',
+    rows: [
+      { title: 'Combo Lunes', text: 'Dos entradas, palomitas jumbo de mantequilla y refresco jumbo. Formatos y cines participantes.', values: [true, true, true] },
+      { title: 'Martes 2×1 en todos los formatos', text: 'Macro XE, IMAX, 4DX, VIP y más.', values: [true, true, true] }
+    ]
+  },
+  {
+    title: 'Experiencias especiales',
+    rows: [
+      { title: 'Invitaciones a premieres', text: 'Pases dobles para ver los estrenos antes que nadie.', values: [true, true, true] },
+      { title: 'Promociones exclusivas', text: 'Trivias y dinámicas para ganar viajes y premios.', values: [true, true, true] },
+      { title: 'Eventos especiales', text: 'Pases dobles por correo para eventos del mundo del cine.', values: [true, true, true] }
+    ]
+  }
+]
+
+export const CLUB_LEVEL_RULES = [
+  'Si alcanzas un nivel antes de que termine el semestre, disfrutas sus beneficios desde ese momento, el resto del semestre y todo el siguiente.',
+  'El cambio de nivel se aplica en automático 24 horas después de cumplir las visitas. Los semestres son de enero a junio y de julio a diciembre.',
+  'Al empezar un semestre nuevo, necesitas volver a sumar las visitas para mantener o subir de nivel.'
+]
+
+export const CLUB_FAQ: FaqItem[] = [
+  { question: '¿Cómo obtengo mi Club Cinépolis digital?', answer: 'Toca el ícono de usuario, elige «Crea tu cuenta» y escribe tu correo. Te enviamos un código de 6 dígitos; después eliges tarjeta digital y completas tus datos.' },
+  { question: 'Si me digitalizo, ¿pierdo mi nivel, puntos o visitas?', answer: 'No. Al vincular tu tarjeta física conservas tu nivel, tus puntos y tus visitas del semestre.' },
+  { question: '¿Puedo seguir usando mi tarjeta física?', answer: 'Sí. La tarjeta física y la digital son la misma cuenta.' },
+  { question: '¿Puedo usar mi Club en cuanto me registro?', answer: 'Sí. Con tu sesión iniciada, tus compras en línea ya acumulan puntos y visitas.' },
+  { question: 'Perdí mi tarjeta, ¿cómo recupero mi Club?', answer: 'Inicia sesión con el correo de tu cuenta: tu tarjeta digital y su código QR están en Mi cuenta.' }
 ]
 
 /** Informativas: `appliesOnline: false` evita que el flujo de compra las ofrezca, porque la API no las aplica. */

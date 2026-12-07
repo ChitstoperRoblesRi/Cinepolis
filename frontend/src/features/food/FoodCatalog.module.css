@@ -11,3 +11,5 @@
 .search input::-webkit-search-cancel-button { display: none; }
 .clear { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--surface); color: var(--muted); }
 @media (max-width: 640px) { .search { flex-basis: 100%; } }
+
+.more { font-size: 13px; }

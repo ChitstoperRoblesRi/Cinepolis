@@ -41,9 +41,9 @@ export interface Saved {
 export interface CheckoutState {
   step: Step
   /**
-   * Asientos elegidos en el mapa. Cada uno se aparta en el servidor al tocarlo, así que el carrito y los demás
-   * clientes lo ven al instante. Uno que se desmarca sigue apartado (`hold` lo conserva) para poder volver a elegirlo,
-   * hasta que se elige otro asiento, se sale del paso de asientos o de la pestaña (`releaseParked`).
+   * Asientos elegidos en el mapa, solo en este navegador. Se apartan en el servidor al confirmarlos (`confirmSeats`);
+   * hasta entonces los demás clientes los ven libres. Con un apartado previo (al volver al mapa), los desmarcados siguen
+   * apartados hasta confirmar de nuevo o salir del paso o de la pestaña (`releaseParked`).
    */
   selected: string[]
   hold: Hold | null
@@ -113,7 +113,7 @@ const initialState = (): CheckoutState => ({
   restored: false
 })
 
-function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexId: () => string | null) {
+export function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexId: () => string | null) {
   const store: StoreApi<CheckoutState> = createStore<CheckoutState>(initialState)
   const get = store.getState
   const set = (patch: Partial<CheckoutState>) => store.setState(patch)
@@ -185,12 +185,13 @@ function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexI
   }
 
   /**
-   * Marca o desmarca un asiento. Marcar uno nuevo lo aparta en ese momento (y libera los desmarcados);
-   * desmarcar lo conserva apartado; volver a marcar uno desmarcado no consulta al servidor.
-   * `onConflict` refresca el mapa si el asiento ya lo tomó alguien más.
+   * Marca o desmarca un asiento solo en este navegador: nadie más lo ve ocupado hasta que el cliente confirma los
+   * asientos (`confirmSeats` los aparta en el servidor). Si al confirmar alguien ya tomó uno, se avisa ahí.
+   * Al volver al mapa con asientos ya apartados, los desmarcados siguen apartados hasta confirmar de nuevo
+   * o salir del paso o de la pestaña (`releaseParked`).
    */
-  function toggleSeat(seatId: string, max: number, onConflict?: () => Promise<void>) {
-    const { selected, hold } = get()
+  function toggleSeat(seatId: string, max: number) {
+    const { selected } = get()
     set({ error: null, conflicts: [] })
     if (selected.includes(seatId)) {
       set({ selected: selected.filter(id => id !== seatId) })
@@ -201,43 +202,8 @@ function createCheckout(checkout: CheckoutPort, screeningId: string, getComplexI
       set({ error: `Puedes elegir hasta ${max} asientos por compra.` })
       return
     }
-    if (hold?.seatIds.includes(seatId)) {
-      set({ selected: [...selected, seatId] })
-      persist()
-      return
-    }
-    // Se marca de inmediato y se aparta; si falla, se desmarca.
     set({ selected: [...selected, seatId] })
-    void enqueue(async () => {
-      const wanted = get().selected
-      if (!wanted.includes(seatId)) return
-      try {
-        const current = get().hold
-        const next = current ? await checkout.updateHold(current.id, wanted) : await checkout.createHold(screeningId, wanted, newIdempotencyKey())
-        // Solo salen los asientos pedidos que el servidor no apartó; los que se marcaron mientras tanto se apartan en
-        // la siguiente operación de la cola (antes se borraban y el segundo de dos clics rápidos se desmarcaba).
-        set({ hold: next, selected: get().selected.filter(id => next.seatIds.includes(id) || !wanted.includes(id)) })
-        persist()
-      } catch (error) {
-        const apiError = toApiError(error)
-        const lost = apiError.code === 'SEAT_CONFLICT' && Array.isArray(apiError.extra.conflictingSeatIds)
-          ? apiError.extra.conflictingSeatIds as string[] : [seatId]
-        // El apartado pudo cambiar a medias (se liberaron los desmarcados): se vuelve a leer.
-        const current = get().hold
-        let hold: Hold | null = current
-        if (current) {
-          try { hold = await checkout.getHold(current.id) } catch { hold = null }
-        }
-        set({
-          hold,
-          selected: get().selected.filter(id => !lost.includes(id) && (!hold || hold.seatIds.includes(id))),
-          conflicts: lost,
-          error: apiError.code === 'SEAT_CONFLICT' ? 'Ese asiento acaba de ocuparse. Elige otro lugar.' : errorMessage(apiError)
-        })
-        persist()
-        if (apiError.code === 'SEAT_CONFLICT') await onConflict?.()
-      }
-    })
+    persist()
   }
 
   /** Libera los asientos desmarcados que seguían apartados (al salir del paso de asientos o de la pestaña). */

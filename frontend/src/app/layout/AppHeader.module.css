@@ -91,3 +91,8 @@
   .shell { gap: 8px; }
   .home-link :global(.brand-wordmark) { font-size: 24px; }
 }
+
+/* Botón de usuario: el menú del socio se abre debajo. Con las seis secciones, el texto «Entrar» o «Mi cuenta» se oculta antes. */
+.account-label { white-space: nowrap; }
+@media (max-width: 1180px) { .account-label { display: none; } }
+.account { position: relative; display: inline-flex; }

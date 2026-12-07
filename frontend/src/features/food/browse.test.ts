@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeCatalogs } from './browse'
+import { classicMenu, mergeCatalogs } from './browse'
 import type { Product } from '@/domain/models'
 
 const product = (id: string, priceCents: number, available = true): Product => ({
@@ -16,6 +16,19 @@ describe('menú de todos los cines', () => {
     ])
     expect(products.map(item => [item.id, item.basePriceCents, item.available])).toEqual([['a', 8500, true], ['b', 6000, true]])
     expect(offeredBy).toEqual({ a: ['1', '2'], b: ['2'] })
+  })
+
+  it('sin cine solo deja el menú clásico: lo que tiene al menos la mitad de los cines', () => {
+    const classic = [product('palomitas', 9000), product('nachos', 8000)]
+    const catalogs = ['1', '2', '3', '4'].map(complexId => ({
+      complexId,
+      // Solo el cine 4 tiene menú premium (bagui); en el 3 los nachos están agotados, pero siguen en su menú.
+      products: [...classic.map(item => complexId === '3' && item.id === 'nachos' ? { ...item, available: false } : item),
+        ...(complexId === '4' ? [product('bagui', 12000)] : [])]
+    }))
+    expect(classicMenu(mergeCatalogs(catalogs), 4).map(item => item.id)).toEqual(['palomitas', 'nachos'])
+    // Mientras solo respondió el cine premium, nada llega al mínimo de los 4 cines.
+    expect(classicMenu(mergeCatalogs(catalogs.slice(3)), 4)).toEqual([])
   })
 
   it('un producto agotado en todos los cines queda agotado y sin cines', () => {

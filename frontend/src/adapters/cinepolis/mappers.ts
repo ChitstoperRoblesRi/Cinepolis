@@ -477,6 +477,12 @@ export const isPointsPayment = (formaPago: string) => formaPago.trim().toLowerCa
 
 /* Club */
 
+/** Usuario Club que pide `/auth/registro` y el formulario no: la parte local del correo y 4 cifras al azar. */
+export function clubUsername(email: string, random = Math.random): string {
+  const base = email.split('@')[0]!.normalize('NFD').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase().slice(0, 40) || 'socio'
+  return `${base}${String(Math.floor(random() * 10000)).padStart(4, '0')}`
+}
+
 /**
  * Membresía a partir de `/club/perfil`. La API no publica el historial de puntos: los movimientos salen
  * de las compras del socio (`puntosAcreditados` abona; pagar con puntos descuenta el total).
@@ -491,6 +497,8 @@ export function toClubMembership(profile: D.PerfilClub, purchases: Purchase[]): 
   }).sort((a, b) => b.at.getTime() - a.at.getTime())
   return {
     memberNumber: profile.numeroTarjeta,
+    username: profile.usuarioCc,
+    email: profile.correo,
     firstName: profile.nombre,
     lastName: profile.apellidos,
     levelName: profile.nombreNivel,
