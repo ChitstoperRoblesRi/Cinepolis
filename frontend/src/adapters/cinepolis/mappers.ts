@@ -3,7 +3,7 @@
  * Funciones puras: no hacen peticiones ni guardan estado.
  */
 import type {
-  Banner, ClubMembership, Complex, ComplexFormat, Labeled, Movie, MovieStage, Product, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
+  Banner, ClubMembership, Complex, ComplexFormat, Labeled, Movie, MovieStage, Product, Promotion, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
 } from '@/domain/models'
 import { DEFAULT_TIME_ZONE, addDays, zonedInstant } from '@/shared/lib/datetime'
 import { hashHue, normalizeText } from '@/shared/lib/text'
@@ -148,6 +148,29 @@ export function toUpcomingMovie(dto: D.ProximoEstrenoDto): Movie {
     isSpecialEvent: movie.isSpecialEvent || dto.esEspecial,
     releaseDate: dto.primeraFuncion ?? '',
     stage: dto.preventa ? 'presale' : 'coming-soon'
+  }
+}
+
+/** Tipos de `promocion.tipo_promocion` como se muestran; un tipo nuevo se muestra con su nombre. */
+const PROMOTION_TYPES: Record<string, string> = { '2x1': '2×1', combo: 'Combo', precio_especial: 'Precio especial', descuento: 'Descuento' }
+
+/**
+ * Promoción de la base. Es informativa (`appliesOnline: false`): la API aún no aplica promociones al cobro, así que la
+ * compra no la ofrece.
+ */
+export function toPromotion(dto: D.PromocionDto): Promotion {
+  const type = dto.tipoPromocion.trim()
+  return {
+    id: String(dto.promocionId),
+    title: dto.nombrePromocion.trim(),
+    tag: PROMOTION_TYPES[type.toLowerCase()] ?? (type.charAt(0).toLocaleUpperCase('es-MX') + type.slice(1)).replace(/_/g, ' '),
+    description: dto.descripcion?.trim() ?? '',
+    conditions: dto.restricciones?.trim() ?? '',
+    validFrom: dto.fechaInicioVigencia,
+    validTo: dto.fechaFinVigencia,
+    appliesOnline: false,
+    clubLevel: dto.nivelClub?.trim() || null,
+    eligibility: null
   }
 }
 
@@ -309,9 +332,16 @@ export function toTicketPrices(mapa: D.MapaSala): TicketPrice[] {
     description: tarifa.cargo > 0 ? 'Incluye cargo por servicio en línea al pagar.' : '',
     priceCents: cents(tarifa.precio),
     serviceFeeCents: cents(tarifa.cargo),
+    ...extraFeeOf(mapa),
     allowed: true,
     reason: null
   }))
+}
+
+/** Cargo por boleto aparte del precio (lentes de una función 3D). Una API anterior no lo envía: sin cargo. */
+export function extraFeeOf(mapa: D.MapaSala): { extraFeeCents: number; extraFeeLabel: string | null } {
+  const amount = cents(mapa.cargoExtra ?? 0)
+  return { extraFeeCents: amount, extraFeeLabel: amount > 0 ? mapa.conceptoExtra ?? 'Cargo adicional' : null }
 }
 
 /** Tarifa de un asiento para el tipo elegido. El tipo general y los tipos sin precio en esa área usan la general. */
@@ -466,7 +496,10 @@ export function toPurchase(digital: D.TicketDigital, complexName?: string): Purc
         language: ''
       }
       : null,
-    tickets: ticket.boletos.map(boleto => ({ seatLabel: seatLabel(boleto), ticketType: boleto.tipoBoleto, priceCents: cents(boleto.precioUnitario) })),
+    tickets: ticket.boletos.map(boleto => ({
+      seatLabel: seatLabel(boleto), ticketType: boleto.tipoBoleto, priceCents: cents(boleto.precioUnitario),
+      extraCents: cents(boleto.cargoExtra ?? 0), extraLabel: boleto.cargoExtra ? boleto.conceptoExtra ?? 'Cargo adicional' : null
+    })),
     items: ticket.productos.map(producto => ({
       name: producto.nombreProducto,
       detail: producto.opciones.join(', '),
@@ -479,10 +512,12 @@ export function toPurchase(digital: D.TicketDigital, complexName?: string): Purc
       subtotalCents: subtotal,
       discountCents: 0,
       serviceFeeCents: cents(ticket.orden.cargoServicio),
+      extraFeeCents: cents(ticket.orden.cargoExtraTotal ?? 0),
       totalCents: cents(ticket.orden.importeTotal)
     },
     promotionTitle: null,
     paidWithPoints: isPointsPayment(ticket.orden.formaPago),
+    pointsRedeemedCents: cents(ticket.puntosCanjeados ?? (isPointsPayment(ticket.orden.formaPago) ? ticket.orden.importeTotal : 0)),
     pointsEarnedCents: cents(ticket.puntosAcreditados),
     cancellation: { allowed: false, until: null, reason: 'La cancelación en línea aún no está disponible. Acude a taquilla.' },
     refund: { status: 'none', amountCents: 0 },
@@ -508,7 +543,7 @@ export function clubUsername(email: string, random = Math.random): string {
 
 /**
  * Membresía a partir de `/club/perfil`. La API no publica el historial de puntos: los movimientos salen
- * de las compras del socio (`puntosAcreditados` abona; pagar con puntos descuenta el total).
+ * de las compras del socio (`puntosAcreditados` abona; pagar con puntos descuenta el total o la parte pagada con puntos).
  */
 export function toClubMembership(profile: D.PerfilClub, purchases: Purchase[]): ClubMembership {
   const movements = purchases.flatMap(purchase => {
@@ -516,7 +551,12 @@ export function toClubMembership(profile: D.PerfilClub, purchases: Purchase[]): 
     const place = purchase.complex.name
     const description = purchase.screening?.movieTitle ?? (place === 'Dulcería' ? place : `Dulcería · ${place}`)
     if (purchase.paidWithPoints) return [{ purchaseId: purchase.id, at: purchase.createdAt, description, pointsCents: -purchase.totals.totalCents }]
-    return purchase.pointsEarnedCents > 0 ? [{ purchaseId: purchase.id, at: purchase.createdAt, description, pointsCents: purchase.pointsEarnedCents }] : []
+    return [
+      ...(purchase.pointsEarnedCents > 0 ? [{ purchaseId: purchase.id, at: purchase.createdAt, description, pointsCents: purchase.pointsEarnedCents }] : []),
+      ...(purchase.pointsRedeemedCents > 0
+        ? [{ purchaseId: purchase.id, at: purchase.createdAt, description: `${description} · pagado con puntos`, pointsCents: -purchase.pointsRedeemedCents }]
+        : [])
+    ]
   }).sort((a, b) => b.at.getTime() - a.at.getTime())
   return {
     memberNumber: profile.numeroTarjeta,

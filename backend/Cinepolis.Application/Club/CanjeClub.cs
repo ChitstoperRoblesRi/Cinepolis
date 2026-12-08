@@ -64,10 +64,10 @@ public sealed class CanjeClub(int promocionMartesId, IReadOnlyList<OfertaMartes>
                     throw new ConflictoCompra("Combo Lunes no disponible para este cine, fecha o cupo.");
                 var entradas = orden.Boletos.Select(b => b with { Precio = ofertaLunes.PrecioPorBoleto }).ToArray();
                 var subtotal = entradas.Sum(b => b.Precio) + articulos.Sum(p => p.Precio * p.Cantidad);
-                if (compra.Pago.TotalEsperado != subtotal + orden.Cargo)
+                if (compra.Pago.TotalEsperado != subtotal + orden.Cargo + orden.CargoExtra)
                     throw new ConflictoCompra("Confirma el total vigente del Combo Lunes.");
                 return orden with { Boletos = entradas, Productos = articulos, Subtotal = subtotal,
-                    Total = subtotal + orden.Cargo, PromocionId = promocionLunesId };
+                    Total = subtotal + orden.Cargo + orden.CargoExtra, PromocionId = promocionLunesId };
             }
             throw new ConflictoCompra("La función y los alimentos no coinciden con una variante autorizada de Combo Lunes.");
         }
@@ -107,9 +107,9 @@ public sealed class CanjeClub(int promocionMartesId, IReadOnlyList<OfertaMartes>
             throw new ConflictoCompra("El beneficio no está disponible para este socio, función o periodo.");
         var ajustados = boletos.Select((b,i)=>b with { Precio = preferente || i==0 ? oferta.Precio : 0m }).ToArray();
         var subtotal = orden.Subtotal - boletos.Sum(b=>b.Precio) + ajustados.Sum(b=>b.Precio);
-        if (compra.Pago.TotalEsperado != subtotal + orden.Cargo)
+        if (compra.Pago.TotalEsperado != subtotal + orden.Cargo + orden.CargoExtra)
             throw new ConflictoCompra("Confirma el total con el beneficio aplicado.");
-        return orden with { Boletos=ajustados, Subtotal=subtotal, Total=subtotal+orden.Cargo,
+        return orden with { Boletos=ajustados, Subtotal=subtotal, Total=subtotal+orden.Cargo+orden.CargoExtra,
             PromocionId=oferta.PromocionId, UnidadesPromocion=unidades };
     }
 }

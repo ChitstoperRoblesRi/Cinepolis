@@ -30,9 +30,7 @@ export const MAIN_NAV: { key: Section | null; to: string; label: string }[] = [
   { key: 'cartelera', to: '/cartelera', label: 'Películas' },
   { key: 'dulceria', to: '/dulceria', label: 'Alimentos' },
   { key: 'club', to: '/club', label: 'Club Cinépolis' },
-  { key: 'promociones', to: '/promociones', label: 'Promos' },
-  { key: null, to: '/especiales', label: 'Especiales' },
-  { key: null, to: '/coleccionables', label: 'Coleccionables' }
+  { key: 'promociones', to: '/promociones', label: 'Promos' }
 ]
 
 /** Categorías de respaldo mientras no llega el menú del cine. */
@@ -189,12 +187,13 @@ function FoodPanel() {
 }
 
 function PromotionsPanel() {
-  const promotions = usePromotions()
+  const selectedComplexIds = useAppStore(state => state.selectedComplexIds)
+  const promotions = usePromotions(selectedComplexIds)
   return (
     <>
       <Cards>
         {(promotions.data ?? []).slice(0, 4).map(promotion => (
-          <Link key={promotion.id} to="/promociones" className={styles.promo}>
+          <Link key={promotion.id} to={`/promociones#promo-${promotion.id}`} className={styles.promo}>
             <span className="badge">{promotion.tag}</span>
             <strong>{promotion.title}</strong>
             <small>{promotion.description}</small>

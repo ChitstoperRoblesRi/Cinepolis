@@ -17,6 +17,7 @@ import { cx } from '@/shared/lib/cx'
 import type { Complex } from '@/domain/models'
 import ComplexName from '@/shared/ui/ComplexName'
 import FavoriteButton from '@/features/account/FavoriteButton'
+import { favoritesFirst, useFavoriteComplexIds } from '@/features/account/favoriteComplexes'
 import styles from './ComplexPicker.module.css'
 
 export default function ComplexPicker() {
@@ -53,7 +54,11 @@ export default function ComplexPicker() {
 
   const draftCity = complexById(draft[0] ?? '')?.city ?? null
 
-  /** Ciudades con sus cines que coinciden con la búsqueda (por nombre del cine o de la ciudad). La ciudad ya elegida va primero. */
+  const favoriteIds = useFavoriteComplexIds()
+  /**
+   * Ciudades con sus cines que coinciden con la búsqueda (por nombre del cine o de la ciudad). Primero las ciudades con
+   * cines favoritos (sus favoritos arriba), después la ciudad ya elegida y luego las demás.
+   */
   const cities = useMemo(() => {
     const query = normalizeText(term)
     const groups = new Map<string, Complex[]>()
@@ -62,8 +67,8 @@ export default function ComplexPicker() {
       if (query && !normalizeText(`${complex.name} ${complex.city} ${complex.formats.map(format => format.name).join(' ')}`).includes(query)) continue
       groups.set(complex.city, [...(groups.get(complex.city) ?? []), complex])
     }
-    return [...groups].sort(([a], [b]) => Number(b === firstCity) - Number(a === firstCity))
-  }, [complexes, term, firstCity, filter])
+    return favoritesFirst([...groups].sort(([a], [b]) => Number(b === firstCity) - Number(a === firstCity)), favoriteIds)
+  }, [complexes, term, firstCity, filter, favoriteIds])
 
   function toggle(complex: Complex, checked: boolean) {
     if (single) {

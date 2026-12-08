@@ -16,3 +16,11 @@
 .terms { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
 .terms input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--blue); }
 @media (max-width: 560px) { .fields { grid-template-columns: minmax(0, 1fr); } }
+/* Puntos del Club: boletos completos (casillas) y una parte de los alimentos (cantidad). */
+.points-help { color: var(--muted); font-size: 14px; }
+.points-help strong { color: var(--ink); }
+.method.off { cursor: not-allowed; opacity: .6; }
+.food-points { margin-top: 14px; }
+.food-row { display: flex; gap: 10px; align-items: center; }
+.food-row .input { max-width: 140px; }
+.split { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }

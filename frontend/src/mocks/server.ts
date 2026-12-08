@@ -135,12 +135,25 @@ function nombreComplejo(complejoId: number) { return COMPLEJOS.find(item => item
 
 function proximamente(): D.ProximoEstrenoDto[] {
   const hoy = dateInZone(new Date())
-  return PELICULAS.filter(peli => peli.desdeDia > 1).map(peli => ({
+  // Como la API: las que aún no se estrenan (su primera función es de un día futuro).
+  return PELICULAS.filter(peli => peli.desdeDia > 0).map(peli => ({
     peliculaId: peli.peliculaId, titulo: peli.titulo, clasificacion: peli.clasificacion, genero: peli.genero,
     duracionMin: peli.duracionMin, sinopsis: peli.sinopsis, categoria: peli.categoria, esEspecial: false,
     posterUrl: peli.posterUrl, bannerUrl: null, trailerUrl: peli.trailerUrl,
     primeraFuncion: addDays(hoy, peli.desdeDia), preventa: peli.categoria === 'Preventa'
   }))
+}
+
+/** Como `GET /contenido/promociones`: las generales y las de los complejos indicados (sin complejos, solo las generales). */
+function promociones(complejos: number[]): D.PromocionDto[] {
+  const hoy = dateInZone(new Date())
+  const lista: (D.PromocionDto & { complejos: number[] })[] = [
+    { promocionId: 1, nombrePromocion: '2x1 los martes', tipoPromocion: '2x1', descripcion: 'Dos boletos al precio de uno en salas tradicionales.',
+      restricciones: 'No es acumulable. Válida en taquilla.', fechaInicioVigencia: hoy, fechaFinVigencia: addDays(hoy, 30), nivelClub: null, aplicaTodos: true, complejos: [] },
+    { promocionId: 2, nombrePromocion: 'Combo socio Fan', tipoPromocion: 'precio_especial', descripcion: 'Combo pareja con 20 % de descuento para socios Fan.',
+      restricciones: 'Solo en Xalapa Centro.', fechaInicioVigencia: hoy, fechaFinVigencia: null, nivelClub: 'Fan', aplicaTodos: false, complejos: [1] }
+  ]
+  return lista.filter(item => item.aplicaTodos || item.complejos.some(id => complejos.includes(id))).map(({ complejos: _complejos, ...dto }) => dto)
 }
 
 function cartelera(complejoId: number | null, fecha: string | null): D.CarteleraDto[] {
@@ -156,13 +169,19 @@ function detalle(peli: Pelicula): D.DetallePeliculaDto {
   return { ...datos, formatos: formatos([...funciones().values()].filter(f => f.pelicula.peliculaId === peli.peliculaId)) }
 }
 
+/** Cargo por lentes de las funciones 3D por complejo (`complejo.cargo_lentes_3d`); los demás no cobran. */
+const LENTES_3D: Record<number, number> = { 1: 4, 3: 5 }
+const lentes = (f: Funcion) => f.sala.formato === '3D' ? LENTES_3D[f.sala.complejoId] ?? 0 : 0
+
 function mapa(f: Funcion): D.MapaSala {
   const lista = asientos(f)
+  const cargoExtra = lentes(f)
   return {
     funcionId: f.funcionId,
     sala: { salaId: f.sala.salaId, complejoId: f.sala.complejoId, nombreSala: f.sala.nombreSala, tipoSala: f.sala.tipoSala, capacidadAsientos: lista.length },
     asientos: lista.map(item => ({ ...item, estado: estado(item.asientoId) })),
-    tarifas: tarifas(f)
+    tarifas: tarifas(f),
+    cargoExtra, conceptoExtra: cargoExtra > 0 ? 'Lentes 3D' : null
   }
 }
 
@@ -176,7 +195,8 @@ const semestre = (fecha: string) => Number(fecha.slice(0, 4)) * 2 + (Number(fech
 function perfil(socio: Socio): D.PerfilClub {
   const propias = db.ordenes.filter(orden => orden.socioId === socio.socioId).map(orden => orden.digital.ticket)
   const abonos = propias.reduce((total, ticket) => total + M.cents(ticket.puntosAcreditados), 0)
-  const canjes = propias.filter(ticket => M.isPointsPayment(ticket.orden.formaPago)).reduce((total, ticket) => total + M.cents(ticket.orden.importeTotal), 0)
+  const canjes = propias.reduce((total, ticket) => total + M.cents(ticket.puntosCanjeados ??
+    (M.isPointsPayment(ticket.orden.formaPago) ? ticket.orden.importeTotal : 0)), 0)
   // Una visita es un día con función comprada en el semestre en curso.
   const actual = semestre(horaLocal())
   const visitas = new Set(propias.flatMap(ticket => ticket.boletos.map(boleto => boleto.horario.slice(0, 10))).filter(fecha => semestre(fecha) === actual)).size
@@ -273,6 +293,7 @@ function vincular(body: Record<string, unknown>): Reply {
 function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
   const boletos: D.BoletoTicket[] = []
   let cargo = 0
+  let extra = 0
   if (body.funcionId != null) {
     const f = funciones().get(body.funcionId)
     if (!f) return problem(409, 'La función o tarifa ya no está disponible.')
@@ -287,10 +308,12 @@ function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
       const tarifa = M.fareFor(sala, boleto.asientoId, String(boleto.tipoBoletoId))
       if (!tarifa) return problem(409, 'La función o tarifa ya no está disponible.')
       cargo += M.cents(tarifa.cargo)
+      extra += M.cents(sala.cargoExtra ?? 0)
       boletos.push({
         nombreComercial: nombreComplejo(f.sala.complejoId), titulo: f.pelicula.titulo, horario: `${f.fecha} ${f.horaInicio.slice(0, 5)}`,
         nombreSala: f.sala.nombreSala, funcionId: f.funcionId, asientoId: asiento.asientoId, fila: asiento.fila, columna: asiento.columna,
-        numero: asiento.numero, tipoBoleto: tarifa.nombre, precioUnitario: tarifa.precio
+        numero: asiento.numero, tipoBoleto: tarifa.nombre, precioUnitario: tarifa.precio,
+        cargoExtra: sala.cargoExtra ?? 0, conceptoExtra: sala.conceptoExtra ?? null
       })
     }
   }
@@ -305,24 +328,39 @@ function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
   }
   const subtotalBoletos = boletos.reduce((total, item) => total + M.cents(item.precioUnitario), 0)
   const subtotalDulceria = productos.reduce((total, item) => total + M.cents(item.precioUnitario) * item.cantidad, 0)
-  const total = subtotalBoletos + subtotalDulceria + cargo
+  const total = subtotalBoletos + subtotalDulceria + cargo + extra
   if (body.pago.totalEsperado !== undefined && M.cents(body.pago.totalEsperado) !== total)
     return problem(409, 'El precio cambió. Revisa las tarifas y la dulcería antes de confirmar.')
-  // Como `ServicioOrdenes`: pagar con puntos cubre el total; si no, se abona un porcentaje del subtotal según el nivel.
+  // Como `ServicioOrdenes`: pagar con puntos cubre el total. Con otra forma de pago, los puntos pueden pagar boletos
+  // completos (cada uno con sus lentes) y una parte de los alimentos; se abona un porcentaje de lo pagado con dinero.
   const club = socio ? perfil(socio) : null
   const canje = M.isPointsPayment(body.pago.formaPago)
   if (canje && (!club || club.puntosAcumulados * 100 < total)) return problem(409, 'El saldo vigente de Club no cubre el total de la compra.')
-  const abono = club && !canje ? Math.round((subtotalBoletos + subtotalDulceria) * club.porcentajeAcumulacionPuntos / 100) : 0
+  const asientosConPuntos = [...new Set(body.pago.puntosAsientos ?? [])]
+  const dulceriaConPuntos = M.cents(body.pago.puntosDulceria ?? 0)
+  let parcial = 0
+  if (!canje && (asientosConPuntos.length || dulceriaConPuntos)) {
+    if (!club) return problem(409, 'Inicia sesión con tu cuenta Club para pagar con puntos.')
+    if (asientosConPuntos.some(id => !boletos.some(boleto => boleto.asientoId === id)))
+      return problem(409, 'Solo puedes pagar con puntos los boletos de esta compra.')
+    if (dulceriaConPuntos < 0 || dulceriaConPuntos > subtotalDulceria) return problem(409, 'Los puntos para alimentos no pueden superar su importe.')
+    parcial = boletos.filter(boleto => asientosConPuntos.includes(boleto.asientoId))
+      .reduce((sum, boleto) => sum + M.cents(boleto.precioUnitario) + M.cents(boleto.cargoExtra ?? 0), 0) + dulceriaConPuntos
+    if (club.puntosAcumulados * 100 < parcial) return problem(409, 'El saldo vigente de Club no cubre los puntos elegidos.')
+  }
+  const abono = club && !canje ? Math.round(Math.max(0, subtotalBoletos + subtotalDulceria + extra - parcial) * club.porcentajeAcumulacionPuntos / 100) : 0
+  const formaPago = canje || (parcial > 0 && parcial >= total) ? 'Puntos' : body.pago.formaPago
 
   const folio = `WEB-${hex(20)}`
-  // Misma longitud aproximada que `IDataProtector.Protect(folio)` del backend (base64url de unos 116 bytes).
-  const qrPayload = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(116)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  // Mismo formato que `GeneradorQr` del backend: folio y firma (16 bytes en base64url). Se guarda con la orden: no cambia.
+  const firma = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const qrPayload = `Q2.${folio}.${firma}`
   const digital: D.TicketDigital = {
     folio, qrPayload, validacionQr: qrPayload,
     ticket: {
-      orden: { folio, estado: 'pagada', fechaVenta: horaLocal(), formaPago: body.pago.formaPago, cargoServicio: cargo / 100, importeTotal: total / 100 },
+      orden: { folio, estado: 'pagada', fechaVenta: horaLocal(), formaPago, cargoServicio: cargo / 100, importeTotal: total / 100, cargoExtraTotal: extra / 100 },
       subtotalBoletos: subtotalBoletos / 100, subtotalDulceria: subtotalDulceria / 100,
-      puntosAcreditados: abono / 100, boletos, productos
+      puntosAcreditados: abono / 100, puntosCanjeados: (canje ? total : parcial) / 100, boletos, productos
     }
   }
   db.ordenes.unshift({ folio, socioId: socio?.socioId ?? null, asientos: boletos.map(item => item.asientoId), digital })
@@ -350,6 +388,7 @@ export function atender({ method, path, query, body, token }: Request): Reply {
     // Próximos estrenos: las del simulador que se estrenan en días posteriores. Sin anuncios en el carrusel.
     if (path === '/peliculas/proximamente') return ok(proximamente())
     if (path === '/contenido/banners') return ok([])
+    if (path === '/contenido/promociones') return ok(promociones(query.getAll('complejoId').map(Number)))
     if ((match = path.match(/^\/peliculas\/(\d+)$/))) {
       const peli = PELICULAS.find(item => item.peliculaId === Number(match![1]))
       return peli ? ok(detalle(peli)) : problem(404, 'Película no encontrada.')

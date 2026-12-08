@@ -38,6 +38,8 @@ const CHANNEL_TEXT = {
 }
 
 
+const NO_COMPLEXES: string[] = []
+
 export default function CheckoutView() {
   const { screeningId = '' } = useParams()
   const navigate = useNavigate()
@@ -59,9 +61,10 @@ export default function CheckoutView() {
     queryKey: ['ticket-prices', screeningId],
     queryFn: ({ signal }) => checkoutPort.getTicketPrices(screeningId, signal)
   })
-  const promotions = usePromotions()
   const club = useClubMembership()
   const complexId = screening.data?.complexId ?? null
+  // Las promociones del cine de la función (las generales y las de ese cine).
+  const promotions = usePromotions(complexId ? [complexId] : NO_COMPLEXES)
   const [foodCategory, setFoodCategory] = useState('todas')
 
   const checkout = useCheckout(screeningId, complexId)
@@ -211,7 +214,7 @@ export default function CheckoutView() {
     if (state.step === 'food') return goTo('payment')
     const data = paymentForm.current?.submit()
     if (!data) return
-    const purchaseId = await pay(data.customer, data.method)
+    const purchaseId = await pay(data.customer, data.method, data.points)
     if (purchaseId) leaveTo(`/compras/${purchaseId}?nueva=1`, true)
   }
 
@@ -304,7 +307,8 @@ export default function CheckoutView() {
         const price = priceOf(state.types[id] ?? 'tt-general')
         return { id, label: seatLabel(id), typeName: price?.name ?? 'General', priceCents: price?.priceCents ?? 0 }
       }),
-      items: state.items, serviceFeeCents: prices.data[0]?.serviceFeeCents ?? 0, step: state.step
+      items: state.items, serviceFeeCents: prices.data[0]?.serviceFeeCents ?? 0,
+      extraFeeCents: prices.data[0]?.extraFeeCents ?? 0, extraFeeLabel: prices.data[0]?.extraFeeLabel ?? null, step: state.step
     })
     // `seatLabel` depende del plano, que ya está en `layout`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -410,7 +414,7 @@ export default function CheckoutView() {
                         <div className={styles.panel}>
                           <h1>Revisa y paga</h1>
                           <PaymentForm ref={paymentForm} initialEmail={email}
-                            points={club.data && state.quote ? { balanceCents: club.data.pointsBalanceCents, totalCents: state.quote.totalCents } : null} />
+                            points={club.data && state.quote ? { balanceCents: club.data.pointsBalanceCents, quote: state.quote } : null} />
                         </div>
                       )}
               </section>

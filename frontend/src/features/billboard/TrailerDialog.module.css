@@ -1,4 +1,4 @@
-.video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-s); background: #000; }
+.video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--radius-s); background: #000; }
 .fallback { padding: 40px 20px; display: grid; justify-items: center; gap: 8px; text-align: center; }
 .fallback svg { color: var(--blue); }
 .fallback p:first-of-type { font-weight: 600; }

@@ -22,7 +22,7 @@ export const keys = {
   products: (complexId: string) => ['products', complexId] as const,
   purchases: () => ['purchases'] as const,
   purchase: (id: string) => ['purchase', id] as const,
-  promotions: () => ['promotions'] as const,
+  promotions: (complexIds: string[]) => ['promotions', [...complexIds].sort().join(',')] as const,
   clubProgram: () => ['club-program'] as const,
   club: (email: string | null) => ['club', email] as const,
   home: () => ['home'] as const,
@@ -162,20 +162,25 @@ export function useMyPurchases() {
   return useQuery({ queryKey: keys.purchases(), queryFn: ({ signal }) => checkout.listMyPurchases(signal), staleTime: 0 })
 }
 
+const inProcess = (status: string | undefined) => status === 'payment-pending' || status === 'refund-pending'
+
 export function usePurchase(id: string) {
   const { checkout } = useServices()
   return useQuery({
     queryKey: keys.purchase(id),
     queryFn: ({ signal }) => checkout.getPurchase(id, signal),
     staleTime: 0,
-    // Mientras el pago o el reembolso están en proceso se consulta su estado.
-    refetchInterval: query => ['payment-pending', 'refund-pending'].includes(query.state.data?.status ?? '') ? 1500 : false
+    // Mientras el pago o el reembolso están en proceso se consulta su estado. Ya confirmada, el comprobante (y su QR)
+    // no se vuelve a pedir al regresar a la pestaña.
+    refetchInterval: query => inProcess(query.state.data?.status) ? 1500 : false,
+    refetchOnWindowFocus: query => inProcess(query.state.data?.status)
   })
 }
 
-export function usePromotions() {
+/** Promociones vigentes: las generales y las de estos cines (sin cines, solo las generales). */
+export function usePromotions(complexIds: string[]) {
   const { content } = useServices()
-  return useQuery({ queryKey: keys.promotions(), queryFn: ({ signal }) => content.listPromotions(signal), staleTime: 5 * 60_000 })
+  return useQuery({ queryKey: keys.promotions(complexIds), queryFn: ({ signal }) => content.listPromotions(complexIds, signal), staleTime: 5 * 60_000 })
 }
 
 export function useClubProgram() {

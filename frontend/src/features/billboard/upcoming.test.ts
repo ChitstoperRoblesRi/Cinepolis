@@ -11,4 +11,11 @@ describe('películas en otros días', () => {
     const list = upcomingAfter(movies, dates, '2026-12-01', new Set(['1']))
     expect(list.map(item => `${item.movie.title}@${item.next}`)).toEqual(['Spider-Man@2026-12-03', 'Avengers@2026-12-16'])
   })
+
+  it('omite las que aún no se estrenan: esas van en Próximamente', () => {
+    const movies = [movie('2', 'Avengers'), movie('3', 'Spider-Man')]
+    const dates = { '2': ['2026-12-16'], '3': ['2026-12-03'] }
+    const list = upcomingAfter(movies, dates, '2026-12-01', new Set(), new Set(['2']))
+    expect(list.map(item => item.movie.title)).toEqual(['Spider-Man'])
+  })
 })

@@ -8,8 +8,15 @@ public sealed record SalaLectura(int SalaId, int ComplejoId, string NombreSala, 
 public sealed record AsientoLectura(int AsientoId, string Fila, int Columna, string? Numero, string TipoAsiento, string Estado, string AreaCategoryCode, bool EsAccesible);
 /// <summary>Precio y cargo aplicables al área de la sala y tipo de boleto.</summary>
 public sealed record TarifaFuncion(int TipoBoletoId, string Nombre, string AreaCategoryCode, decimal Precio, decimal Cargo);
-/// <summary>Distribución de asientos y tarifas de una función.</summary>
-public sealed record MapaSala(int FuncionId, SalaLectura Sala, IReadOnlyList<AsientoLectura> Asientos, IReadOnlyList<TarifaFuncion> Tarifas);
+/// <summary>
+/// Distribución de asientos y tarifas de una función. <see cref="CargoExtra"/> es el cargo por boleto que se suma al precio
+/// (lentes de una función 3D), con su <see cref="ConceptoExtra"/>; 0 y null si no aplica.
+/// </summary>
+public sealed record MapaSala(int FuncionId, SalaLectura Sala, IReadOnlyList<AsientoLectura> Asientos, IReadOnlyList<TarifaFuncion> Tarifas)
+{
+    public decimal CargoExtra { get; init; }
+    public string? ConceptoExtra { get; init; }
+}
 /// <summary>Consulta el mapa y las tarifas vigentes de una función.</summary>
 public interface IFuncionAsientosRepository
 {

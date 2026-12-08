@@ -100,7 +100,7 @@ export default function FoodCheckoutView() {
       const current = latestQuote.current
       if (!current) return
       const key = purchaseKey.current ??= newIdempotencyKey()
-      const purchase = await checkout.createPurchase({ quoteId: current.id, customer: data.customer, paymentMethod: data.method }, key)
+      const purchase = await checkout.createPurchase({ quoteId: current.id, customer: data.customer, paymentMethod: data.method, points: data.points }, key)
         .catch(async (failure: unknown) => {
           const apiError = toApiError(failure)
           const found = apiError.status === 0 || apiError.status >= 500 ? await checkout.findPurchaseByKey(key).catch(() => null) : null
@@ -146,7 +146,7 @@ export default function FoodCheckoutView() {
                   <BaseSelect value={pickup} onChange={setPickup} label="¿Cuándo lo recoges?" options={pickupOptions} />
                 </div>
                 <PaymentForm ref={form} initialEmail={email}
-                  points={club.data && quote ? { balanceCents: club.data.pointsBalanceCents, totalCents: quote.totalCents } : null} />
+                  points={club.data && quote ? { balanceCents: club.data.pointsBalanceCents, quote } : null} />
                 {error && <p className="notice notice-error" role="alert">{error}</p>}
               </>
             )}

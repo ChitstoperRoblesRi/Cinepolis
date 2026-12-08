@@ -47,6 +47,9 @@ function useUnderChrome(hero: RefObject<HTMLElement | null>) {
   return chrome
 }
 
+const MAX_SLIDES = 8
+const MIN_MOVIES = 4
+
 /** Diapositiva: un anuncio administrado en la base (banner_promo) o una película destacada. */
 type Slide = { kind: 'banner'; key: string; banner: Banner } | { kind: 'movie'; key: string; movie: Movie }
 
@@ -64,10 +67,13 @@ export default function HeroCarousel({ movies, banners = [] }: { movies: Movie[]
   const hero = useRef<HTMLElement>(null)
   const chrome = useUnderChrome(hero)
 
-  // Primero los anuncios (los decide el administrador, en el orden de la API) y después las películas.
+  // Primero los anuncios (los decide el administrador, en el orden de la API) y después las películas, hasta
+  // MAX_SLIDES diapositivas como el sitio oficial; los anuncios dejan lugar al menos para MIN_MOVIES películas.
+  const shownMovies = movies.slice(0, Math.max(MIN_MOVIES, MAX_SLIDES - banners.length))
   const slides: Slide[] = [
-    ...banners.filter(banner => !brokenBanners.has(banner.id)).map((banner): Slide => ({ kind: 'banner', key: `b-${banner.id}`, banner })),
-    ...movies.map((movie): Slide => ({ kind: 'movie', key: `m-${movie.id}`, movie }))
+    ...banners.filter(banner => !brokenBanners.has(banner.id)).slice(0, Math.max(0, MAX_SLIDES - shownMovies.length))
+      .map((banner): Slide => ({ kind: 'banner', key: `b-${banner.id}`, banner })),
+    ...shownMovies.map((movie): Slide => ({ kind: 'movie', key: `m-${movie.id}`, movie }))
   ]
   const count = slides.length
   const slide = slides[Math.min(index, count - 1)]

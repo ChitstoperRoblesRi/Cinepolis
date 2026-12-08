@@ -4,10 +4,10 @@
 .product:hover:not(.off) { transform: translateY(-3px); border-color: var(--line-strong); box-shadow: var(--shadow-hover); }
 .product.off { opacity: .6; }
 .art { height: 130px; display: grid; place-items: center; border-radius: var(--radius-s); background: linear-gradient(140deg, hsl(var(--hue) 45% 38%), #111827); color: rgba(255, 255, 255, .85); font: 800 60px var(--font-display); }
-.photo { overflow: hidden; background: var(--surface-soft); }
-.photo img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s var(--ease); }
-.product:hover:not(.off) .photo img { transform: scale(1.04); }
-@media (prefers-reduced-motion: reduce) { .photo img { transition: none; } .product:hover:not(.off) .photo img { transform: none; } }
+/* Las fotos de la API miden ~414 × 268 px: se muestran completas (sin recorte) y a la mitad de su tamaño, nítidas en
+   pantallas de alta densidad. Sin zoom al pasar el mouse, que las pixelaba. */
+.photo { overflow: hidden; padding: 6px; background: var(--surface-soft); }
+.photo img { display: block; width: 100%; height: 100%; max-width: 207px; margin-inline: auto; object-fit: contain; }
 .copy { display: grid; gap: 4px; align-content: start; }
 .copy h3 { font: 600 15px var(--font-title); }
 .copy p { color: var(--muted); font-size: 13px; }

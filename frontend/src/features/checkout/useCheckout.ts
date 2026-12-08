@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createStore, useStore, type StoreApi } from 'zustand'
 import { useServices } from '@/app/services'
 import type { CheckoutPort } from '@/domain/ports'
-import type { Customer, Hold, Quote, QuoteRequest } from '@/domain/models'
+import type { Customer, Hold, PointsUse, Quote, QuoteRequest } from '@/domain/models'
 import type { CartLine } from '@/app/stores/cart'
 import { ApiError, toApiError } from '@/shared/lib/errors'
 import { errorMessage } from '@/shared/lib/messages'
@@ -357,7 +357,7 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
   }
 
   /** Paga con una clave de idempotencia por intento. Si se pierde la respuesta, se consulta por esa clave. */
-  async function pay(customer: Customer, paymentMethod: string): Promise<string | null> {
+  async function pay(customer: Customer, paymentMethod: string, points: PointsUse | null = null): Promise<string | null> {
     if (get().busy) return null
     set({ busy: true, error: null })
     try {
@@ -372,7 +372,7 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
       persist()
       try {
         // Lo guardado se conserva: si el pago se rechaza, «Intentar de nuevo» recupera el apartado.
-        const purchase = await checkout.createPurchase({ quoteId: quote.id, customer, paymentMethod }, purchaseKey)
+        const purchase = await checkout.createPurchase({ quoteId: quote.id, customer, paymentMethod, points }, purchaseKey)
         if (purchase.payment.kind === 'redirect') window.location.assign(purchase.payment.url)
         return purchase.id
       } catch (error) {

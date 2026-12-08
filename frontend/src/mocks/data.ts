@@ -37,7 +37,9 @@ const pelicula = (peliculaId: number, titulo: string, clasificacion: string, gen
   ({ peliculaId, titulo, clasificacion, genero, duracionMin, sinopsis, categoria, desdeDia, trailerUrl: null, posterUrl: null, directores: ['Dirección por confirmar'], reparto: [] })
 
 export const PELICULAS: Pelicula[] = [
-  pelicula(101, 'Horizonte infinito', 'B', 'Ciencia ficción', 138, 'Una tripulación cruza los límites del sistema solar para encontrar un nuevo hogar para la humanidad.', 'Estreno'),
+  // Con un tráiler de YouTube (como algunos de la base) para probar su reproductor en la ficha y en el carrusel.
+  { ...pelicula(101, 'Horizonte infinito', 'B', 'Ciencia ficción', 138, 'Una tripulación cruza los límites del sistema solar para encontrar un nuevo hogar para la humanidad.', 'Estreno'),
+    trailerUrl: 'https://www.youtube.com/watch?v=xhFW9lTO5EU' },
   pelicula(102, 'Ciudad de sombras', 'B15', 'Suspenso', 114, 'Una detective sigue una pista imposible a través de una ciudad que nunca duerme.'),
   pelicula(103, 'El último verano', 'A', 'Drama', 107, 'Cuatro amigos vuelven al lugar donde crecieron para cumplir una promesa pendiente.'),
   pelicula(104, 'La gran travesía', 'AA', 'Animación', 98, 'Un grupo de animales del bosque emprende un viaje para salvar el río que les da hogar.'),

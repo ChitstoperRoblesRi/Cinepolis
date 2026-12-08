@@ -15,10 +15,11 @@ public sealed class AsientoRepository(IDbConnectionFactory factory) : IFuncionAs
     /// Recupera la geometría, disponibilidad y tarifas de la sala. Se ofrecen todos los tipos de boleto con precio
     /// en <c>precio_boleto</c> para el complejo, formato y tipo de sala: la base marca como promocionales tipos regulares
     /// (Niños, Tercera Edad, los de 3D y 4DX), así que esa marca ya no los excluye. Los tipos sin precio no aparecen.
+    /// En funciones 3D incluye el cargo por lentes del complejo (<see cref="CargoLentes"/>).
     /// </summary>
     public async Task<MapaSala?> LeerPorFuncionAsync(int funcionId, CancellationToken token)
     {
-        const string sql = """
+        const string sql = $"""
             SELECT s.sala_id, s.complejo_id, s.nombre_sala, s.tipo_sala, s.capacidad_asientos
             FROM public.funcion f JOIN public.sala s ON s.sala_id = f.sala_id
             WHERE f.funcion_id = @FuncionId;
@@ -40,17 +41,23 @@ public sealed class AsientoRepository(IDbConnectionFactory factory) : IFuncionAs
                   AND b.tipo_boleto_id = t.tipo_boleto_id AND (b.area_category_code = area.area_category_code OR b.area_category_code IS NULL)
                 ORDER BY b.area_category_code NULLS LAST LIMIT 1) p ON TRUE
             WHERE f.funcion_id = @FuncionId AND f.activa AND f.fecha_funcion + f.hora_inicio > LOCALTIMESTAMP
-            ORDER BY t.nombre, p.precio
+            ORDER BY t.nombre, p.precio;
+
+            SELECT {CargoLentes.Sql}
+            FROM public.funcion f JOIN public.sala s ON s.sala_id = f.sala_id
+            WHERE f.funcion_id = @FuncionId;
             """;
         await using var db = await factory.OpenAsync(token);
         // La plantilla de Acaya aún clasifica A5 y A6 como tradicionales.
         var parametros = new { funcionId, SillaDeRuedas = AsientoTipoAsiento.SillaDeRuedas.TextoSql(),
-            SalaAcaya4 = 39, FilaAccesible = "A", NumerosAccesibles = new[] { "5", "6" } };
+            SalaAcaya4 = 39, FilaAccesible = "A", NumerosAccesibles = new[] { "5", "6" }, FormatosLentes = CargoLentes.Formatos };
         using var datos = await db.QueryMultipleAsync(new CommandDefinition(sql, parametros, cancellationToken: token));
         var sala = await datos.ReadSingleOrDefaultAsync<SalaLectura>();
         var asientos = (await datos.ReadAsync<AsientoLectura>()).AsList();
         var tarifas = (await datos.ReadAsync<TarifaFuncion>()).AsList();
-        return sala is null ? null : new(funcionId, sala, asientos, tarifas);
+        var lentes = await datos.ReadSingleOrDefaultAsync<decimal?>() ?? 0m;
+        return sala is null ? null : new(funcionId, sala, asientos, tarifas)
+            { CargoExtra = lentes, ConceptoExtra = lentes > 0 ? Tarifa.ConceptoLentes : null };
     }
 
     private static Task<int?> TomarAsientoAsync(DbConnection db, DbTransaction tx, int funcionId, int asientoId, CancellationToken token)

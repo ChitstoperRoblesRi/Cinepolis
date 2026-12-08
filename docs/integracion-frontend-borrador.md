@@ -168,6 +168,36 @@ Revisión del responsable del frontend contra cinepolis.com. Cada punto, su caus
 
 **Tráileres en HEVC** (`pelicula_id`): 698, 708, 1030, 1060, 1125 y 1126. **Muy pesado:** 1051 (4K, 403 MB). **Índice al final del archivo** (tardan más en empezar): 795, 883, 1030, 1045, 1051, 963, 1060 y 1039.
 
+## Revisión del 7 de diciembre (rama `clubstep`)
+
+El encargado del backend autorizó cambios en la API; la base no se modificó (solo consultas de lectura).
+
+| Punto | Cambio |
+|---|---|
+| Carrusel | Hasta 8 diapositivas: primero los anuncios de `banner_promo` (los da de alta gestión) y después las películas, con prioridad a los estrenos que vienen y luego a las de más funciones. Los anuncios dejan lugar al menos para 4 películas. |
+| Favoritos en Alimentos | Con sesión de socio: categoría «Favoritos» (después de «Todo»), su sección al inicio de «Todo» y, dentro de cada categoría, los favoritos antes que los demás. |
+| Puntos del Club | Cada boleto se paga completo con puntos, por separado (precio más lentes 3D); en alimentos se usa la parte que se quiera. El cargo por servicio y lo demás se pagan con tarjeta; si los puntos cubren todo, la compra queda pagada con puntos. Backend: `PagoCompra.puntosAsientos` y `puntosDulceria`; la venta guarda un pago «Club» y otro con la forma de pago elegida, un canje en `detalle_puntos` y abona puntos solo por lo pagado con dinero. |
+| Imágenes de productos | Las fotos (~414 × 268 px) se muestran completas (`contain`, sin recorte) y a la mitad de su tamaño, sin el zoom que las pixelaba. |
+| Barra de fechas | Solo los días con funciones (de los cines mostrados o de la película). |
+| Tráileres de YouTube | Se reproducen con el reproductor incrustado (`youtube-nocookie.com`), en la ventana «Ver tráiler» y de fondo en el carrusel (sin sonido y en bucle). La CSP de nginx permite ese marco y los tráileres de `tickets-static-content`. |
+| «En otros días» y «Próximamente» | «En otros días»: películas ya estrenadas sin funciones el día elegido. «Próximamente» (`GET /peliculas/proximamente`): películas cuya primera función de todas es de un día futuro; ya no entran las que nunca tuvieron funciones. |
+| Inactividad | En todo el sitio. Tras 8 minutos sin interacción aparece el aviso con 2 minutos de cuenta regresiva (10 en total); «Continuar» lo reinicia. En cero se liberan los asientos, se vacía el carrito, se cierra la sesión del Club y se muestra «Tu sesión terminó» con botón al inicio. La actividad se comparte entre pestañas (`cp-last-activity`) y cuenta usar un reproductor incrustado o un video con sonido. |
+| Lentes 3D | `complejo.cargo_lentes_3d` por boleto en funciones 3D e IMAX 3D (`CargoLentes`). `GET /funciones/{id}/asientos` lo envía (`cargoExtra`, `conceptoExtra`); el checkout lo suma al total, lo guarda en `detalle_venta_boleto.cargo_extra`/`concepto_extra` y `venta.cargo_extra_total`, y el comprobante lo muestra. Si el complejo tiene 0, no se cobra. |
+
+Segunda parte (8 de diciembre):
+
+| Punto | Cambio |
+|---|---|
+| Cines favoritos | En el selector de cines (también el de la Dulcería), las ciudades con algún cine favorito van al inicio (por nombre) y, en cada una, sus favoritos antes que los demás cines. En el buscador del encabezado, los favoritos van primero. |
+| QR que cambiaba | La API cifraba el folio con DataProtection en cada consulta (otro QR cada vez) y el frontend volvía a consultar el comprobante al regresar a la pestaña. Backend: `GeneradorQr` emite `Q2.{folio}.{firma HMAC-SHA256}`, siempre igual para la misma compra (clave `Qr:ClaveBase64`, obligatoria fuera de `Development`); los lectores siguen aceptando el formato anterior. Frontend: el comprobante confirmado no se vuelve a pedir al enfocar la pestaña. |
+| Imagen de la ventana de producto | Se mostraba a todo lo ancho con `cover` (estirada y recortada). Ahora va completa (`contain`), a la mitad de su tamaño. |
+| Especiales y Coleccionables | Fuera del menú, sus rutas y páginas. `/especiales` redirige a `/cartelera?categoria=events` y `/coleccionables` a `/dulceria`. |
+| Combos por pasos | Todo combo abre en «Tu combo»: lo que incluye (agrupado por producto, según el título de cada regla), con «Editar» por producto e «Incluido» si no hay nada que elegir; se agrega tal cual o con «Personalizar paso a paso» (un paso por producto con opciones). «Atrás» deshace lo cambiado en el paso actual; «Cancelar», lo cambiado al editar un producto. El último paso agrega al carrito. |
+
+| Promociones de la base | Backend: `GET /api/v1/contenido/promociones?complejoId=…` lee `promocion` (vigentes hoy, hora de México; generales o de los cines indicados por `promocion_complejo`; sin cines, solo las generales), con el nivel del Club si lo tiene. Frontend: `/promociones`, el menú de Promos y la compra la usan (con los cines elegidos o el cine de la función); son informativas (`appliesOnline: false`). Cada tarjeta tiene `id="promo-{id}"`: `/promociones#promo-{id}` baja hasta ella y la resalta, y avisa si ya no está vigente. Se quitó la tarjeta fija «Puntos Club»; con una API sin el endpoint se muestra la de «2×1 los martes». |
+
+**Pendiente:** reiniciar la API con este backend (la que corre es anterior: sin lentes, sin pago parcial con puntos y con la regla anterior de Próximamente). El cargo por lentes no se guarda en `detalle_carrito` al apartar: se calcula en la cotización, que es la que valida el total.
+
 ## Club Cinépolis y revisión del 6 de diciembre (rama `club-test`)
 
 | Punto | Causa | Cambio |

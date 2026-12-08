@@ -11,6 +11,13 @@ public sealed record ProximoEstrenoDto(int PeliculaId, string Titulo, string Cla
     string Sinopsis, string Categoria, bool EsEspecial, string? PosterUrl, string? BannerUrl, string? TrailerUrl,
     DateOnly? PrimeraFuncion, bool Preventa);
 
+/// <summary>
+/// Promoción vigente (tabla promocion), dada de alta en gestión. <c>NivelClub</c> es el nombre del nivel del Club al que
+/// está dirigida (null si es para todos); <c>AplicaTodos</c>, si aplica en todos los cines.
+/// </summary>
+public sealed record PromocionDto(int PromocionId, string NombrePromocion, string TipoPromocion, string? Descripcion,
+    string? Restricciones, DateOnly FechaInicioVigencia, DateOnly? FechaFinVigencia, string? NivelClub, bool AplicaTodos);
+
 /// <summary>Lectura de contenido editorial y del catálogo de películas por estrenarse.</summary>
 public interface IContenidoRepository
 {
@@ -19,6 +26,9 @@ public interface IContenidoRepository
 
     /// <summary>Películas sin funciones todavía, en preventa o con su primera función después de mañana.</summary>
     Task<IReadOnlyList<ProximoEstrenoDto>> ProximosEstrenosAsync(CancellationToken token);
+
+    /// <summary>Promociones vigentes hoy, generales o de alguno de los complejos indicados.</summary>
+    Task<IReadOnlyList<PromocionDto>> PromocionesAsync(IReadOnlyList<int> complejos, CancellationToken token);
 }
 
 /// <summary>Consulta banners y próximos estrenos.</summary>
@@ -27,6 +37,10 @@ public sealed class ConsultarContenido(IContenidoRepository repository)
     /// <summary>Banners vigentes; sin complejos, solo los que aplican a todos.</summary>
     public Task<IReadOnlyList<BannerDto>> BannersAsync(IReadOnlyList<int> complejos, CancellationToken token) =>
         repository.BannersAsync(complejos.Distinct().ToArray(), token);
+
+    /// <summary>Promociones vigentes; sin complejos, solo las que aplican a todos.</summary>
+    public Task<IReadOnlyList<PromocionDto>> PromocionesAsync(IReadOnlyList<int> complejos, CancellationToken token) =>
+        repository.PromocionesAsync(complejos.Distinct().ToArray(), token);
 
     /// <summary>
     /// Próximos estrenos de todo el catálogo, sin repetir títulos (la base tiene algunas películas cargadas dos veces):

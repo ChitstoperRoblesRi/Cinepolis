@@ -27,7 +27,8 @@ await using var admin = await factory.OpenAsync(ct);
 void Check(bool ok, string condition) { if (!ok) throw new Exception(condition); }
 Check(await admin.ExecuteScalarAsync<bool>("select extract(isodow from current_date)=2"), "La sesión de prueba requiere martes.");
 await admin.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,"fixture.sql"), ct));
-var qr = new GeneradorQr(new EphemeralDataProtectionProvider());
+var qr = new GeneradorQr(new EphemeralDataProtectionProvider(),
+    new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), new EntornoDesarrollo());
 var unit = new DapperUnitOfWork(factory, new DulceriaRepository(factory,null!,null!));
 var service = new ServicioOrdenes(new OrdenRepository(factory),qr,new SinRed(),unit,
     new OrdenCompraBuilder(null!,qr,null!),new PoliticaPago(true),new CanjeClub(1,[new(1,1,100)]));
@@ -164,6 +165,13 @@ sealed class CupoLunes : ITransaccionOrden {
     public Task<DisponibilidadCompra> TomarReservasAsync(Checkout c,string x,int? s)=>throw new NotSupportedException();
     public Task<IReadOnlyList<SeleccionCatalogo>> CatalogoAsync(Checkout c)=>throw new NotSupportedException();
     public Task<SaldoClub?> ClubAsync(int? s)=>throw new NotSupportedException();
-    public Task<Ticket> GuardarAsync(OrdenCotizada o,PagoCompra p,int? s,decimal? n,string m)=>throw new NotSupportedException();
+    public Task<Ticket> GuardarAsync(OrdenCotizada o,PagoCompra p,int? s,decimal? n,string m,decimal c=0m)=>throw new NotSupportedException();
 }
 sealed class SinRed : INotificadorVenta { public Task PublicarAsync(Ticket ticket) => Task.CompletedTask; }
+sealed class EntornoDesarrollo : Microsoft.Extensions.Hosting.IHostEnvironment
+{
+    public string EnvironmentName { get; set; } = "Development";
+    public string ApplicationName { get; set; } = "ClubRace";
+    public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+    public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
+}

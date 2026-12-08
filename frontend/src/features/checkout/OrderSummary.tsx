@@ -65,6 +65,7 @@ export default function OrderSummary({ movie, screening, layout, seatIds, quote,
               <ul className={styles.lines} role="list">
                 {ticketDiscount > 0 && <li className={styles.discount}><span>{quote.promotion?.title}</span><span>−{formatMoney(ticketDiscount)}</span></li>}
                 {codeDiscount > 0 && <li className={styles.discount}><span>{quote.promoCode?.title}</span><span>−{formatMoney(codeDiscount)}</span></li>}
+                {quote.extraFeeCents > 0 && <li><span>{quote.extraFeeLabel ?? 'Cargo adicional'}</span><span>{formatMoney(quote.extraFeeCents)}</span></li>}
                 {quote.serviceFeeCents > 0 && <li><span>Cargo por servicio en línea</span><span>{formatMoney(quote.serviceFeeCents)}</span></li>}
               </ul>
               <p className={styles.total}><span>Total</span><strong>{formatMoney(quote.totalCents)}</strong></p>

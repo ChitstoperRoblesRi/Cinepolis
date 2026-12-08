@@ -142,6 +142,9 @@ export interface TicketPrice {
   description: string
   priceCents: Cents
   serviceFeeCents: Cents
+  /** Cargo por boleto aparte del precio (lentes de una función 3D) y su concepto; 0 y null si no aplica. */
+  extraFeeCents: Cents
+  extraFeeLabel: string | null
   allowed: boolean
   reason: string | null
 }
@@ -162,6 +165,8 @@ export interface Promotion {
   validFrom: string
   validTo: string | null
   appliesOnline: boolean
+  /** Nivel del Club al que está dirigida (por ejemplo «Fan»); null si es para todos. */
+  clubLevel?: string | null
   /** Funciones en las que puede aplicar. Si no llega, la interfaz no la descarta. */
   eligibility?: PromotionEligibility | null
 }
@@ -252,6 +257,9 @@ export interface QuoteLine {
   quantity: number
   unitCents: Cents
   totalCents: Cents
+  /** Boletos: asiento (para pagar ese boleto con puntos) y su cargo adicional (lentes 3D). */
+  seatId?: Id
+  extraCents?: Cents
 }
 
 export interface Quote {
@@ -260,11 +268,23 @@ export interface Quote {
   subtotalCents: Cents
   discountCents: Cents
   serviceFeeCents: Cents
+  /** Cargos adicionales de los boletos (lentes 3D), ya sumados en `totalCents`. */
+  extraFeeCents: Cents
+  extraFeeLabel: string | null
   totalCents: Cents
   promotion: { id: Id; title: string; applied: boolean; reason: string | null } | null
   /** Resultado del código promocional de alimentos; su descuento ya está sumado en `discountCents`. */
   promoCode: { code: string; title: string; applied: boolean; reason: string | null; discountCents: Cents } | null
   expiresAt: Date
+}
+
+/**
+ * Puntos del Club para pagar parte de la compra: boletos completos (cada uno con su cargo adicional) y una parte de
+ * los alimentos. El cargo por servicio se paga con dinero.
+ */
+export interface PointsUse {
+  seatIds: Id[]
+  foodCents: Cents
 }
 
 export interface Customer {
@@ -294,15 +314,18 @@ export interface Purchase {
     projection: string
     language: string
   } | null
-  tickets: { seatLabel: string; ticketType: string; priceCents: Cents }[]
+  /** `extraCents`/`extraLabel`: cargo adicional del boleto (lentes 3D). */
+  tickets: { seatLabel: string; ticketType: string; priceCents: Cents; extraCents: Cents; extraLabel: string | null }[]
   items: { name: string; detail: string; quantity: number; totalCents: Cents }[]
   pickup: 'before' | 'during' | null
   /** Folio de los boletos al que se vinculan estos alimentos. */
   linkedTicketCode: string | null
-  totals: { subtotalCents: Cents; discountCents: Cents; serviceFeeCents: Cents; totalCents: Cents }
+  totals: { subtotalCents: Cents; discountCents: Cents; serviceFeeCents: Cents; extraFeeCents: Cents; totalCents: Cents }
   promotionTitle: string | null
   /** Pagada con puntos del Club. */
   paidWithPoints: boolean
+  /** Puntos con que se pagó la compra, toda o una parte (1 punto = $1, en centavos). */
+  pointsRedeemedCents: Cents
   /** Puntos que la compra abonó al socio (1 punto = $1, en centavos). */
   pointsEarnedCents: Cents
   cancellation: { allowed: boolean; until: Date | null; reason: string | null }

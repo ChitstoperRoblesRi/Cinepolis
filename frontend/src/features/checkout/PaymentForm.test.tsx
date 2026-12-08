@@ -1,19 +1,41 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { createRef } from 'react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { ConfigContext } from '@/app/services'
 import type { AppConfig } from '@/app/config'
-import PaymentForm from './PaymentForm'
+import type { Quote } from '@/domain/models'
+import PaymentForm, { type PaymentFormHandle, type PointsInfo } from './PaymentForm'
 
-function renderForm(apiMode: AppConfig['apiMode']) {
+function renderForm(apiMode: AppConfig['apiMode'], points: PointsInfo | null = null) {
   const config = { apiMode, features: { realtimeSeats: true, onlinePayments: true, accounts: true } } as AppConfig
-  return render(
+  const ref = createRef<PaymentFormHandle>()
+  const ui = render(
     <ConfigContext value={config}>
       <MemoryRouter>
-        <PaymentForm initialEmail={null} />
+        <PaymentForm ref={ref} initialEmail="ana@example.com" points={points} />
       </MemoryRouter>
     </ConfigContext>
   )
+  return { ...ui, ref }
+}
+
+/** Dos boletos 3D de $80 con $5 de lentes, alimentos por $120 y $20 de cargo por servicio. */
+const quote = {
+  id: 'q1', discountCents: 0, serviceFeeCents: 2000, extraFeeCents: 1000, extraFeeLabel: 'Lentes 3D', subtotalCents: 28000, totalCents: 31000,
+  promotion: null, promoCode: null, expiresAt: new Date(),
+  lines: [
+    { kind: 'ticket', description: 'General', detail: 'Asiento F5', quantity: 1, unitCents: 8000, totalCents: 8000, seatId: 'a1', extraCents: 500 },
+    { kind: 'ticket', description: 'General', detail: 'Asiento F6', quantity: 1, unitCents: 8000, totalCents: 8000, seatId: 'a2', extraCents: 500 },
+    { kind: 'product', description: 'Palomitas', detail: '', quantity: 1, unitCents: 12000, totalCents: 12000 }
+  ]
+} as Quote
+
+function fillAndSubmit(ref: React.RefObject<PaymentFormHandle | null>) {
+  fireEvent.change(document.querySelector('input[autocomplete="given-name"]')!, { target: { value: 'Ana' } })
+  fireEvent.change(document.querySelector('input[autocomplete="family-name"]')!, { target: { value: 'López' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: /Acepto/ }))
+  return ref.current!.submit()
 }
 
 const radios = (container: HTMLElement) => [...container.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(input => input.value)
@@ -45,5 +67,26 @@ describe('formulario de pago', () => {
 
     fireEvent.blur(container.querySelector('input[autocomplete="given-name"]')!)
     expect(errors()).toEqual(['Escribe tu nombre.'])
+  })
+
+  it('con puntos paga boletos completos por separado y una parte de los alimentos; lo demás, con tarjeta', () => {
+    const { ref } = renderForm('mock', { balanceCents: 15000, quote })
+    // Cada boleto cuesta 85 puntos (precio más lentes); con 150 puntos alcanza para uno, no para dos.
+    fireEvent.click(screen.getByRole('checkbox', { name: /Asiento F5/ }))
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /Asiento F6/ }).disabled).toBe(true)
+    // Quedan 65 puntos para los alimentos.
+    fireEvent.click(screen.getByRole('button', { name: 'Usar el máximo' }))
+    expect(screen.getByLabelText<HTMLInputElement>('Puntos para tus alimentos').value).toBe('65')
+    expect(screen.getByRole('status').textContent).toContain('Con tarjeta: $160')
+    expect(fillAndSubmit(ref)).toMatchObject({ method: 'card', points: { seatIds: ['a1'], foodCents: 6500 } })
+  })
+
+  it('si los puntos cubren todo, la compra se paga solo con puntos', () => {
+    const foodOnly: Quote = { ...quote, serviceFeeCents: 0, extraFeeCents: 0, subtotalCents: 12000, totalCents: 12000, lines: quote.lines.slice(2) }
+    const { ref } = renderForm('mock', { balanceCents: 50000, quote: foodOnly })
+    fireEvent.click(screen.getByRole('button', { name: 'Usar el máximo' }))
+    expect(screen.getByRole('status').textContent).toContain('Toda la compra se paga con puntos.')
+    expect(screen.queryByText('Método de pago')).toBeNull()
+    expect(fillAndSubmit(ref)).toMatchObject({ method: 'points', points: null })
   })
 })

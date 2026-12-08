@@ -8,10 +8,15 @@
  * cientos de MB (4K) o tienen el índice al final del archivo y tardan en arrancar. Se deja la imagen si:
  * - no hay imagen de video al cargar (`videoWidth` 0) o es más alto que 1080 px;
  * - no empieza a reproducirse en `START_MS` o no pinta cuadros nuevos en `FRAMES_MS` mientras avanza.
+ *
+ * Los tráileres de YouTube van en su reproductor incrustado, sin sonido, sin controles y en bucle, recortado para cubrir
+ * el fondo. Desde fuera no se puede saber cuándo pinta cuadros: aparece con el fundido `YOUTUBE_FADE_MS` después de cargar
+ * (antes se ve la imagen), y si no carga en `START_MS` se deja la imagen.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Movie } from '@/domain/models'
 import { cx } from '@/shared/lib/cx'
+import { youtubeEmbedUrl, youtubeId } from '@/shared/lib/youtube'
 import styles from './HeroCarousel.module.css'
 
 const VIDEO_QUERY = '(min-width: 768px) and (prefers-reduced-motion: no-preference)'
@@ -40,6 +45,9 @@ const FRAMES_MS = 2500
 const POLL_MS = 250
 /** Un fondo más alto que esto (4K) pesa demasiado para reproducirse en bucle. */
 const MAX_HEIGHT = 1080
+
+/** Tras cargar el reproductor de YouTube, tiempo aproximado hasta que el video ya se ve (evita mostrar su pantalla negra). */
+const YOUTUBE_FADE_MS = 1800
 
 /** Tráileres que no se pudieron ver en esta visita: no se vuelven a intentar al regresar a la diapositiva. */
 const failedTrailers = new Set<string>()
@@ -108,18 +116,36 @@ export default function HeroMedia({ movie, onVideo }: Props) {
   useEffect(() => { report.current = onVideo })
 
   const trailer = videoAllowed && movie.trailerUrl && !failed.has(movie.trailerUrl) ? movie.trailerUrl : null
+  const youtube = youtubeId(trailer)
   const image = movie.backdropUrl && !failed.has(movie.backdropUrl) ? movie.backdropUrl : null
   const playing = trailer !== null && ready === trailer
   const videoState: VideoState = !trailer ? 'none' : playing ? 'playing' : 'loading'
   useEffect(() => { report.current?.(videoState) }, [videoState])
 
   const markFailed = (url: string) => setFailed(previous => new Set(previous).add(url))
-  useTrailerWatch(video, trailer, setReady, markFailed)
+  useTrailerWatch(video, youtube ? null : trailer, setReady, markFailed)
+
+  // YouTube: si el reproductor no carga a tiempo se deja la imagen.
+  const [youtubeLoaded, setYoutubeLoaded] = useState<string | null>(null)
+  useEffect(() => {
+    if (!youtube || !trailer) return
+    if (youtubeLoaded === trailer) {
+      const timer = window.setTimeout(() => setReady(trailer), YOUTUBE_FADE_MS)
+      return () => window.clearTimeout(timer)
+    }
+    const timer = window.setTimeout(() => { failedTrailers.add(trailer); markFailed(trailer) }, START_MS)
+    return () => window.clearTimeout(timer)
+  }, [youtube, trailer, youtubeLoaded])
 
   return (
     <>
       {image && <img key={image} className={styles.media} src={image} alt="" decoding="async" onError={() => markFailed(image)} />}
-      {trailer && (
+      {trailer && youtube && (
+        <iframe key={trailer} className={cx(styles.media, styles.video, styles.youtube, playing && styles.ready)}
+          src={youtubeEmbedUrl(youtube, { background: true })} title={`Tráiler de ${movie.title}`} tabIndex={-1} aria-hidden="true"
+          allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setYoutubeLoaded(trailer)} />
+      )}
+      {trailer && !youtube && (
         <video ref={video} key={trailer} className={cx(styles.media, styles.video, playing && styles.ready)} src={trailer}
           autoPlay muted loop playsInline preload="auto" aria-hidden="true" onError={() => { failedTrailers.add(trailer); markFailed(trailer) }} />
       )}

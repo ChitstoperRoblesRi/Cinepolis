@@ -20,11 +20,8 @@ import { useQueryParam } from '@/features/billboard/filters'
 import type { Product } from '@/domain/models'
 import styles from './FoodView.module.css'
 
-/** Coleccionables: la misma Dulcería, solo con los artículos promocionales (palomeras, vasos y cubetas). */
-const COLLECTIBLES = ['promocionales']
-
-export default function FoodView({ collectibles = false }: { collectibles?: boolean }) {
-  const base = collectibles ? '/coleccionables' : '/dulceria'
+export default function FoodView() {
+  const base = '/dulceria'
   const primary = useAppStore(state => state.primaryComplex)
   const askForComplexes = useAppStore(state => state.askForComplexes)
   const complexes = useAppStore(state => state.complexes)
@@ -81,12 +78,10 @@ export default function FoodView({ collectibles = false }: { collectibles?: bool
 
   return (
     <div className="container page">
-      <p className="eyebrow">{collectibles ? 'Alimentos' : 'Dulcería'}</p>
-      <h1 className="page-title">{collectibles ? 'Coleccionables' : 'Pide antes de llegar'}</h1>
+      <p className="eyebrow">Dulcería</p>
+      <h1 className="page-title">Pide antes de llegar</h1>
       <p className="page-lead">
-        {collectibles
-          ? 'Palomeras, vasos y cubetas de tus películas favoritas, con palomitas o bebida. Las existencias dependen de cada cine.'
-          : 'Arma tu pedido y recógelo en el mostrador de tu cine mostrando el código QR de tu compra. También puedes comprar alimentos sin boletos.'}
+        Arma tu pedido y recógelo en el mostrador de tu cine mostrando el código QR de tu compra. También puedes comprar alimentos sin boletos.
       </p>
 
       <div className={styles.layout}>
@@ -97,7 +92,7 @@ export default function FoodView({ collectibles = false }: { collectibles?: bool
                 <p className={`muted ${styles.where}`}>
                   <MapPin size={16} aria-hidden="true" /> Menú de <strong><ComplexName complex={complex} /></strong>
                 </p>
-                <FoodCatalog category={category} onCategory={setCategory} complexId={complex.id} onlyCategories={collectibles ? COLLECTIBLES : undefined} onAdd={line => void add(line)}
+                <FoodCatalog category={category} onCategory={setCategory} complexId={complex.id} onAdd={line => void add(line)}
                   openProductId={productId || null} onOpened={() => setProductId('')} />
               </>
             )
@@ -108,7 +103,7 @@ export default function FoodView({ collectibles = false }: { collectibles?: bool
                   <span>Estás viendo los productos de todos nuestros cines. Al agregar uno te pediremos el cine donde lo recogerás; precios y existencias dependen de cada cine.</span>
                   <button type="button" className="btn btn-small btn-secondary" onClick={() => askForComplexes()}>Elegir cine</button>
                 </div>
-                <FoodCatalog category={category} onCategory={setCategory} complexId={null} browseComplexIds={traditionalIds} onlyCategories={collectibles ? COLLECTIBLES : undefined}
+                <FoodCatalog category={category} onCategory={setCategory} complexId={null} browseComplexIds={traditionalIds}
                   onNeedComplex={needComplex} onAdd={line => void add(line)} />
               </>
             )}

@@ -1,4 +1,4 @@
-import { createBrowserRouter, matchRoutes, type RouteObject } from 'react-router'
+import { createBrowserRouter, matchRoutes, redirect, type RouteObject } from 'react-router'
 import App from '@/App'
 import RouteError from './RouteError'
 
@@ -22,8 +22,9 @@ const pages: RouteObject[] = [
   { path: 'compras/:purchaseId', lazy: view(() => import('@/features/checkout/PurchaseView')), handle: { title: 'Tu compra' } },
   { path: 'dulceria', lazy: view(() => import('@/features/food/FoodView')), handle: { title: 'Dulcería' } },
   { path: 'dulceria/pago', lazy: view(() => import('@/features/food/FoodCheckoutView')), handle: { title: 'Pago de dulcería', focused: true } },
-  { path: 'coleccionables', lazy: view(() => import('@/features/food/CollectiblesView')), handle: { title: 'Coleccionables' } },
-  { path: 'especiales', lazy: view(() => import('@/features/billboard/SpecialsView')), handle: { title: 'Especiales' } },
+  // Secciones retiradas: sus enlaces anteriores llevan a lo más cercano.
+  { path: 'coleccionables', loader: () => redirect('/dulceria') },
+  { path: 'especiales', loader: () => redirect('/cartelera?categoria=events') },
   { path: 'promociones', lazy: view(() => import('@/features/content/PromotionsView')), handle: { title: 'Promociones' } },
   { path: 'club', lazy: view(() => import('@/features/content/ClubView')), handle: { title: 'Club Cinépolis' } },
   { path: 'mi-cuenta', lazy: view(() => import('@/features/account/AccountView')), handle: { title: 'Mi cuenta' } },

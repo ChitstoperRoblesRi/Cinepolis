@@ -46,9 +46,15 @@ public sealed record BoletoCompra([Range(1, int.MaxValue)] int AsientoId, [Range
 /// <summary>Cantidad, catálogo y opciones elegidas para una línea de dulcería.</summary>
 public sealed record ProductoCompra([Range(1, int.MaxValue)] int ProductoId, [Range(1, 999)] int Cantidad,
     [Range(1, int.MaxValue)] int? CatalogoId = null, [MaxLength(100)] int[]? Opciones = null);
-/// <summary>Forma de pago, datos del titular e importe esperado.</summary>
+/// <summary>
+/// Forma de pago, datos del titular e importe esperado. <c>FormaPago = "Puntos"</c> paga toda la compra con puntos.
+/// Con otra forma de pago, el socio puede pagar con puntos parte de la compra:
+/// <paramref name="PuntosAsientos"/>, boletos completos (cada uno por separado, con su cargo por lentes), y
+/// <paramref name="PuntosDulceria"/>, cualquier parte del importe de los alimentos. El cargo por servicio se paga con dinero.
+/// </summary>
 public sealed record PagoCompra([Required, RegularExpression("Tarjeta|PayPal|ClickToPay|Aplazo|Puntos")] string FormaPago, [MaxLength(100)] string? Nombre = null, [EmailAddress, MaxLength(150)] string? Correo = null,
-    [MaxLength(20)] string? TarjetaClub = null, decimal? TotalEsperado = null);
+    [MaxLength(20)] string? TarjetaClub = null, decimal? TotalEsperado = null,
+    [MaxLength(ValidadorCheckout.MaxAsientos)] int[]? PuntosAsientos = null, [Range(0, 99999999.99)] decimal? PuntosDulceria = null);
 /// <summary>Reservas, artículos y pago que deben confirmarse en una sola venta.</summary>
 public sealed record Checkout([Range(1, int.MaxValue)] int? FuncionId, [MaxLength(2048)] string? TokenReserva,
     [Required, MaxLength(ValidadorCheckout.MaxAsientos)] BoletoCompra[] Asientos,
@@ -58,7 +64,8 @@ public sealed record DestinoVip([Required, MaxLength(100)] string FolioOrigen,
     [Range(1,int.MaxValue)] int AsientoId, [Range(1,int.MaxValue)] int FuncionId);
 /// <summary>Butaca, función y precio reflejados en el comprobante.</summary>
 public sealed record BoletoTicket(int FuncionId, int AsientoId, string Fila, int Columna, string? Numero,
-    string TipoBoleto, decimal PrecioUnitario, string NombreSala, string NombreComercial, string Titulo, string Horario);
+    string TipoBoleto, decimal PrecioUnitario, string NombreSala, string NombreComercial, string Titulo, string Horario,
+    decimal CargoExtra = 0m, string? ConceptoExtra = null);
 /// <summary>Artículo vendido con sus personalizaciones e importe unitario.</summary>
 public sealed record ProductoTicket(int ProductoId, string NombreProducto, int Cantidad, decimal PrecioUnitario, string[] Opciones)
 {
@@ -67,12 +74,14 @@ public sealed record ProductoTicket(int ProductoId, string NombreProducto, int C
 }
 /// <summary>Folio, estado, pago e importes confirmados de la venta.</summary>
 public sealed record CabeceraTicket(string Folio, string Estado, DateTime FechaVenta, string FormaPago,
-    decimal CargoServicio, decimal ImporteTotal);
+    decimal CargoServicio, decimal ImporteTotal, decimal CargoExtraTotal = 0m);
 /// <summary>Comprobante de la venta con boletos, dulcería y puntos.</summary>
 public sealed record Ticket(CabeceraTicket Orden, decimal SubtotalBoletos, decimal SubtotalDulceria,
     decimal PuntosAcreditados, IReadOnlyList<BoletoTicket> Boletos, IReadOnlyList<ProductoTicket> Productos)
 {
     public DestinoVip? EntregaVip { get; init; }
+    /// <summary>Puntos del Club con los que se pagó la compra (toda o una parte).</summary>
+    public decimal PuntosCanjeados { get; init; }
 }
 /// <summary>Persiste compras confirmadas y recupera sus comprobantes.</summary>
 public interface IOrdenRepository

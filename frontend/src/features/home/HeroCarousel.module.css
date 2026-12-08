@@ -23,6 +23,9 @@
 /* El tráiler queda sobre la imagen y aparece con un fundido cuando ya pinta cuadros. */
 .media.video { opacity: 0; animation: none; transition: opacity .8s ease; }
 .media.video.ready { opacity: 1; }
+/* YouTube no recorta su video como object-fit: el marco se agranda a 16:9 hasta cubrir el fondo y se centra. */
+.backdrop { container-type: size; }
+.media.youtube { inset: auto; top: 50%; left: 50%; width: max(100cqw, 177.78cqh); height: max(100cqh, 56.25cqw); border: 0; translate: -50% -50%; pointer-events: none; }
 .shade {
   position: absolute;
   inset: 0;

@@ -17,6 +17,7 @@ import { cx } from '@/shared/lib/cx'
 import { STAGE_LABELS } from '@/domain/labels'
 import type { Complex, ComplexFormat, Movie } from '@/domain/models'
 import ComplexName from '@/shared/ui/ComplexName'
+import { favoriteComplexesFirst, useFavoriteComplexIds } from '@/features/account/favoriteComplexes'
 import styles from './SearchBox.module.css'
 
 type Option =
@@ -37,6 +38,7 @@ const complexFormats = (complex: Complex) => complex.formats.map(format => forma
 
 export default function SearchBox({ mode = 'popover', className, onDone }: Props) {
   const complexes = useAppStore(state => state.complexes)
+  const favoriteIds = useFavoriteComplexIds()
   const selectedComplexIds = useAppStore(state => state.selectedComplexIds)
   const allFormats = useAppStore(state => state.allFormats)
   const addComplex = useAppStore(state => state.addComplex)
@@ -78,14 +80,15 @@ export default function SearchBox({ mode = 'popover', className, onDone }: Props
     const foundMovies = (movies.data ?? [])
       .filter(movie => normalizeText(`${movie.title} ${movie.genres.join(' ')} ${movie.cast.map(person => person.name).join(' ')}`).includes(query))
       .slice(0, 6)
-    const foundComplexes = complexes.filter(complex => normalizeText(`${complex.name} ${complex.city}`).includes(query)).slice(0, 6)
+    // Los cines favoritos del socio van primero.
+    const foundComplexes = favoriteComplexesFirst(complexes.filter(complex => normalizeText(`${complex.name} ${complex.city}`).includes(query)), favoriteIds).slice(0, 6)
     const foundFormats = formats.filter(format => normalizeText(format.name).includes(query))
     return [
       { key: 'movies', title: 'Películas', options: foundMovies.map(movie => movieOption(movie, null)) },
       { key: 'complexes', title: 'Cines', options: foundComplexes.map((complex): Option => ({ kind: 'complex', key: `c-${complex.id}`, complex })) },
       { key: 'formats', title: 'Formatos', options: foundFormats.map(formatOption) }
     ].filter(group => group.options.length)
-  }, [searching, query, popular.data, movies.data, complexes, formats])
+  }, [searching, query, popular.data, movies.data, complexes, formats, favoriteIds])
 
   const flat = groups.flatMap(group => group.options)
   const optionId = (option: Option) => `${listId}-${option.key}`

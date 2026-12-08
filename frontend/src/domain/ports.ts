@@ -5,7 +5,7 @@
 import type {
   Banner, Bootstrap, Complex, ComplexFormat, FaqItem, HomeContent, Hold, Id, InfoPage, ItemSelection, Movie, MovieStage, Product, Promotion,
   Purchase, Quote, QuoteRequest, Registration, Screening, SeatEvent, SeatLayout, SeatSnapshot, Session, TicketCodeGrant, TicketPrice,
-  Customer, CardLink, ClubMembership, ClubProgram
+  Customer, CardLink, ClubMembership, ClubProgram, PointsUse
 } from './models'
 
 export interface MovieQuery {
@@ -68,7 +68,7 @@ export interface CheckoutPort {
   renewHold(holdId: Id): Promise<Hold>
   validateTicketCode(code: string, complexId: Id): Promise<TicketCodeGrant>
   createQuote(request: QuoteRequest): Promise<Quote>
-  createPurchase(input: { quoteId: Id; customer: Customer; paymentMethod: string }, idempotencyKey: string): Promise<Purchase>
+  createPurchase(input: { quoteId: Id; customer: Customer; paymentMethod: string; points?: PointsUse | null }, idempotencyKey: string): Promise<Purchase>
   getPurchase(id: Id, signal?: AbortSignal): Promise<Purchase>
   findPurchaseByKey(idempotencyKey: string): Promise<Purchase | null>
   listMyPurchases(signal?: AbortSignal): Promise<Purchase[]>
@@ -107,7 +107,8 @@ export interface ContentPort {
   getHome(signal?: AbortSignal): Promise<HomeContent>
   /** Anuncios vigentes del carrusel; sin cines, solo los que aplican a todos. */
   listBanners(complexIds: Id[], signal?: AbortSignal): Promise<Banner[]>
-  listPromotions(signal?: AbortSignal): Promise<Promotion[]>
+  /** Promociones vigentes: las generales y las de estos cines (sin cines, solo las generales). */
+  listPromotions(complexIds: string[], signal?: AbortSignal): Promise<Promotion[]>
   getPage(slug: string, signal?: AbortSignal): Promise<InfoPage>
   getFaq(signal?: AbortSignal): Promise<FaqItem[]>
 }

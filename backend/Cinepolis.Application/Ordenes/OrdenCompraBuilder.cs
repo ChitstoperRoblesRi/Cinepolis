@@ -2,8 +2,15 @@ using Cinepolis.Domain;
 
 namespace Cinepolis.Application;
 
-/// <summary>Precio vigente de un boleto para una butaca bloqueada.</summary>
-public sealed record Tarifa(int AsientoId, int TipoBoletoId, decimal Precio, decimal Cargo);
+/// <summary>
+/// Precio vigente de un boleto para una butaca bloqueada. <paramref name="Lentes"/> es el cargo por lentes de una función 3D
+/// (<c>complejo.cargo_lentes_3d</c>): se cobra por boleto, aparte del precio y del cargo por servicio.
+/// </summary>
+public sealed record Tarifa(int AsientoId, int TipoBoletoId, decimal Precio, decimal Cargo, decimal Lentes = 0m)
+{
+    /// <summary>Concepto con el que se guarda y se muestra el cargo por lentes.</summary>
+    public const string ConceptoLentes = "Lentes 3D";
+}
 /// <summary>Línea de dulcería valorada según su catálogo y selección.</summary>
 public sealed record Articulo(int ProductoId, int Cantidad, decimal Precio, int[] Opciones)
 {
@@ -19,6 +26,8 @@ public sealed record OrdenCotizada(decimal Cargo, decimal Subtotal, decimal Tota
     public int UnidadesPromocion { get; init; } = 1;
     public DestinoVip? EntregaVip { get; init; }
     public IntentoPago? Intento { get; init; }
+    /// <summary>Cargos adicionales por boleto (lentes 3D), incluidos en <see cref="Total"/>.</summary>
+    public decimal CargoExtra { get; init; }
 }
 
 /// <summary>Valida las etapas de reserva, selección y cotización antes de emitir el folio.</summary>
@@ -92,12 +101,13 @@ public sealed class OrdenCompraBuilder(ICotizadorDulceria calculadora, IGenerado
     private static OrdenCotizada Totalizar(IReadOnlyList<Tarifa> boletos, IReadOnlyList<Articulo> productos, decimal? totalEsperado)
     {
         decimal cargo = boletos.Sum(b => b.Cargo);
+        decimal extra = boletos.Sum(b => b.Lentes);
         decimal subtotal = boletos.Sum(b => b.Precio) + productos.Sum(p => p.Cantidad * p.Precio);
-        decimal total = subtotal + cargo;
+        decimal total = subtotal + cargo + extra;
         if (total > 99999999.99m || cargo > 999999.99m) throw new ConflictoCompra("El importe supera el máximo permitido.");
         if (totalEsperado is decimal esperado && esperado != total)
             throw new ConflictoCompra("El precio cambió. Revisa las tarifas y la dulcería antes de confirmar.");
-        return new(cargo, subtotal, total, FolioCompra.Crear().Valor, boletos, productos);
+        return new(cargo, subtotal, total, FolioCompra.Crear().Valor, boletos, productos) { CargoExtra = extra };
     }
 
     /// <summary>Genera el comprobante digital dentro de la operación de compra.</summary>

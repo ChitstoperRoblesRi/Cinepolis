@@ -35,9 +35,17 @@ function sharingRank(product: Product, complexId: string | null): number {
   return rank < 0 ? Infinity : rank
 }
 
-/** `hidePrice`: sin cine elegido no se muestra precio, porque cambia según el cine (menú de todos los cines). */
-export default function ProductGrid({ products, onChoose, hidePrice = false, complexId = null }: { products: Product[]; onChoose: (product: Product) => void; hidePrice?: boolean; complexId?: string | null }) {
-  const sorted = [...products].sort((a, b) => Number(b.available) - Number(a.available) ||
+const NO_FAVORITES = new Set<string>()
+
+/**
+ * `hidePrice`: sin cine elegido no se muestra precio, porque cambia según el cine (menú de todos los cines).
+ * `favoriteIds`: los favoritos del socio van primero, antes que cualquier otro orden.
+ */
+export default function ProductGrid({ products, onChoose, hidePrice = false, complexId = null, favoriteIds = NO_FAVORITES }: {
+  products: Product[]; onChoose: (product: Product) => void; hidePrice?: boolean; complexId?: string | null; favoriteIds?: Set<string>
+}) {
+  const sorted = [...products].sort((a, b) => Number(favoriteIds.has(b.id)) - Number(favoriteIds.has(a.id)) ||
+    Number(b.available) - Number(a.available) ||
     sharingRank(a, complexId) - sharingRank(b, complexId))
   return (
     <ul className={styles.grid} role="list">

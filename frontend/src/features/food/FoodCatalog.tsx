@@ -3,6 +3,8 @@
  * Es el mismo en la pestaña Dulcería y en el paso de alimentos de la compra de boletos;
  * cada vista decide qué hacer con el producto elegido (carrito o compra en curso).
  * Sin cine (`browseComplexIds`) muestra el menú de varios cines juntos y, al elegir un producto, pide el cine.
+ * Con sesión de socio, sus favoritos van primero: categoría «Favoritos» (y su sección al inicio de «Todo») y, dentro
+ * de cada categoría, antes que los demás productos.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
@@ -10,6 +12,8 @@ import ProductGrid from './ProductGrid'
 import ProductCustomizer from './ProductCustomizer'
 import StateView from '@/shared/ui/StateView'
 import { useProducts, useProductsIn } from '@/app/queries'
+import { useAppStore } from '@/app/stores/app'
+import { useMemberData } from '@/features/account/memberData'
 import { toast } from '@/shared/feedback'
 import { normalizeText } from '@/shared/lib/text'
 import { inCategories, isComboProduct } from './selection'
@@ -28,16 +32,16 @@ interface Props {
   onOpened?: () => void
   /** Categorías que no aplican en este contexto. */
   excludeCategories?: string[]
-  /** Solo estas categorías (por ejemplo, los coleccionables); sin botones de categoría. */
-  onlyCategories?: string[]
   category: string
   onCategory: (value: string) => void
   onAdd: (line: Omit<CartLine, 'key'>) => void
 }
 
 const NONE: string[] = []
+/** Valor del botón de categoría de favoritos. */
+export const FAVORITES = 'favoritos'
 
-export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeedComplex, openProductId = null, onOpened, excludeCategories = NONE, onlyCategories, category, onCategory, onAdd }: Props) {
+export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeedComplex, openProductId = null, onOpened, excludeCategories = NONE, category, onCategory, onAdd }: Props) {
   const browsing = !complexId && browseComplexIds.length > 0
   const single = useProducts(complexId)
   const merged = useProductsIn(browsing ? browseComplexIds : NONE)
@@ -48,6 +52,9 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
     : { data: single.data, loading: single.isPending && Boolean(complexId), error: single.error, refetch: single.refetch }
   const [customizing, setCustomizing] = useState<Product | null>(null)
   const [term, setTerm] = useState('')
+  const email = useAppStore(state => state.session.kind === 'customer' ? state.session.email : null)
+  const favoriteProducts = useMemberData(email).favoriteProducts
+  const favoriteIds = new Set(favoriteProducts.map(product => product.id))
 
   // El producto elegido antes de tener cine se abre al cargar el menú de ese cine (se ajusta durante el render).
   const [opened, setOpened] = useState<{ id: string; found: boolean } | null>(null)
@@ -77,24 +84,31 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
       (product.structure === 'combo' && !isComboProduct(product)) ||
       (complexId === '6' && ['combo micha', 'maxicombo micha mix'].includes(normalizeText(product.name)) &&
         !products.data?.some(other => other.available && normalizeText(other.name) === normalizeText(product.name)))) &&
-    !inCategories(product.category, excludeCategories) &&
-    (!onlyCategories || inCategories(product.category, onlyCategories)))
+    !inCategories(product.category, excludeCategories))
   const seen = new Map<string, { label: string; count: number }>()
   for (const product of available) {
     const entry = seen.get(product.category.code) ?? { label: product.category.name, count: 0 }
     entry.count++
     seen.set(product.category.code, entry)
   }
-  const categories = [{ value: 'todas', label: 'Todo', count: available.length }, ...[...seen].map(([value, { label, count }]) => ({ value, label, count }))]
+  const favoriteCount = available.filter(product => favoriteIds.has(product.id)).length
+  const categories = [
+    { value: 'todas', label: 'Todo', count: available.length },
+    ...(favoriteCount ? [{ value: FAVORITES, label: 'Favoritos', count: favoriteCount }] : []),
+    ...[...seen].map(([value, { label, count }]) => ({ value, label, count }))
+  ]
+  // Si se quita el último favorito con su categoría abierta, se vuelve a «Todo».
+  const current = category === FAVORITES && !favoriteCount ? 'todas' : category
   const query = normalizeText(term)
   const shown = available.filter(product =>
-    (category === 'todas' || product.category.code === category) &&
+    (current === 'todas' || (current === FAVORITES ? favoriteIds.has(product.id) : product.category.code === current)) &&
     (!query || normalizeText(`${product.name} ${product.description}`).includes(query)))
 
-  // Con «Todo», cada categoría va en su sección y en el mismo orden que los botones.
-  const sections = [...seen]
-    .map(([code, { label }]) => ({ code, label, items: shown.filter(product => product.category.code === code) }))
-    .filter(section => section.items.length > 0)
+  // Con «Todo», cada categoría va en su sección y en el mismo orden que los botones; los favoritos, primero.
+  const sections = [
+    { code: FAVORITES, label: 'Favoritos', items: shown.filter(product => favoriteIds.has(product.id)) },
+    ...[...seen].map(([code, { label }]) => ({ code, label, items: shown.filter(product => product.category.code === code) }))
+  ].filter(section => section.items.length > 0)
 
   // Cambiar de cine regresa a todas las categorías; al elegir el primero (desde el menú de todos los cines) se conserva.
   const lastComplex = useRef(complexId)
@@ -115,13 +129,13 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
   return (
     <div className={styles.catalog}>
       <div className={styles.bar}>
-        {!onlyCategories && <div className="chip-row" role="group" aria-label="Categoría">
+        <div className="chip-row" role="group" aria-label="Categoría">
           {categories.map(item => (
-            <button key={item.value} type="button" className="chip" aria-pressed={category === item.value} onClick={() => onCategory(item.value)}>
+            <button key={item.value} type="button" className="chip" aria-pressed={current === item.value} onClick={() => onCategory(item.value)}>
               {item.label} <span className={styles.n}>{item.count}</span>
             </button>
           ))}
-        </div>}
+        </div>
         <label className={styles.search}>
           <Search size={17} aria-hidden="true" />
           <span className="visually-hidden">Buscar en dulcería</span>
@@ -132,19 +146,19 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
 
       {browsing && merged.loadingMore && <p className={`muted ${styles.more}`} role="status">Cargando el menú de más cines…</p>}
       <StateView loading={products.loading} error={products.error} empty={!shown.length} skeleton="cards"
-        emptyTitle={term ? `No hay productos con «${term}»` : onlyCategories ? 'Por ahora no hay coleccionables en este cine' : 'No hay productos en esta categoría'} onRetry={() => void products.refetch()}>
-        {category === 'todas'
+        emptyTitle={term ? `No hay productos con «${term}»` : 'No hay productos en esta categoría'} onRetry={() => void products.refetch()}>
+        {current === 'todas'
           ? (
             <div className={styles.sections}>
               {sections.map(section => (
                 <section key={section.code} aria-labelledby={`dulceria-${section.code}`}>
                   <h2 id={`dulceria-${section.code}`} className={styles.sectionTitle}>{section.label}</h2>
-                  <ProductGrid products={section.items} onChoose={choose} hidePrice={browsing} complexId={complexId} />
+                  <ProductGrid products={section.items} onChoose={choose} hidePrice={browsing} complexId={complexId} favoriteIds={favoriteIds} />
                 </section>
               ))}
             </div>
           )
-          : <ProductGrid products={shown} onChoose={choose} hidePrice={browsing} complexId={complexId} />}
+          : <ProductGrid products={shown} onChoose={choose} hidePrice={browsing} complexId={complexId} favoriteIds={favoriteIds} />}
       </StateView>
 
       <ProductCustomizer product={customizing} onClose={() => setCustomizing(null)} onAdd={add} />

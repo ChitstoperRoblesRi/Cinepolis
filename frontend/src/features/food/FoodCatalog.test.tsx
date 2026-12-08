@@ -32,8 +32,8 @@ it('muestra agotados en Clásicos y conserva el filtro de tarjetas agotadas para
   expect(ui.getByRole('radio', { name: 'Mantequilla' })).toBeTruthy()
   fireEvent.click(ui.getByRole('button', { name: 'Cerrar' }))
   fireEvent.click(ui.getByRole('button', { name: 'Agregar Combo Cuates' }))
-  const flavor = ui.getByRole('radio', { name: /Caramelo.*Agotado/ }) as HTMLInputElement
-  expect(flavor.disabled).toBe(true)
+  // Con una sola opción disponible no hay nada que elegir: el combo la muestra como incluida.
+  expect(ui.getByText('Incluido')).toBeTruthy()
 })
 
 it('sin cine elegido no muestra precios: cambian según el cine', () => {
@@ -93,4 +93,32 @@ it('muestra agotados y precios por variante en los helados configurables', () =>
   expect(radios.map(radio => radio.closest('label')?.textContent)).toEqual([
     'Classic$67', 'Almendras$69', 'EuphoriaAgotado'
   ])
+})
+
+it('con sesión, los favoritos van primero y tienen su categoría', async () => {
+  const { appStore } = await import('@/app/stores/app')
+  const { memberDataStore, toggleFavoriteProduct } = await import('@/features/account/memberData')
+  const base: Product = {
+    id: '20', name: 'Agua', category: { code: '3', name: 'Bebidas' }, structure: 'simple',
+    description: '', basePriceCents: 3000, available: true, requiresTicketCode: false, rules: []
+  }
+  products.splice(0, products.length, base, { ...base, id: '21', name: 'Refresco' }, { ...base, id: '22', name: 'Nachos', category: { code: '4', name: 'Snacks' } })
+  appStore.getState().setSession({ kind: 'customer', email: 'ana@example.com', displayName: 'Ana', csrfToken: null })
+  toggleFavoriteProduct('ana@example.com', { id: '21', name: 'Refresco', complexId: '6', imageUrl: null, categoryCode: '3' })
+  try {
+    const onCategory = vi.fn()
+    const ui = render(<FoodCatalog complexId="6" category="todas" onCategory={onCategory} onAdd={vi.fn()} />)
+    const chips = ui.getAllByRole('button').filter(button => button.classList.contains('chip')).map(button => button.textContent)
+    expect(chips.slice(0, 2)).toEqual(['Todo 3', 'Favoritos 1'])
+    expect(ui.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent)).toEqual(['Favoritos', 'Bebidas', 'Snacks'])
+    // Dentro de su categoría, el favorito también va antes que los demás.
+    const bebidas = ui.getByRole('heading', { name: 'Bebidas' }).parentElement!
+    expect([...bebidas.querySelectorAll('h3')].map(title => title.textContent)).toEqual(['Refresco', 'Agua'])
+    cleanup()
+    const only = render(<FoodCatalog complexId="6" category="favoritos" onCategory={onCategory} onAdd={vi.fn()} />)
+    expect([...only.container.querySelectorAll('h3')].map(title => title.textContent)).toEqual(['Refresco'])
+  } finally {
+    appStore.getState().setSession({ kind: 'guest', email: null, displayName: null, csrfToken: null })
+    memberDataStore.setState({}, true)
+  }
 })

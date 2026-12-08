@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { toProduct } from '@/adapters/cinepolis/mappers'
 import ProductCustomizer from './ProductCustomizer'
@@ -15,6 +15,9 @@ it('abre el Combo Clásico con Coca-Cola regular primero y muestra la botella au
     }]
   }, { categoriaId: 1, nombreCategoria: 'Combos', productos: [], combos: [] })
   const ui = render(<ProductCustomizer product={product} onClose={vi.fn()} onAdd={vi.fn()} />)
+  // El combo abre con la lista de lo que incluye; el refresco se edita con su botón.
+  expect(ui.getByText('Coca-Cola®')).toBeTruthy()
+  fireEvent.click(ui.getByRole('button', { name: 'Editar Refresco' }))
   const radios = ui.getAllByRole('radio') as HTMLInputElement[]
   expect(radios.map(r => r.labels?.[0]?.textContent)).toEqual(['Coca-Cola®', 'Agua Ciel® 1 lt', 'Coca-Cola® Light', 'SpriteAgotado'])
   expect(radios[0]?.checked).toBe(true)
@@ -35,6 +38,8 @@ it('prioriza las opciones predeterminadas de un combo para llevar y mantiene su 
   }, { categoriaId: 1, nombreCategoria: 'Para compartir', productos: [], combos: [] })
   const add = vi.fn()
   const ui = render(<ProductCustomizer product={product} onClose={() => {}} onAdd={add} />)
+  fireEvent.click(ui.getByRole('button', { name: 'Personalizar paso a paso' }))
+  expect(ui.getByText(/Paso 1 de 1/)).toBeTruthy()
   expect(ui.getAllByRole('radio')[0]).toBe(ui.getByRole('radio', { name: /Para llevar.*\$200/ }))
   const butter = ui.getByRole('checkbox', { name: 'Mantequilla' }) as HTMLInputElement
   expect(ui.getAllByRole('checkbox')[0]).toBe(butter)
@@ -55,4 +60,64 @@ it('prioriza las opciones predeterminadas de un combo para llevar y mantiene su 
   expect(add).toHaveBeenCalledWith(expect.objectContaining({
     choices: [{ ruleId: '1', optionIds: ['11'] }, { ruleId: '2', optionIds: ['20'] }]
   }))
+})
+
+describe('combos por pasos', () => {
+  const option = (opcionId: number, nombre: string, extra = 0) => ({ opcionId, nombre, disponible: true, extra, precioVariante: null })
+  const combo = () => toProduct({
+    productoId: 5, categoriaId: 1, catalogoId: 20, nombreProducto: 'Combo Pareja', estructura: 'combo', precio: 150, descripcion: '', imagenUrl: null,
+    reglas: [
+      { reglaId: 1, tipoModificador: 'flavor', titulo: 'Sabor', grupoTitulo: 'Palomitas', bloquePalomitas: 1, min: 1, max: 1,
+        opciones: [{ ...option(10, 'Mantequilla'), esPredeterminada: true }, option(11, 'Caramelo', 5)] },
+      { reglaId: 2, tipoModificador: 'flavor', titulo: 'Sabor', grupoTitulo: 'Refresco 1', bloquePalomitas: null, min: 1, max: 1,
+        opciones: [{ ...option(20, 'Coca-Cola®'), esPredeterminada: true }, option(21, 'Sprite')] },
+      { reglaId: 3, tipoModificador: 'size', titulo: 'Tamaño', grupoTitulo: 'Nachos', bloquePalomitas: null, min: 1, max: 1,
+        opciones: [{ ...option(30, 'Chicos'), esPredeterminada: true }] }
+    ]
+  }, { categoriaId: 1, nombreCategoria: 'Combos', productos: [], combos: [] })
+
+  it('lista lo que incluye y se agrega con la configuración predeterminada', () => {
+    const add = vi.fn()
+    const ui = render(<ProductCustomizer product={combo()} onClose={vi.fn()} onAdd={add} />)
+    expect(ui.getAllByRole('listitem').map(item => item.textContent)).toEqual([
+      'PalomitasMantequilla Editar', 'Refresco 1Coca-Cola® Editar', 'NachosChicosIncluido'
+    ])
+    fireEvent.click(ui.getByRole('button', { name: /Agregar 1 combo/ }))
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({
+      choices: [{ ruleId: '1', optionIds: ['10'] }, { ruleId: '2', optionIds: ['20'] }, { ruleId: '3', optionIds: ['30'] }]
+    }))
+  })
+
+  it('paso a paso: Atrás deshace lo cambiado en el paso actual y el último paso agrega', () => {
+    const add = vi.fn()
+    const ui = render(<ProductCustomizer product={combo()} onClose={vi.fn()} onAdd={add} />)
+    fireEvent.click(ui.getByRole('button', { name: 'Personalizar paso a paso' }))
+    // Solo los productos con algo que elegir son pasos: Palomitas y Refresco 1.
+    expect(ui.getByText(/Paso 1 de 2/)).toBeTruthy()
+    fireEvent.click(ui.getByRole('radio', { name: /Caramelo/ }))
+    fireEvent.click(ui.getByRole('button', { name: /Siguiente/ }))
+    expect(ui.getByText(/Paso 2 de 2/)).toBeTruthy()
+    fireEvent.click(ui.getByRole('radio', { name: 'Sprite' }))
+    // Atrás: el refresco vuelve a Coca-Cola y las palomitas conservan Caramelo.
+    fireEvent.click(ui.getByRole('button', { name: /Atrás/ }))
+    expect((ui.getByRole('radio', { name: /Caramelo/ }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(ui.getByRole('button', { name: /Siguiente/ }))
+    expect((ui.getByRole('radio', { name: 'Coca-Cola®' }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(ui.getByRole('button', { name: /Agregar 1 combo · \$155/ }))
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({
+      choices: [{ ruleId: '1', optionIds: ['11'] }, { ruleId: '2', optionIds: ['20'] }, { ruleId: '3', optionIds: ['30'] }]
+    }))
+  })
+
+  it('editar un producto: Guardar conserva el cambio y Cancelar lo deshace', () => {
+    const ui = render(<ProductCustomizer product={combo()} onClose={vi.fn()} onAdd={vi.fn()} />)
+    fireEvent.click(ui.getByRole('button', { name: 'Editar Refresco 1' }))
+    fireEvent.click(ui.getByRole('radio', { name: 'Sprite' }))
+    fireEvent.click(ui.getByRole('button', { name: 'Cancelar' }))
+    expect(ui.getByText('Coca-Cola®')).toBeTruthy()
+    fireEvent.click(ui.getByRole('button', { name: 'Editar Refresco 1' }))
+    fireEvent.click(ui.getByRole('radio', { name: 'Sprite' }))
+    fireEvent.click(ui.getByRole('button', { name: 'Guardar' }))
+    expect(ui.getByText('Sprite')).toBeTruthy()
+  })
 })

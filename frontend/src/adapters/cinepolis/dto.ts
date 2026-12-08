@@ -74,6 +74,20 @@ export interface BannerDto {
   fechaFin: string | null
 }
 
+/** `GET /contenido/promociones`: promociones vigentes de la tabla promocion (las da de alta gestión). */
+export interface PromocionDto {
+  promocionId: number
+  nombrePromocion: string
+  tipoPromocion: string
+  descripcion: string | null
+  restricciones: string | null
+  fechaInicioVigencia: string
+  fechaFinVigencia: string | null
+  /** Nombre del nivel del Club al que está dirigida; null si es para todos. */
+  nivelClub: string | null
+  aplicaTodos: boolean
+}
+
 export interface DetallePeliculaDto {
   categoria?: string
   bannerUrl?: string | null
@@ -144,6 +158,9 @@ export interface MapaSala {
   funcionId: number
   sala: SalaLectura
   asientos: AsientoLectura[]
+  /** Cargo por boleto aparte del precio (lentes de una función 3D). Una API anterior no lo envía. */
+  cargoExtra?: number
+  conceptoExtra?: string | null
 }
 
 export interface CambioEstadoAsiento {
@@ -220,6 +237,9 @@ export interface PagoCompra {
   tarjetaClub?: string
   totalEsperado?: number
   formaPago: 'Tarjeta' | 'PayPal' | 'ClickToPay' | 'Aplazo' | 'Puntos'
+  /** Pago parcial con puntos: boletos completos (por asiento) y una parte del importe de los alimentos. */
+  puntosAsientos?: number[]
+  puntosDulceria?: number
 }
 
 export interface Checkout {
@@ -243,6 +263,8 @@ export interface BoletoTicket {
   numero: string | null
   tipoBoleto: string
   precioUnitario: number
+  cargoExtra?: number
+  conceptoExtra?: string | null
 }
 
 export interface ProductoTicket {
@@ -260,6 +282,7 @@ export interface CabeceraTicket {
   formaPago: string
   cargoServicio: number
   importeTotal: number
+  cargoExtraTotal?: number
 }
 
 export interface Ticket {
@@ -267,6 +290,8 @@ export interface Ticket {
   subtotalBoletos: number
   subtotalDulceria: number
   puntosAcreditados: number
+  /** Puntos con que se pagó la compra (toda o una parte). */
+  puntosCanjeados?: number
   boletos: BoletoTicket[]
   productos: ProductoTicket[]
 }

@@ -88,7 +88,9 @@ export default function PurchaseView() {
                       : (
                         <p className="muted">
                           Compra del {formatDateTime(data.createdAt)}
-                          {data.paidWithPoints ? ' · Pagada con puntos del Club' : ''}
+                          {data.paidWithPoints
+                            ? ' · Pagada con puntos del Club'
+                            : data.pointsRedeemedCents > 0 ? ` · Pagaste ${formatPoints(data.pointsRedeemedCents)} con puntos del Club` : ''}
                           {data.pointsEarnedCents > 0 ? ` · Sumaste ${formatPoints(data.pointsEarnedCents)} puntos del Club` : ''}
                         </p>
                       )}

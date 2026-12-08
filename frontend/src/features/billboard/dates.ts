@@ -5,13 +5,14 @@ import { addDays, dateInZone, DEFAULT_TIME_ZONE } from '@/shared/lib/datetime'
 import { useQueryParam } from './filters'
 
 /**
- * Días de la barra: al menos `minimum` desde hoy y, si hay funciones más adelante, hasta la última.
- * La API vende con semanas de anticipación; un número fijo de días dejaba funciones sin forma de elegirlas.
+ * Días de la barra: solo los que tienen funciones, desde hoy, como en cinepolis.com.
+ * Mientras no se conocen (o no hay ninguno) se muestran `minimum` días seguidos desde hoy.
  */
 export function buildScheduleDays(today: string, minimum: number, available?: readonly string[] | null): string[] {
-  const last = available?.reduce((max, day) => (day > max ? day : max), today) ?? today
+  const withScreenings = [...new Set(available ?? [])].filter(day => day >= today).sort()
+  if (withScreenings.length) return withScreenings
   const days: string[] = []
-  for (let day = today; days.length < minimum || day <= last; day = addDays(day, 1)) days.push(day)
+  for (let day = today; days.length < minimum; day = addDays(day, 1)) days.push(day)
   return days
 }
 
@@ -29,9 +30,6 @@ export function useScheduleDays(available?: readonly string[] | null) {
   const [requestedDate, setDate] = useQueryParam('fecha', firstDate)
   const date = requestedDate < today || (available != null && !available.includes(requestedDate))
     ? firstDate : requestedDate
-  const days = useMemo(() => {
-    const calendar = buildScheduleDays(today, scheduleDays, available)
-    return available != null && !available.includes(today) ? calendar.slice(1) : calendar
-  }, [today, scheduleDays, available])
+  const days = useMemo(() => buildScheduleDays(today, scheduleDays, available), [today, scheduleDays, available])
   return { today, days, timeZone, date, setDate }
 }

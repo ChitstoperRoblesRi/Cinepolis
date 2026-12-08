@@ -120,19 +120,17 @@ export const CLUB_FAQ: FaqItem[] = [
   { question: 'Perdí mi tarjeta, ¿cómo recupero mi Club?', answer: 'Inicia sesión con el correo de tu cuenta: tu tarjeta digital y su código QR están en Mi cuenta.' }
 ]
 
-/** Informativas: `appliesOnline: false` evita que el flujo de compra las ofrezca, porque la API no las aplica. */
+/**
+ * Respaldo para una API sin `GET /contenido/promociones`. Informativa: `appliesOnline: false` evita que el flujo de
+ * compra la ofrezca, porque la API no la aplica.
+ */
 export function promotions(): Promotion[] {
   const validFrom = dateInZone(new Date())
   return [
     {
-      id: 'promo-martes', title: '2×1 los martes', tag: 'Taquilla', appliesOnline: false, validFrom, validTo: null, eligibility: null,
+      id: 'martes', title: '2×1 los martes', tag: 'Taquilla', appliesOnline: false, validFrom, validTo: null, eligibility: null,
       description: 'Dos boletos al precio de uno en salas tradicionales.',
       conditions: 'Válida en taquilla. Aún no se aplica en compras en línea.'
-    },
-    {
-      id: 'promo-club', title: 'Puntos Club', tag: 'Club', appliesOnline: false, validFrom, validTo: null, eligibility: null,
-      description: 'Inicia sesión antes de pagar y acumula puntos según tu nivel.',
-      conditions: 'Los puntos se acreditan al confirmar la compra con la sesión iniciada.'
     }
   ]
 }

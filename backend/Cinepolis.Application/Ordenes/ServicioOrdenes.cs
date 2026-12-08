@@ -73,11 +73,35 @@ public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, I
             throw new ConflictoCompra("Inicia sesión con la cuenta titular de la tarjeta Club.");
         if (canje && (club is null || !club.Vigente || club.Saldo < orden.Total))
             throw new ConflictoCompra("El saldo vigente de Club no cubre el total de la compra.");
+        var parcial = canje ? 0m : PuntosParciales(compra.Pago, orden, club);
 
+        // Se abonan puntos por lo pagado con dinero (boletos, lentes y alimentos; el cargo por servicio no abona).
         decimal? puntos = club is null ? null : canje ? orden.Total :
-            decimal.Round(orden.Subtotal * club.Porcentaje / 100, 2, MidpointRounding.AwayFromZero);
-        var ticket = await tx.GuardarAsync(orden, compra.Pago, socioId, puntos, canje ? "canje" : "acumulacion");
+            decimal.Round(Math.Max(0m, orden.Subtotal + orden.CargoExtra - parcial) * club.Porcentaje / 100, 2, MidpointRounding.AwayFromZero);
+        var ticket = await tx.GuardarAsync(orden, compra.Pago, socioId, puntos, canje ? "canje" : "acumulacion", parcial);
         return builder.Emitir(ticket);
+    }
+
+    /// <summary>
+    /// Puntos con que el socio paga parte de la compra: boletos completos, cada uno por separado (precio más lentes), y
+    /// la parte que elija del importe de los alimentos. El cargo por servicio no se paga con puntos.
+    /// </summary>
+    internal static decimal PuntosParciales(PagoCompra pago, OrdenCotizada orden, SaldoClub? club)
+    {
+        var asientos = (pago.PuntosAsientos ?? []).Distinct().ToArray();
+        var dulceria = pago.PuntosDulceria ?? 0m;
+        if (asientos.Length == 0 && dulceria == 0m) return 0m;
+        if (club is null) throw new ConflictoCompra("Inicia sesión con tu cuenta Club para pagar con puntos.");
+        var boletos = orden.Boletos.ToDictionary(b => b.AsientoId);
+        if (asientos.Any(id => !boletos.ContainsKey(id)))
+            throw new ConflictoCompra("Solo puedes pagar con puntos los boletos de esta compra.");
+        var importeAlimentos = orden.Productos.Sum(p => p.Cantidad * p.Precio);
+        if (dulceria < 0m || dulceria > importeAlimentos || dulceria != decimal.Round(dulceria, 2))
+            throw new ConflictoCompra("Los puntos para alimentos no pueden superar su importe.");
+        var total = asientos.Sum(id => boletos[id].Precio + boletos[id].Lentes) + dulceria;
+        if (!club.Vigente || club.Saldo < total)
+            throw new ConflictoCompra("El saldo vigente de Club no cubre los puntos elegidos.");
+        return total;
     }
 
     /// <summary>Lista los folios del titular.</summary>

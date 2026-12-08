@@ -24,6 +24,10 @@ public interface ITransaccionOrden
     Task<IReadOnlyList<SeleccionCatalogo>> CatalogoAsync(Checkout compra);
     /// <summary>Bloquea la cuenta y consulta su saldo y vigencia.</summary>
     Task<SaldoClub?> ClubAsync(int? socioId);
-    /// <summary>Persiste la venta completa y recupera su comprobante.</summary>
-    Task<Ticket> GuardarAsync(OrdenCotizada orden, PagoCompra pago, int? socioId, decimal? puntos, string movimiento);
+    /// <summary>
+    /// Persiste la venta completa y recupera su comprobante. <paramref name="puntos"/> es el movimiento principal (<paramref name="movimiento"/>: abono, o canje
+    /// del total). <paramref name="canjeParcial"/> son los puntos con que se pagó una parte; el resto se cobra con
+    /// la forma de pago elegida.
+    /// </summary>
+    Task<Ticket> GuardarAsync(OrdenCotizada orden, PagoCompra pago, int? socioId, decimal? puntos, string movimiento, decimal canjeParcial = 0m);
 }

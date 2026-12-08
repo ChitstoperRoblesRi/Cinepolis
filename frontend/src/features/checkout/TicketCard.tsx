@@ -37,6 +37,9 @@ export default function TicketCard({ purchase }: { purchase: Purchase }) {
           </div>
         )}
         {purchase.linkedTicketCode && <p className="muted">Vinculado al folio {purchase.linkedTicketCode}.</p>}
+        {purchase.totals.extraFeeCents > 0 && (
+          <p className={styles.seats}>{purchase.tickets.find(ticket => ticket.extraLabel)?.extraLabel ?? 'Cargo adicional'}: <strong>{formatMoney(purchase.totals.extraFeeCents)}</strong></p>
+        )}
         <p className={styles.total}>Total: <strong>{formatMoney(purchase.totals.totalCents)}</strong></p>
         {purchase.ticketCode
           ? <p className={styles.code}>Folio <strong>{purchase.ticketCode}</strong></p>

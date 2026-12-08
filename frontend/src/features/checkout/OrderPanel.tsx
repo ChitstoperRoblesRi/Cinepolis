@@ -229,7 +229,7 @@ function TicketOrder({ order, go, onClose }: { order: ActiveOrder; go: (path: st
       totals={(
         <>
           <div className={styles.total}><span>Total estimado</span><strong>{formatMoney(orderEstimate(order))}</strong></div>
-          <p className={`muted ${styles.small}`}>Incluye el cargo por servicio. Las promociones y el total final se confirman antes de pagar.</p>
+          <p className={`muted ${styles.small}`}>Incluye el cargo por servicio{order.extraFeeCents ? ` y el cargo por ${order.extraFeeLabel ?? 'cargos adicionales'}` : ''}. Las promociones y el total final se confirman antes de pagar.</p>
         </>
       )}
       actions={(

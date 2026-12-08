@@ -28,6 +28,8 @@ const GUEST_FOLIOS_KEY = 'cinepolis.foliosInvitado'
 const PURCHASE_KEYS = 'cp-purchase-keys'
 const BILLBOARD_TTL = 2 * 60_000
 const PRODUCTS_TTL = 5 * 60_000
+/** Películas que puede tener el carrusel del inicio (el sitio oficial muestra 8 diapositivas). */
+const FEATURED_MOVIES = 8
 const QUOTE_MINUTES = 10
 const GUEST: Session = { kind: 'guest', email: null, displayName: null, csrfToken: null }
 
@@ -302,8 +304,10 @@ export function createCinepolisAdapters(transport: Transport): Services {
         const lines: QuoteLine[] = []
         const tickets: D.BoletoCompra[] = []
         let serviceFee = 0
+        let extraFee: { extraFeeCents: number; extraFeeLabel: string | null } = { extraFeeCents: 0, extraFeeLabel: null }
         if (hold) {
           const room = await mapa(hold.screeningId, 60_000)
+          extraFee = M.extraFeeOf(room)
           for (const ticket of request.tickets) {
             const fare = M.fareFor(room, Number(ticket.seatId), ticket.ticketTypeId)
             const seat = room.asientos.find(item => String(item.asientoId) === ticket.seatId)
@@ -311,7 +315,8 @@ export function createCinepolisAdapters(transport: Transport): Services {
             const unit = M.cents(fare.precio)
             serviceFee += M.cents(fare.cargo)
             tickets.push({ asientoId: seat.asientoId, tipoBoletoId: fare.tipoBoletoId })
-            lines.push({ kind: 'ticket', description: fare.nombre, detail: `Asiento ${M.seatLabel(seat)}`, quantity: 1, unitCents: unit, totalCents: unit })
+            lines.push({ kind: 'ticket', description: fare.nombre, detail: `Asiento ${M.seatLabel(seat)}`, quantity: 1, unitCents: unit, totalCents: unit,
+              seatId: ticket.seatId, extraCents: extraFee.extraFeeCents })
           }
         }
         const items: D.ProductoCompra[] = []
@@ -332,13 +337,17 @@ export function createCinepolisAdapters(transport: Transport): Services {
           }
         }
         const subtotal = lines.reduce((total, line) => total + line.totalCents, 0)
+        // Lentes 3D: por boleto, aparte del precio; la API los suma al total que valida.
+        const extra = extraFee.extraFeeCents * tickets.length
         const quote: Quote = {
           id: crypto.randomUUID(),
           lines,
           subtotalCents: subtotal,
           discountCents: 0,
           serviceFeeCents: serviceFee,
-          totalCents: subtotal + serviceFee,
+          extraFeeCents: extra,
+          extraFeeLabel: extra > 0 ? extraFee.extraFeeLabel : null,
+          totalCents: subtotal + serviceFee + extra,
           promotion: request.promotionId
             ? { id: request.promotionId, title: '', applied: false, reason: 'Las promociones aún no se aplican en compras en línea.' }
             : null,
@@ -367,7 +376,10 @@ export function createCinepolisAdapters(transport: Transport): Services {
             formaPago: M.paymentMethod(input.paymentMethod),
             nombre: `${input.customer.firstName} ${input.customer.lastName}`.trim().slice(0, 100),
             correo: input.customer.email,
-            totalEsperado: stored.quote.totalCents / 100
+            totalEsperado: stored.quote.totalCents / 100,
+            ...(input.points && (input.points.seatIds.length || input.points.foodCents > 0)
+              ? { puntosAsientos: input.points.seatIds.map(Number), puntosDulceria: input.points.foodCents / 100 }
+              : {})
           },
           ...(stored.screeningId ? {} : { complejoId: Number(stored.request.complexId) })
         }
@@ -495,10 +507,24 @@ export function createCinepolisAdapters(transport: Transport): Services {
     },
 
     content: {
-      async getHome() {
-        const movies = (await billboard([])).map(item => M.toMovie(item))
-        const featured = [...movies.filter(movie => movie.backdropUrl), ...movies.filter(movie => !movie.backdropUrl)]
-        return { featuredMovieIds: featured.slice(0, 5).map(movie => movie.id), highlights: HIGHLIGHTS }
+      /**
+       * Películas del carrusel, como en cinepolis.com: primero los estrenos que vienen (de la fecha más cercana a la más
+       * lejana) y después las de más funciones. Las que tienen imagen de fondo van antes que las que no.
+       */
+      async getHome(signal) {
+        const [list, upcoming] = await Promise.all([
+          billboard([], undefined, signal),
+          api.get<D.ProximoEstrenoDto[]>('/peliculas/proximamente', { signal }).catch(() => [] as D.ProximoEstrenoDto[])
+        ])
+        const premiere = new Map(upcoming.map(item => [String(item.peliculaId), item.primeraFuncion ?? '9999-12-31']))
+        const shows = (item: D.CarteleraDto) => item.formatos.reduce((sum, format) =>
+          sum + format.horarios.reduce((count, slot) => count + slot.funciones.length, 0), 0)
+        const ranked = list.map(item => ({ movie: M.toMovie(item), shows: shows(item) }))
+          .sort((a, b) => Number(Boolean(b.movie.backdropUrl)) - Number(Boolean(a.movie.backdropUrl)) ||
+            Number(premiere.has(b.movie.id)) - Number(premiere.has(a.movie.id)) ||
+            (premiere.get(a.movie.id) ?? '').localeCompare(premiere.get(b.movie.id) ?? '') ||
+            b.shows - a.shows)
+        return { featuredMovieIds: ranked.slice(0, FEATURED_MOVIES).map(item => item.movie.id), highlights: HIGHLIGHTS }
       },
       async listBanners(complexIds, signal) {
         const query = new URLSearchParams(complexIds.map(id => ['complejoId', id]))
@@ -511,7 +537,16 @@ export function createCinepolisAdapters(transport: Transport): Services {
           return FIXED_BANNERS
         }
       },
-      listPromotions: () => Promise.resolve(promotions()),
+      async listPromotions(complexIds, signal) {
+        const query = new URLSearchParams(complexIds.map(id => ['complejoId', id]))
+        try {
+          return (await api.get<D.PromocionDto[]>(`/contenido/promociones${complexIds.length ? `?${query}` : ''}`, { signal })).map(M.toPromotion)
+        } catch (error) {
+          // Una API anterior sin el endpoint: la promoción fija del sitio.
+          if (toApiError(error).status !== 404) throw error
+          return promotions()
+        }
+      },
       getPage(slug) {
         const page = PAGES[slug]
         return page ? Promise.resolve({ slug, ...page }) : Promise.reject(new ApiError({ status: 404, code: 'NOT_FOUND' }))

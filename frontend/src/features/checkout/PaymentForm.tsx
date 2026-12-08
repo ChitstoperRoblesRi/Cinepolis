@@ -1,19 +1,22 @@
 /**
  * Datos del comprador y método de pago. Nunca se piden datos de tarjeta aquí:
  * con la pasarela real, el pago ocurre en la página o el marco del proveedor.
+ * Con sesión de socio se pueden usar puntos del Club: boletos completos, cada uno por separado (con su cargo por lentes),
+ * y la parte que se quiera de los alimentos. El cargo por servicio y lo demás se pagan con tarjeta; si los puntos cubren
+ * todo, la compra se paga solo con puntos.
  */
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { Link } from 'react-router'
 import { ShieldCheck } from 'lucide-react'
-import type { Customer } from '@/domain/models'
+import type { Customer, PointsUse, Quote } from '@/domain/models'
 import { useConfig } from '@/app/services'
 import { cx } from '@/shared/lib/cx'
-import { formatPoints } from '@/shared/lib/money'
+import { formatMoney, formatPoints } from '@/shared/lib/money'
 import styles from './PaymentForm.module.css'
 
 export interface PaymentFormHandle {
   /** Marca todo como tocado, lleva al primer campo con error y devuelve los datos si son válidos. */
-  submit(): { customer: Customer; method: string } | null
+  submit(): { customer: Customer; method: string; points: PointsUse | null } | null
 }
 
 /** La API del equipo aún no integra un proveedor: al pagar, la venta se registra sin cobro. */
@@ -22,13 +25,25 @@ const HINTS = {
   cinepolis: 'Pago real pendiente de integrar: al confirmar se registra la venta sin cobro.'
 }
 
-export interface PointsInfo { balanceCents: number; totalCents: number }
+/** Saldo del socio y la cotización vigente (boletos, alimentos, cargos y total). */
+export interface PointsInfo { balanceCents: number; quote: Quote }
+
+interface PointsTicket { seatId: string; label: string; cents: number }
+
+/** Lo que se puede pagar con puntos según la cotización. */
+export function pointsOptions(quote: Quote): { tickets: PointsTicket[]; foodCents: number } {
+  const tickets = quote.lines.flatMap(line => line.kind === 'ticket' && line.seatId
+    ? [{ seatId: line.seatId, label: `${line.description} · ${line.detail}`, cents: line.totalCents + (line.extraCents ?? 0) }]
+    : [])
+  const foodCents = quote.lines.filter(line => line.kind === 'product').reduce((sum, line) => sum + line.totalCents, 0)
+  return { tickets, foodCents }
+}
 
 type Touched = Record<'firstName' | 'lastName' | 'email' | 'accepted', boolean>
 
 interface Props {
   initialEmail: string | null
-  /** Saldo del socio y total a pagar; sin sesión de Club no se ofrece pagar con puntos. */
+  /** Saldo del socio y cotización; sin sesión de Club no se ofrece pagar con puntos. */
   points?: PointsInfo | null
   ref?: Ref<PaymentFormHandle>
 }
@@ -40,10 +55,22 @@ export default function PaymentForm({ initialEmail, points = null, ref }: Props)
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState(initialEmail ?? '')
-  const [wantsPoints, setWantsPoints] = useState(false)
-  const enoughPoints = points !== null && points.balanceCents >= points.totalCents
-  const usePointsNow = wantsPoints && enoughPoints
-  const method = usePointsNow ? 'points' : 'card'
+  const [pointSeats, setPointSeats] = useState<string[]>([])
+  const [foodPoints, setFoodPoints] = useState(0)
+  const options = points ? pointsOptions(points.quote) : { tickets: [], foodCents: 0 }
+  const balance = points?.balanceCents ?? 0
+  // Solo cuentan los boletos que siguen en la compra; los alimentos, hasta su importe y el saldo.
+  const chosenTickets = options.tickets.filter(ticket => pointSeats.includes(ticket.seatId))
+  const ticketPoints = chosenTickets.reduce((sum, ticket) => sum + ticket.cents, 0)
+  const maxFood = Math.max(0, Math.min(options.foodCents, Math.floor((balance - ticketPoints) / 100) * 100))
+  const foodUsed = Math.min(foodPoints, maxFood)
+  const pointsUsed = ticketPoints + foodUsed
+  const total = points?.quote.totalCents ?? 0
+  const moneyLeft = Math.max(0, total - pointsUsed)
+  const allWithPoints = points !== null && pointsUsed > 0 && moneyLeft === 0
+  const method = allWithPoints ? 'points' : 'card'
+  const pointsUse: PointsUse | null = pointsUsed > 0 && !allWithPoints ? { seatIds: chosenTickets.map(ticket => ticket.seatId), foodCents: foodUsed } : null
+  const toggleSeat = (seatId: string) => setPointSeats(current => current.includes(seatId) ? current.filter(id => id !== seatId) : [...current, seatId])
   const [accepted, setAccepted] = useState(false)
   const [touched, setTouched] = useState<Touched>({ firstName: false, lastName: false, email: false, accepted: false })
   const [focusError, setFocusError] = useState(0)
@@ -70,7 +97,7 @@ export default function PaymentForm({ initialEmail, points = null, ref }: Props)
         setFocusError(count => count + 1)
         return null
       }
-      return { customer: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() }, method }
+      return { customer: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() }, method, points: pointsUse }
     }
   }))
 
@@ -107,23 +134,48 @@ export default function PaymentForm({ initialEmail, points = null, ref }: Props)
           </div>
         </div>
       </fieldset>
-      {points && (
+      {points && (options.tickets.length > 0 || options.foodCents > 0) && (
         <fieldset className={styles.group}>
           <legend>Puntos del Club</legend>
-          <label className={cx(styles.method, usePointsNow && styles.checked)}>
-            <input type="checkbox" checked={usePointsNow} disabled={!enoughPoints} onChange={event => setWantsPoints(event.target.checked)} />
-            <span>
-              <strong>Pagar con mis puntos</strong>
-              <small>
-                Tienes {formatPoints(points.balanceCents)} puntos. {enoughPoints
-                  ? `Se usarán ${formatPoints(points.totalCents)}.`
-                  : `Necesitas ${formatPoints(points.totalCents)} para cubrir el total.`}
+          <p className={styles.pointsHelp}>
+            Tienes <strong>{formatPoints(balance)}</strong> puntos (1 punto = $1).
+            {options.tickets.length > 0 && ' Cada boleto se paga completo con puntos, por separado.'}
+            {options.foodCents > 0 && ' En alimentos puedes usar los puntos que quieras.'}
+            {points.quote.serviceFeeCents > 0 && ' El cargo por servicio se paga con tarjeta.'}
+          </p>
+          {options.tickets.map(ticket => {
+            const checked = pointSeats.includes(ticket.seatId)
+            const short = !checked && ticketPoints + ticket.cents > balance
+            return (
+              <label key={ticket.seatId} className={cx(styles.method, checked && styles.checked, short && styles.off)}>
+                <input type="checkbox" checked={checked} disabled={short} onChange={() => toggleSeat(ticket.seatId)} />
+                <span>
+                  <strong>Pagar con puntos: {ticket.label}</strong>
+                  <small>{formatPoints(ticket.cents)} puntos{short ? ' · No te alcanzan los puntos' : ''}</small>
+                </span>
+              </label>
+            )
+          })}
+          {options.foodCents > 0 && (
+            <div className={`field ${styles.foodPoints}`}>
+              <label htmlFor={`${uid}-puntos-alimentos`}>Puntos para tus alimentos</label>
+              <div className={styles.foodRow}>
+                <input id={`${uid}-puntos-alimentos`} className="input" type="number" inputMode="numeric" min={0} max={maxFood / 100} step={1}
+                  value={foodUsed / 100} aria-describedby={`${uid}-puntos-alimentos-ayuda`}
+                  onChange={event => setFoodPoints(Math.max(0, Math.floor(Number(event.target.value) || 0)) * 100)} />
+                <button type="button" className="btn btn-secondary btn-small" disabled={maxFood === 0 || foodUsed === maxFood} onClick={() => setFoodPoints(maxFood)}>Usar el máximo</button>
+              </div>
+              <small id={`${uid}-puntos-alimentos-ayuda`} className="muted">
+                Tus alimentos suman {formatMoney(options.foodCents)}; puedes usar hasta {formatPoints(maxFood)} puntos.
               </small>
-            </span>
-          </label>
+            </div>
+          )}
+          <p className={styles.split} role="status">
+            Con puntos: <strong>{formatPoints(pointsUsed)}</strong> · {allWithPoints ? 'Toda la compra se paga con puntos.' : <>Con tarjeta: <strong>{formatMoney(moneyLeft)}</strong></>}
+          </p>
         </fieldset>
       )}
-      {!usePointsNow && (
+      {!allWithPoints && (
         <fieldset className={styles.group}>
           <legend>Método de pago</legend>
           <label className={cx(styles.method, styles.checked)}>

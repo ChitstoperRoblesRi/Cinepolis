@@ -1,7 +1,7 @@
 /**
- * Próximamente, como «Ver todo» de cinepolis.com: todo el catálogo por estrenarse (estrenos, reestrenos, eventos y
- * festivales) de todos los cines, sin importar el cine elegido. Primero las que ya tienen fecha, de la más cercana
- * a la más lejana, y después las que aún no tienen funciones. Se muestran por tandas y se pueden buscar.
+ * Próximamente, como «Ver todo» de cinepolis.com: películas que aún no se estrenan (su primera función es de un día
+ * futuro), de todos los cines y sin importar el cine elegido, de la más cercana a la más lejana. Las que ya se
+ * estrenaron y siguen en proyección van en «En otros días». Se muestran por tandas y se pueden buscar.
  */
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'

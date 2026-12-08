@@ -31,7 +31,9 @@ export default function TicketTypePicker({ seatLabel, prices, value, onChange }:
             <span className={styles.mark} aria-hidden="true"><Check size={12} strokeWidth={3.5} /></span>
             <span className={styles.name}>{price.name}</span>
             <strong>{formatMoney(price.priceCents)}</strong>
-            <small>{price.allowed ? price.description : price.reason ?? 'No disponible'}</small>
+            <small>{price.allowed
+              ? [price.extraFeeCents > 0 ? `Más ${formatMoney(price.extraFeeCents)} por boleto: ${price.extraFeeLabel ?? 'cargo adicional'}.` : '', price.description].filter(Boolean).join(' ')
+              : price.reason ?? 'No disponible'}</small>
           </label>
         ))}
       </div>

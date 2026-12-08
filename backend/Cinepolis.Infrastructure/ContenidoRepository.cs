@@ -25,8 +25,31 @@ public sealed class ContenidoRepository(IDbConnectionFactory factory) : IConteni
     }
 
     /// <summary>
-    /// Películas que nunca han tenido funciones (con cartel), las de preventa y las que tienen su primera función
-    /// después de mañana. Sin fecha de estreno en la base, las primeras no se pueden separar de un catálogo viejo.
+    /// Promociones vigentes hoy (hora de México), con la misma regla que los banners: las que aplican a todos y las de
+    /// alguno de los complejos indicados (`promocion_complejo`). Primero las que vencen antes.
+    /// </summary>
+    public async Task<IReadOnlyList<PromocionDto>> PromocionesAsync(IReadOnlyList<int> complejos, CancellationToken token)
+    {
+        const string sql = """
+            SELECT p.promocion_id, p.nombre_promocion, p.tipo_promocion, p.descripcion, p.restricciones,
+                p.fecha_inicio_vigencia, p.fecha_fin_vigencia, n.nombre_nivel AS nivel_club, p.aplica_todos
+            FROM public.promocion p
+            LEFT JOIN public.nivel_club n ON n.nivel_id = p.nivel_id
+            WHERE p.fecha_inicio_vigencia <= (now() AT TIME ZONE 'America/Mexico_City')::date
+              AND (p.fecha_fin_vigencia IS NULL OR p.fecha_fin_vigencia >= (now() AT TIME ZONE 'America/Mexico_City')::date)
+              AND (p.aplica_todos OR EXISTS (SELECT 1 FROM public.promocion_complejo c
+                  WHERE c.promocion_id = p.promocion_id AND c.complejo_id = ANY(@Complejos)))
+            ORDER BY p.fecha_fin_vigencia NULLS LAST, p.promocion_id
+            """;
+        await using var db = await factory.OpenAsync(token);
+        var filas = await db.QueryAsync<PromocionDto>(new CommandDefinition(sql, new { Complejos = complejos.ToArray() }, cancellationToken: token));
+        return filas.AsList();
+    }
+
+    /// <summary>
+    /// Películas que aún no se estrenan: tienen funciones a la venta y la primera de todas (pasadas incluidas) es de un
+    /// día futuro. Las que ya tuvieron funciones y siguen en proyección no entran. Las películas sin ninguna función
+    /// tampoco: sin fecha de estreno en la base no se pueden separar de un catálogo viejo.
     /// </summary>
     public async Task<IReadOnlyList<ProximoEstrenoDto>> ProximosEstrenosAsync(CancellationToken token)
     {
@@ -36,16 +59,19 @@ public sealed class ContenidoRepository(IDbConnectionFactory factory) : IConteni
                 FROM public.funcion f
                 WHERE f.activa AND f.fecha_funcion + f.hora_inicio > LOCALTIMESTAMP
                 GROUP BY f.pelicula_id
+            ),
+            estreno AS (
+                SELECT f.pelicula_id, min(f.fecha_funcion) AS primera
+                FROM public.funcion f
+                GROUP BY f.pelicula_id
             )
             SELECT p.pelicula_id, p.titulo, p.clasificacion, p.genero, p.duracion_min, p.sinopsis, p.categoria,
                 p.es_especial, p.poster_url, p.banner_url, p.trailer_url, fu.primera AS primera_funcion,
-                coalesce(fu.preventa, false) OR p.categoria = @Preventa AS preventa
+                fu.preventa OR p.categoria = @Preventa AS preventa
             FROM public.pelicula p
-            LEFT JOIN futuras fu USING (pelicula_id)
-            WHERE (fu.pelicula_id IS NULL AND p.poster_url IS NOT NULL
-                    AND NOT EXISTS (SELECT 1 FROM public.funcion h WHERE h.pelicula_id = p.pelicula_id))
-               OR fu.primera > CURRENT_DATE + 1
-               OR (fu.pelicula_id IS NOT NULL AND (fu.preventa OR p.categoria = @Preventa))
+            JOIN futuras fu USING (pelicula_id)
+            JOIN estreno e USING (pelicula_id)
+            WHERE e.primera > CURRENT_DATE
             """;
         await using var db = await factory.OpenAsync(token);
         var filas = await db.QueryAsync<ProximoEstrenoDto>(new CommandDefinition(sql, new { Preventa = "Preventa" }, cancellationToken: token));

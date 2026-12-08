@@ -1,5 +1,7 @@
 .top { position: relative; margin: -20px -20px 14px; }
-.picture { width: 100%; height: clamp(170px, 34vw, 240px); display: block; object-fit: cover; background: var(--surface-soft); }
+/* Las fotos de la API miden ~414 × 268 px: se muestran completas (sin recorte) y sin pasar de la mitad de su tamaño,
+   nítidas también en pantallas de alta densidad; el resto de la franja queda con el fondo neutro. */
+.picture { box-sizing: border-box; width: 100%; height: 158px; padding: 12px; display: block; object-fit: contain; background: var(--surface-soft); }
 .close { position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .92); color: var(--ink); box-shadow: 0 4px 14px rgba(17, 24, 39, .18); cursor: pointer; }
 .close:hover { background: #fff; color: var(--blue); }
 .close:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
@@ -40,3 +42,22 @@
 .quantity { display: grid; justify-items: start; gap: 6px; }
 .quantity > span { color: var(--muted); font: 600 12px var(--font-title); }
 @media (max-width: 440px) { .add { width: 100%; } }
+
+/* Combos: lista de lo que incluye, con «Editar» a la derecha, y el paso a paso. */
+.parts-title { margin: 18px 0 8px; font: 600 15px var(--font-title); }
+.parts { display: grid; gap: 8px; }
+.part { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); }
+.part-missing { border-color: var(--danger); }
+.part-text { display: grid; gap: 2px; min-width: 0; }
+.part-text strong { font: 600 14px var(--font-title); }
+.part-text span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.included { flex: none; color: var(--muted); font-size: 13px; font-weight: 600; }
+.combo-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+.step-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.step-count { color: var(--muted); font-size: 13px; }
+.step-name { font: 800 24px/1.1 var(--font-display); text-transform: uppercase; }
+.close-inline { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; }
+.progress { height: 6px; margin: 12px 0 4px; border-radius: 999px; background: var(--surface-soft); overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--blue); transition: width .25s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .progress span { transition: none; } }
+@media (max-width: 440px) { .combo-actions { width: 100%; } .combo-actions .btn { flex: 1 1 100%; } }

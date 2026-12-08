@@ -21,9 +21,9 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
           AND c.fecha_expiracion > clock_timestamp()::timestamp
         RETURNING a.asiento_id
         """;
-    private const string Tarifas = """
+    private const string Tarifas = $"""
         SELECT a.asiento_id, t.tipo_boleto_id, coalesce(t.precio_fijo, p.precio) AS precio,
-            p.cargo_servicio_online AS cargo
+            p.cargo_servicio_online AS cargo, {CargoLentes.Sql} AS lentes
         FROM unnest(@Ids, @Tipos) AS i(asiento_id, tipo_boleto_id)
         JOIN public.asiento a USING (asiento_id) JOIN public.funcion f USING (funcion_id)
         JOIN public.sala s USING (sala_id) JOIN public.tipo_boleto t ON t.tipo_boleto_id = i.tipo_boleto_id
@@ -89,7 +89,8 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
     {
         var ids = compra.Asientos.Select(b => b.AsientoId).ToArray();
         var args = new { compra.FuncionId, ids, Tipos = compra.Asientos.Select(b => b.TipoBoletoId).ToArray(),
-            Titular = "sala:" + conexion, socioId, Activo = "activo", Convertido = "convertido", Reservado = "reservado", Boleto = "boleto" };
+            Titular = "sala:" + conexion, socioId, Activo = "activo", Convertido = "convertido", Reservado = "reservado", Boleto = "boleto",
+            FormatosLentes = CargoLentes.Formatos };
         var bloqueados = (await db.QueryAsync<int>(Cmd(Bloquear, args))).AsList();
         var convertidos = (await db.QueryAsync<int>(Cmd(Convertir, args))).AsList();
         var tarifas = (await db.QueryAsync<Tarifa>(Cmd(Tarifas, args))).AsList();
@@ -204,32 +205,46 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
                 lunes, Tradicional = "Tradicional", Limite = lunes ? 1 : 5 }));
 
     /// <inheritdoc/>
-    public async Task<Ticket> GuardarAsync(OrdenCotizada orden, PagoCompra pago, int? socioId, decimal? puntos, string movimiento)
+    public async Task<Ticket> GuardarAsync(OrdenCotizada orden, PagoCompra pago, int? socioId, decimal? puntos, string movimiento,
+        decimal canjeParcial = 0m)
     {
         var (cargo, _, total, folio, boletos, productos) = orden;
         var ids = boletos.Select(b => b.AsientoId).ToArray();
+        // Con puntos que cubren todo, la venta queda pagada con puntos aunque se haya elegido otra forma de pago.
+        var dinero = total - canjeParcial;
+        var formaPago = canjeParcial > 0 && dinero <= 0 ? "Puntos" : pago.FormaPago;
         int ventaId = await db.QuerySingleAsync<int>(Cmd("""
-            INSERT INTO public.venta (importe_total, cargo_servicio, forma_pago, tipo_venta, socio_id, nombre_comprador, correo_comprador, complejo_id, fecha_venta)
-            VALUES (@Total, @Cargo, @FormaPago, @Canal, @SocioId, @Nombre, @Correo, @ComplejoId,
+            INSERT INTO public.venta (importe_total, cargo_servicio, cargo_extra_total, forma_pago, tipo_venta, socio_id, nombre_comprador, correo_comprador, complejo_id, fecha_venta)
+            VALUES (@Total, @Cargo, @CargoExtra, @FormaPago, @Canal, @SocioId, @Nombre, @Correo, @ComplejoId,
                 CURRENT_TIMESTAMP AT TIME ZONE COALESCE(@ZonaHoraria, current_setting('TimeZone'))) RETURNING venta_id
-            """, new { ZonaHoraria = ids.Length == 0 ? "America/Mexico_City" : null, orden.ComplejoId, total, cargo, pago.FormaPago, pago.Nombre, pago.Correo, Canal = "Online", socioId }));
+            """, new { ZonaHoraria = ids.Length == 0 ? "America/Mexico_City" : null, orden.ComplejoId, total, cargo, orden.CargoExtra,
+                FormaPago = formaPago, pago.Nombre, pago.Correo, Canal = "Online", socioId }));
         await db.ExecuteAsync(Cmd("""
-            INSERT INTO public.detalle_venta_boleto (venta_id, asiento_id, tipo_boleto_id, precio_unitario)
-            SELECT @VentaId, i.* FROM unnest(@Ids, @Tipos, @Precios) i
+            INSERT INTO public.detalle_venta_boleto (venta_id, asiento_id, tipo_boleto_id, precio_unitario, cargo_extra, concepto_extra)
+            SELECT @VentaId, i.asiento_id, i.tipo_boleto_id, i.precio, i.extra, CASE WHEN i.extra > 0 THEN @Concepto END
+            FROM unnest(@Ids, @Tipos, @Precios, @Extras) AS i(asiento_id, tipo_boleto_id, precio, extra)
             """, new { ventaId, Ids = boletos.Select(b => b.AsientoId).ToArray(),
-                Tipos = boletos.Select(b => b.TipoBoletoId).ToArray(), Precios = boletos.Select(b => b.Precio).ToArray() }));
+                Tipos = boletos.Select(b => b.TipoBoletoId).ToArray(), Precios = boletos.Select(b => b.Precio).ToArray(),
+                Extras = boletos.Select(b => b.Lentes).ToArray(), Concepto = Tarifa.ConceptoLentes }));
         if (orden.EntregaVip is {} destino)
             await db.ExecuteAsync(Cmd("""
                 INSERT INTO public.entrega_vip (venta_id, folio_origen, funcion_id, asiento_id)
                 VALUES (@VentaId,@FolioOrigen,@FuncionId,@AsientoId)
                 """, new { ventaId, destino.FolioOrigen, destino.FuncionId, destino.AsientoId }));
-        await db.ExecuteAsync(Cmd("""
+        // Un pago por medio: los puntos (Club) y, si queda algo, la forma de pago elegida. La clave de idempotencia y la
+        // huella van en el pago principal (el de dinero o, si no hay, el de puntos).
+        const string InsertarPago = """
             INSERT INTO public.pago (venta_id, proveedor, monto, estado, idempotency_key, respuesta_proveedor)
-            VALUES (@VentaId,@Proveedor,@Total,@Estado,@Clave,jsonb_build_object(CAST(@Campo AS text),CAST(@Huella AS text),
+            VALUES (@VentaId,@Proveedor,@Monto,@Estado,@Clave,jsonb_build_object(CAST(@Campo AS text),CAST(@Huella AS text),
                 CAST(@CampoVisita AS text),CAST(@PromocionSumaVisita AS boolean)))
-            """, new { ventaId, total, Proveedor = pago.FormaPago == "Puntos" ? "Club" : "Simulacion",
-                Estado = "aprobado", Clave = orden.Intento?.Clave, Huella = orden.Intento?.Huella, Campo = "huella",
-                CampoVisita = "promocionSumaVisita", orden.PromocionSumaVisita }));
+            """;
+        var principal = new { ventaId, Monto = canjeParcial > 0 ? Math.Max(dinero, 0m) : total,
+            Proveedor = formaPago == "Puntos" ? "Club" : "Simulacion",
+            Estado = "aprobado", Clave = orden.Intento?.Clave, Huella = orden.Intento?.Huella, Campo = "huella",
+            CampoVisita = "promocionSumaVisita", orden.PromocionSumaVisita };
+        if (canjeParcial > 0 && dinero > 0)
+            await db.ExecuteAsync(Cmd(InsertarPago, principal with { Monto = canjeParcial, Proveedor = "Club", Clave = (string?)null, Huella = (string?)null }));
+        await db.ExecuteAsync(Cmd(InsertarPago, canjeParcial > 0 && dinero <= 0 ? principal with { Monto = total } : principal));
         if (orden.PromocionId is int promocionId)
             await db.ExecuteAsync(Cmd("""
                 INSERT INTO public.detalle_venta_promocion (venta_id, promocion_id, cantidad)
@@ -249,6 +264,11 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         }
         await db.ExecuteAsync(Cmd("UPDATE public.asiento SET estado = @Vendido WHERE asiento_id = ANY(@Ids)",
             new { ids, Vendido = "vendido" }));
+        if (canjeParcial > 0)
+            await db.ExecuteAsync(Cmd("""
+                INSERT INTO public.detalle_puntos (venta_id, socio_id, cantidad_puntos, tipo_movimiento)
+                VALUES (@VentaId, @SocioId, @Puntos, @Movimiento)
+                """, new { ventaId, socioId, Puntos = canjeParcial, Movimiento = "canje" }));
         if (puntos.HasValue)
         {
             await db.ExecuteAsync(Cmd("""

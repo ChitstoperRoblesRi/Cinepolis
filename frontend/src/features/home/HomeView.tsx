@@ -71,7 +71,6 @@ export default function HomeView() {
   }, [screenings.data, filters, timeZone])
   const showing = (movies.data ?? []).filter(movie => daily.has(movie.id)).map(movie => ({ movie, ...daily.get(movie.id)! }))
   // Después del catálogo de próximos estrenos, las preventas y eventos sin funciones ese día.
-  const upcomingExtra = useMemo(() => (movies.data ?? []).filter(movie => (movie.isSpecialEvent || movie.stage === 'presale') && !daily.has(movie.id)), [movies.data, daily])
 
   /** Experiencias: el selector muestra solo los cines con ese tipo de sala y luego la cartelera filtrada. */
   function openExperience(experience: typeof EXPERIENCES[number]) {
@@ -141,7 +140,7 @@ export default function HomeView() {
           <UpcomingMovies movies={movies.data ?? []} complexIds={browseComplexIds} date={date} shownIds={new Set((screenings.data ?? []).map(item => item.movieId))} />
         </section>
 
-        <UpcomingRow title="Próximamente y eventos" extra={upcomingExtra} />
+        <UpcomingRow />
 
         {highlights.length > 0 && (
           <section className={`section ${styles.highlights}`} aria-label="Destacados del sitio">
