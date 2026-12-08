@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
+import { appStore } from '@/app/stores/app'
 import type { Product } from '@/domain/models'
-import { ProductArt } from './ProductGrid'
+import { clearMemberData, memberData } from '@/features/account/memberData'
+import ProductGrid, { ProductArt } from './ProductGrid'
 
 afterEach(cleanup)
 
@@ -27,4 +29,23 @@ describe('imagen del producto', () => {
     expect(rota.container.querySelector('img')).toBeNull()
     expect(rota.container.textContent).toBe('P')
   })
+})
+
+it('permite guardar en favoritos solo las tarjetas disponibles', () => {
+  const session = appStore.getState().session
+  const email = 'favoritos@example.com'
+  appStore.getState().setSession({ kind: 'customer', email, displayName: 'Socio', csrfToken: null })
+  try {
+    const inStock = product(null)
+    const soldOut = { ...inStock, id: '2', name: 'Refresco', available: false }
+    const ui = render(<ProductGrid products={[inStock, soldOut]} onChoose={vi.fn()} />)
+
+    expect(ui.queryByRole('button', { name: 'Guardar Refresco en favoritos' })).toBeNull()
+    fireEvent.click(ui.getByRole('button', { name: 'Guardar Palomitas en favoritos' }))
+    expect(memberData(email).favoriteProducts.map(item => item.id)).toEqual([inStock.id])
+  } finally {
+    cleanup()
+    clearMemberData(email)
+    appStore.getState().setSession(session)
+  }
 })

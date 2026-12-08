@@ -94,3 +94,47 @@ it('muestra agotados y precios por variante en los helados configurables', () =>
     'Classic$67', 'Almendras$69', 'EuphoriaAgotado'
   ])
 })
+
+it.each([
+  { complexId: '6', name: 'Helados', soldOutName: 'Mordisko® Oreo®' },
+  { complexId: '2', name: 'Postres y Helados', soldOutName: 'Pastel de Zanahoria' },
+  { complexId: '2', name: 'Bar', soldOutName: 'Cerveza Clásica' },
+  { complexId: '13', name: 'Dulces y Chocolates', soldOutName: 'Skittles®' }
+])('muestra las tarjetas simples agotadas al final de $name', ({ complexId, name, soldOutName }) => {
+  const category = { code: '7', name }
+  const soldOut: Product = {
+    id: '20', name: soldOutName, category, structure: 'simple', description: '',
+    basePriceCents: 6100, available: false, requiresTicketCode: false, rules: []
+  }
+  const inStock = { ...soldOut, id: '21', name: 'Postre disponible', available: true }
+  products.splice(0, products.length, soldOut, inStock)
+  const ui = render(<FoodCatalog complexId={complexId} category={category.code} onCategory={vi.fn()} onAdd={vi.fn()} />)
+
+  expect(ui.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([inStock.name, soldOutName])
+  const button = ui.getByRole('button', { name: `${soldOutName} agotado` })
+  expect(button.hasAttribute('disabled')).toBe(true)
+  expect(button.closest('li')?.textContent).not.toContain('$')
+})
+
+it('muestra los cinco Nuevos Lanzamientos de Acaya aunque solo uno tenga existencias', () => {
+  const category = { code: '6719', name: 'Nuevos Lanzamientos' }
+  const acayaLaunches: Pick<Product, 'id' | 'name' | 'structure' | 'available'>[] = [
+    { id: '6737', name: 'Hot Dog Doritos', structure: 'combo', available: false },
+    { id: '11663', name: 'Hot Dog Chips Jalapeño', structure: 'combo', available: true },
+    { id: '11647', name: 'M&M Mega Peanut Butter', structure: 'simple', available: false },
+    { id: '11621', name: 'Skittles® Fuego', structure: 'simple', available: false },
+    { id: '6715', name: 'Solero Paradise®', structure: 'simple', available: false }
+  ]
+  products.splice(0, products.length, ...acayaLaunches.map(product => ({
+    ...product, category, description: '', basePriceCents: 9000, requiresTicketCode: false, rules: []
+  })))
+  const ui = render(<FoodCatalog complexId="6" category={category.code} onCategory={vi.fn()} onAdd={vi.fn()} />)
+
+  expect(ui.getByRole('button', { name: /Nuevos Lanzamientos\s+5/ })).toBeTruthy()
+  expect(ui.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
+    'Hot Dog Chips Jalapeño', 'Hot Dog Doritos', 'M&M Mega Peanut Butter', 'Skittles® Fuego', 'Solero Paradise®'
+  ])
+  const soldOut = ui.getAllByRole('button', { name: / agotado$/ })
+  expect(soldOut).toHaveLength(4)
+  expect(soldOut.every(button => button.hasAttribute('disabled'))).toBe(true)
+})

@@ -46,8 +46,10 @@ export default function ProductGrid({ products, onChoose, hidePrice = false, com
         return (
         <li key={product.id} className={cx(styles.product, !product.available && styles.off)}>
           <ProductArt product={product} />
-          <FavoriteButton kind="product" className={styles.favorite} size={17}
-            item={{ id: product.id, name: product.name, complexId, imageUrl: product.imageUrl ?? null, categoryCode: product.category.code }} />
+          {product.available && (
+            <FavoriteButton kind="product" className={styles.favorite} size={17}
+              item={{ id: product.id, name: product.name, complexId, imageUrl: product.imageUrl ?? null, categoryCode: product.category.code }} />
+          )}
           <div className={styles.copy}>
             <h3>{product.name.replace(/\blllevar\b/gi, 'Llevar')}</h3>
             <p>{product.description}</p>

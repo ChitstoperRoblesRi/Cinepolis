@@ -72,22 +72,21 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
     else setCustomizing(product)
   }
 
-  const available = (products.data ?? []).filter(product =>
-    (product.available || inCategories(product.category, ['clásicos']) ||
-      (product.structure === 'combo' && !isComboProduct(product)) ||
+  const listed = (products.data ?? []).filter(product =>
+    (product.available || !isComboProduct(product) ||
       (complexId === '6' && ['combo micha', 'maxicombo micha mix'].includes(normalizeText(product.name)) &&
         !products.data?.some(other => other.available && normalizeText(other.name) === normalizeText(product.name)))) &&
     !inCategories(product.category, excludeCategories) &&
     (!onlyCategories || inCategories(product.category, onlyCategories)))
   const seen = new Map<string, { label: string; count: number }>()
-  for (const product of available) {
+  for (const product of listed) {
     const entry = seen.get(product.category.code) ?? { label: product.category.name, count: 0 }
     entry.count++
     seen.set(product.category.code, entry)
   }
-  const categories = [{ value: 'todas', label: 'Todo', count: available.length }, ...[...seen].map(([value, { label, count }]) => ({ value, label, count }))]
+  const categories = [{ value: 'todas', label: 'Todo', count: listed.length }, ...[...seen].map(([value, { label, count }]) => ({ value, label, count }))]
   const query = normalizeText(term)
-  const shown = available.filter(product =>
+  const shown = listed.filter(product =>
     (category === 'todas' || product.category.code === category) &&
     (!query || normalizeText(`${product.name} ${product.description}`).includes(query)))
 
