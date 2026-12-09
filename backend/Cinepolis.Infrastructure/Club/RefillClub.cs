@@ -21,14 +21,14 @@ public sealed class RefillClub(IDbConnectionFactory conexiones, IReadOnlyList<Va
         var args = new { socio, complejo, solicitud.FolioOrigen, oferta.ProductoId, oferta.PromocionId,
             opciones = oferta.Opciones.Order().ToArray(), oferta.Precio, folio, pagada="pagada",combo="combo",
             beneficio="beneficio_nivel", minimo=12, medio="Tarjeta", canal="Dulcería", proveedor="SimulacionRefill",
-            aprobado="aprobado", tipoFolio="Cinepass", uso="alimentos" };
+            aprobado="aprobado", tipoFolio="Compra", uso="alimentos" };
         var origen = await db.QuerySingleOrDefaultAsync<int?>(new CommandDefinition("""
             SELECT v.venta_id FROM public.venta v JOIN public.folio f USING(venta_id)
             JOIN public.cuenta_club c ON c.socio_id=@socio JOIN public.nivel_club n USING(nivel_id)
             JOIN public.promocion p ON p.promocion_id=@PromocionId
             WHERE f.codigo=@FolioOrigen AND v.socio_id=@socio AND v.estado=@pagada AND v.fecha_venta::date=CURRENT_DATE
               AND n.visitas_min_semestre>=@minimo AND p.tipo_promocion=@beneficio
-              AND (p.nivel_id IS NULL OR p.nivel_id=c.nivel_id)
+              AND p.activo AND (p.nivel_id IS NULL OR (SELECT r.visitas_min_semestre FROM public.nivel_club r WHERE r.nivel_id = p.nivel_id) <= n.visitas_min_semestre)
               AND CURRENT_DATE>=p.fecha_inicio_vigencia AND (p.fecha_fin_vigencia IS NULL OR CURRENT_DATE<=p.fecha_fin_vigencia)
               AND (p.aplica_todos OR EXISTS(SELECT 1 FROM public.promocion_complejo pc WHERE pc.promocion_id=p.promocion_id AND pc.complejo_id=@complejo))
               AND coalesce(v.complejo_id,(SELECT s.complejo_id FROM public.detalle_venta_boleto b JOIN public.asiento a USING(asiento_id)

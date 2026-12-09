@@ -154,6 +154,31 @@ export function createCinepolisAdapters(transport: Transport): Services {
     })
   }
 
+  /**
+   * Promociones de una compra (`POST /ordenes/promociones`): los asientos van en el orden en que se eligieron, porque cada
+   * promoción toma los primeros libres. Una API sin el endpoint (404/405) cotiza sin promociones.
+   */
+  async function evaluatePromotions(request: QuoteRequest, screeningId: string | null, tickets: D.BoletoCompra[],
+    items: D.ProductoCompra[]): Promise<D.CotizacionPromociones | null> {
+    if (!tickets.length && !items.length) return null
+    try {
+      return await api.post<D.CotizacionPromociones>('/ordenes/promociones', {
+        funcionId: screeningId ? Number(screeningId) : null,
+        complejoId: Number(request.complexId),
+        asientos: tickets,
+        productos: items,
+        promociones: (request.promotions ?? []).filter(pick => pick.quantity > 0)
+          .map(pick => ({ promocionId: Number(pick.id), cantidad: pick.quantity })),
+        folios: request.codes ?? [],
+        tarjetaPromocion: request.cardToken ?? null
+      } satisfies D.SolicitudPromociones, { auth: true })
+    } catch (error) {
+      const apiError = toApiError(error)
+      if (apiError.status === 404 || apiError.status === 405) return null
+      throw apiError
+    }
+  }
+
   async function getPurchase(folio: string, signal?: AbortSignal): Promise<Purchase> {
     const digital = await api.get<D.TicketDigital>(`/ordenes/${encodeURIComponent(folio)}`, { signal, auth: true })
     return M.toPurchase(digital)
@@ -339,22 +364,27 @@ export function createCinepolisAdapters(transport: Transport): Services {
         const subtotal = lines.reduce((total, line) => total + line.totalCents, 0)
         // Lentes 3D: por boleto, aparte del precio; la API los suma al total que valida.
         const extra = extraFee.extraFeeCents * tickets.length
+        // Promociones: el servidor decide cuáles aplican y su descuento (la compra lo vuelve a calcular).
+        const promos = await evaluatePromotions(request, hold?.screeningId ?? null, tickets, items)
+        const discount = promos ? M.cents(promos.descuento) : 0
+        if (promos) {
+          const bySeat = new Map(promos.descuentoAsientos.map(item => [String(item.asientoId), M.cents(item.descuento)]))
+          for (const line of lines) if (line.seatId && bySeat.has(line.seatId)) line.discountCents = bySeat.get(line.seatId)
+        }
         const quote: Quote = {
           id: crypto.randomUUID(),
           lines,
           subtotalCents: subtotal,
-          discountCents: 0,
+          discountCents: discount,
           serviceFeeCents: serviceFee,
           extraFeeCents: extra,
           extraFeeLabel: extra > 0 ? extraFee.extraFeeLabel : null,
-          totalCents: subtotal + serviceFee + extra,
-          promotion: request.promotionId
-            ? { id: request.promotionId, title: '', applied: false, reason: 'Las promociones aún no se aplican en compras en línea.' }
-            : null,
-          // La API aún no tiene códigos promocionales: se acepta el campo y se explica por qué no descuenta.
-          promoCode: request.promoCode?.trim()
-            ? { code: request.promoCode.trim().toUpperCase(), title: `Código ${request.promoCode.trim().toUpperCase()}`, applied: false, reason: 'Los códigos promocionales aún no se aplican en compras en línea.', discountCents: 0 }
-            : null,
+          totalCents: Math.max(0, subtotal + serviceFee + extra - discount),
+          promotions: (promos?.promociones ?? []).map(M.toQuotePromotion),
+          foodDiscountCents: promos ? M.cents(promos.descuentoDulceria) : 0,
+          promotionsConflict: promos?.incompatibles ?? false,
+          codes: (promos?.folios ?? []).map(item => ({ code: item.codigo, valid: item.valido, reason: item.motivo })),
+          cardLast4: promos?.tarjeta ?? null,
           expiresAt: new Date(Math.min(Date.now() + QUOTE_MINUTES * 60_000, hold?.expiresAt.getTime() ?? Infinity))
         }
         quotes.set(quote.id, { quote, request, screeningId: hold?.screeningId ?? null, tickets, products: items })
@@ -367,6 +397,12 @@ export function createCinepolisAdapters(transport: Transport): Services {
         const stored = quotes.get(input.quoteId)
         if (!stored || stored.quote.expiresAt.getTime() < Date.now()) throw new ApiError({ status: 409, code: 'QUOTE_EXPIRED' })
         const holdId = stored.request.holdId
+        // Las promociones que el servidor aplicó, en el orden en que se eligieron.
+        const applied = new Map(stored.quote.promotions.filter(item => item.status === 'applied').map(item => [item.id, item]))
+        const promotions = (stored.request.promotions ?? []).flatMap(pick => {
+          const item = applied.get(pick.id)
+          return item ? [{ promocionId: Number(item.id), cantidad: item.quantity }] : []
+        })
         const body: D.Checkout = {
           funcionId: stored.screeningId ? Number(stored.screeningId) : null,
           tokenReserva: holdId ? await hub.reservationToken(holdId) : null,
@@ -381,16 +417,36 @@ export function createCinepolisAdapters(transport: Transport): Services {
               ? { puntosAsientos: input.points.seatIds.map(Number), puntosDulceria: input.points.foodCents / 100 }
               : {})
           },
-          ...(stored.screeningId ? {} : { complejoId: Number(stored.request.complexId) })
+          ...(stored.screeningId ? {} : { complejoId: Number(stored.request.complexId) }),
+          ...(promotions.length ? {
+            promociones: promotions,
+            folios: stored.request.codes ?? [],
+            tarjetaPromocion: [...applied.values()].some(item => item.requiresCard) ? stored.request.cardToken ?? null : null
+          } : {})
         }
         const digital = await api.post<D.TicketDigital>('/ordenes/checkout', body, { auth: true })
         const folio = digital.ticket.orden.folio
         rememberPurchaseKey(idempotencyKey, folio)
-        rememberGuestFolio(folio)
+        // Solo las compras sin sesión del Club van al historial de invitado de este navegador.
+        if (!readToken()) rememberGuestFolio(folio)
         quotes.delete(input.quoteId)
         if (holdId) hub.forgetHold(holdId)
         const complex = (await loadComplexes()).find(item => item.id === stored.request.complexId)
         return M.toPurchase(digital, complex?.name)
+      },
+
+      async validatePromotionCard(number) {
+        try {
+          const reply = await api.post<D.TarjetaValidada>('/ordenes/tarjeta-promocion', { numero: number.replace(/D/g, '') })
+          return { token: reply.credencial, last4: reply.ultimos4 }
+        } catch (error) {
+          const apiError = toApiError(error)
+          const message = Object.values(apiError.fields).flat()[0]
+          if (apiError.status === 400 && message) throw new ApiError({ status: 409, code: 'CONFLICT', detail: message })
+          if (apiError.status === 404 || apiError.status === 405)
+            throw new ApiError({ status: 409, code: 'CONFLICT', detail: 'Las promociones con tarjeta aún no están disponibles.' })
+          throw apiError
+        }
       },
 
       getPurchase: (id, signal) => getPurchase(id, signal),
@@ -401,8 +457,8 @@ export function createCinepolisAdapters(transport: Transport): Services {
       },
 
       async listMyPurchases(signal) {
-        const account = readToken() ? await api.get<string[]>('/ordenes', { signal, auth: true }).catch(() => []) : []
-        const folios = [...new Set([...account, ...guestFolios()])].slice(0, 20)
+        // Con sesión del Club, solo las compras de la cuenta; sin sesión, las que se hicieron como invitado en este navegador.
+        const folios = (readToken() ? await api.get<string[]>('/ordenes', { signal, auth: true }).catch(() => []) : guestFolios()).slice(0, 20)
         const results = await Promise.allSettled(folios.map(folio => getPurchase(folio, signal)))
         return results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())

@@ -68,6 +68,8 @@ export interface CheckoutPort {
   renewHold(holdId: Id): Promise<Hold>
   validateTicketCode(code: string, complexId: Id): Promise<TicketCodeGrant>
   createQuote(request: QuoteRequest): Promise<Quote>
+  /** Valida una tarjeta Mastercard para sus promociones (todos sus dígitos). Devuelve una credencial y la terminación. */
+  validatePromotionCard(number: string): Promise<{ token: string; last4: string }>
   createPurchase(input: { quoteId: Id; customer: Customer; paymentMethod: string; points?: PointsUse | null }, idempotencyKey: string): Promise<Purchase>
   getPurchase(id: Id, signal?: AbortSignal): Promise<Purchase>
   findPurchaseByKey(idempotencyKey: string): Promise<Purchase | null>

@@ -59,7 +59,9 @@ public sealed record PagoCompra([Required, RegularExpression("Tarjeta|PayPal|Cli
 public sealed record Checkout([Range(1, int.MaxValue)] int? FuncionId, [MaxLength(2048)] string? TokenReserva,
     [Required, MaxLength(ValidadorCheckout.MaxAsientos)] BoletoCompra[] Asientos,
     [Required, MaxLength(100)] ProductoCompra[] Productos, [Required] PagoCompra Pago, [Range(1, int.MaxValue)] int? ComplejoId = null,
-    [MaxLength(40)] string? BeneficioClub = null, DestinoVip? EntregaVip = null);
+    [MaxLength(40)] string? BeneficioClub = null, DestinoVip? EntregaVip = null,
+    [MaxLength(20)] PromocionElegida[]? Promociones = null, [MaxLength(10)] string[]? Folios = null,
+    [MaxLength(2048)] string? TarjetaPromocion = null);
 public sealed record DestinoVip([Required, MaxLength(100)] string FolioOrigen,
     [Range(1,int.MaxValue)] int AsientoId, [Range(1,int.MaxValue)] int FuncionId);
 /// <summary>Butaca, función y precio reflejados en el comprobante.</summary>
@@ -74,7 +76,12 @@ public sealed record ProductoTicket(int ProductoId, string NombreProducto, int C
 }
 /// <summary>Folio, estado, pago e importes confirmados de la venta.</summary>
 public sealed record CabeceraTicket(string Folio, string Estado, DateTime FechaVenta, string FormaPago,
-    decimal CargoServicio, decimal ImporteTotal, decimal CargoExtraTotal = 0m);
+    decimal CargoServicio, decimal ImporteTotal, decimal CargoExtraTotal = 0m, decimal DescuentoTotal = 0m);
+/// <summary>Promoción aplicada en la venta, con su descuento (<c>detalle_venta_promocion</c>).</summary>
+public sealed record PromocionTicket(int PromocionId, string Nombre, int Cantidad, decimal Descuento)
+{
+    public PromocionTicket() : this(0, string.Empty, 0, 0m) { }
+}
 /// <summary>Comprobante de la venta con boletos, dulcería y puntos.</summary>
 public sealed record Ticket(CabeceraTicket Orden, decimal SubtotalBoletos, decimal SubtotalDulceria,
     decimal PuntosAcreditados, IReadOnlyList<BoletoTicket> Boletos, IReadOnlyList<ProductoTicket> Productos)
@@ -82,6 +89,8 @@ public sealed record Ticket(CabeceraTicket Orden, decimal SubtotalBoletos, decim
     public DestinoVip? EntregaVip { get; init; }
     /// <summary>Puntos del Club con los que se pagó la compra (toda o una parte).</summary>
     public decimal PuntosCanjeados { get; init; }
+    /// <summary>Promociones aplicadas; su suma es <see cref="CabeceraTicket.DescuentoTotal"/>.</summary>
+    public IReadOnlyList<PromocionTicket> Promociones { get; init; } = [];
 }
 /// <summary>Persiste compras confirmadas y recupera sus comprobantes.</summary>
 public interface IOrdenRepository

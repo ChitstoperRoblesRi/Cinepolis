@@ -8,6 +8,7 @@ import * as M from '@/adapters/cinepolis/mappers'
 import { CLUB_LEVELS } from '@/adapters/cinepolis/content'
 import type * as D from '@/adapters/cinepolis/dto'
 import { asientos, CIUDADES, COMPLEJOS, DULCERIA, formatos, funciones, PELICULAS, tarifas, vendidoDeOrigen, type Funcion, type Pelicula } from './data'
+import { errorTarjeta, evaluar, type Contexto, type FolioMock, type Regla, type Resultado } from './promociones'
 
 export interface Reply { status: number; body?: unknown }
 export interface Request { method: string; path: string; query: URLSearchParams; body: unknown; token: string | null }
@@ -24,7 +25,8 @@ interface Socio {
   numeroTarjeta?: string
   genero?: string | null; codigoPostal?: string | null; telefono?: string | null
 }
-interface Orden { folio: string; socioId: number | null; asientos: number[]; digital: D.TicketDigital }
+/** `huellaTarjeta`: la tarjeta Mastercard de una promoción (para su cupo); nunca el número. */
+interface Orden { folio: string; socioId: number | null; asientos: number[]; digital: D.TicketDigital; huellaTarjeta?: string | null }
 interface Guardado { socios: Socio[]; ordenes: Orden[] }
 
 function leer(): Guardado {
@@ -144,16 +146,158 @@ function proximamente(): D.ProximoEstrenoDto[] {
   }))
 }
 
+/*
+ * Promociones del simulador con las reglas del contrato v1. `complejos` vacío: toda la cadena. Una sin beneficio o
+ * `enLinea: false` es solo informativa (taquilla).
+ */
+type ReglaMock = Regla & { complejos: number[]; enLinea: boolean; desde: number; hasta: number | null }
+const regla = (r: Partial<ReglaMock> & Pick<Regla, 'promocionId' | 'nombre' | 'tipo' | 'beneficio'>): ReglaMock => ({
+  descripcion: '', restricciones: '', nivelNombre: null, nivelVisitasMin: null, aplicaA: 'boletos', valor: null, productoRegaloId: null,
+  productoRegaloNombre: null, dias: null, tiposSala: null, formatos: [], horaMin: null, horaMax: null, boletosMin: null, boletosMax: null, cupo: null,
+  periodoCupo: null, acumulable: false, requiereFolio: false, mastercard: false, complejos: [], enLinea: true, desde: 0, hasta: 30, ...r
+})
+const REGLAS: ReglaMock[] = [
+  regla({ promocionId: 1, nombre: '2x1 en salas tradicionales', tipo: '2x1', beneficio: '2x1', tiposSala: ['Tradicional'], boletosMin: 2, boletosMax: 4,
+    descripcion: 'Dos boletos al precio de uno en salas tradicionales.', restricciones: 'Hasta 4 boletos (2 pares) por compra. No es acumulable.' }),
+  regla({ promocionId: 2, nombre: 'Combo socio Fan', tipo: 'combo', beneficio: 'porcentaje', valor: 20, aplicaA: 'dulceria', acumulable: true,
+    nivelNombre: 'Fan', nivelVisitasMin: 0, complejos: [1], hasta: null, descripcion: '20 % de descuento en alimentos para socios Club.',
+    restricciones: 'Solo en Xalapa Centro.' }),
+  regla({ promocionId: 3, nombre: 'Boleto a $49 para Fanáticos', tipo: 'beneficio_nivel', beneficio: 'precio_fijo', valor: 4900,
+    nivelNombre: 'Fanático', nivelVisitasMin: 12, cupo: 2, periodoCupo: 'semana', descripcion: 'Hasta dos boletos por semana a $49.' }),
+  regla({ promocionId: 4, nombre: 'Cupón 30 % en boletos', tipo: 'descuento', beneficio: 'porcentaje', valor: 30, requiereFolio: true, acumulable: true,
+    descripcion: 'Con el folio CINE30.', restricciones: 'Un folio por compra.' }),
+  regla({ promocionId: 5, nombre: 'Mastercard 2x1', tipo: '2x1', beneficio: '2x1', mastercard: true, cupo: 2, periodoCupo: 'semana', boletosMin: 2,
+    descripcion: 'Dos boletos al precio de uno pagando con Mastercard.', restricciones: 'Hasta dos usos por tarjeta a la semana.' }),
+  regla({ promocionId: 6, nombre: '$20 menos en dulcería', tipo: 'descuento', beneficio: 'monto_fijo', valor: 2000, aplicaA: 'dulceria', acumulable: true,
+    cupo: 1, periodoCupo: 'dia', descripcion: '$20 de descuento en un producto, una vez al día por socio.' }),
+  regla({ promocionId: 7, nombre: '2x1 los martes en taquilla', tipo: '2x1', beneficio: null, enLinea: false, dias: [2],
+    descripcion: 'Dos boletos al precio de uno.', restricciones: 'Válida solo en taquilla.' })
+]
+/** Folios de las promociones (los da de alta gestión): uno para el cupón y el de la promoción Mastercard. */
+const FOLIOS: (FolioMock & { usosMax: number | null })[] = [
+  { folioId: 1, codigo: 'CINE30', promocionId: 4, tipoFolio: 'Promocional', tipoUso: 'boletos', usosRestantes: null, usosMax: null },
+  { folioId: 2, codigo: 'MC-2X1', promocionId: 5, tipoFolio: 'Mastercard2x1', tipoUso: 'boletos', usosRestantes: null, usosMax: null }
+]
+/** Tarjetas Mastercard validadas: credencial → terminación y huella. El número nunca se guarda. */
+const tarjetas = new Map<string, { ultimos4: string; huella: string }>()
+
+const vigentes = (fecha: string) => REGLAS.filter(r => {
+  const hoy = dateInZone(new Date())
+  return addDays(hoy, r.desde) <= fecha && (r.hasta === null || addDays(hoy, r.hasta) >= fecha)
+})
+
 /** Como `GET /contenido/promociones`: las generales y las de los complejos indicados (sin complejos, solo las generales). */
 function promociones(complejos: number[]): D.PromocionDto[] {
   const hoy = dateInZone(new Date())
-  const lista: (D.PromocionDto & { complejos: number[] })[] = [
-    { promocionId: 1, nombrePromocion: '2x1 los martes', tipoPromocion: '2x1', descripcion: 'Dos boletos al precio de uno en salas tradicionales.',
-      restricciones: 'No es acumulable. Válida en taquilla.', fechaInicioVigencia: hoy, fechaFinVigencia: addDays(hoy, 30), nivelClub: null, aplicaTodos: true, complejos: [] },
-    { promocionId: 2, nombrePromocion: 'Combo socio Fan', tipoPromocion: 'precio_especial', descripcion: 'Combo pareja con 20 % de descuento para socios Fan.',
-      restricciones: 'Solo en Xalapa Centro.', fechaInicioVigencia: hoy, fechaFinVigencia: null, nivelClub: 'Fan', aplicaTodos: false, complejos: [1] }
-  ]
-  return lista.filter(item => item.aplicaTodos || item.complejos.some(id => complejos.includes(id))).map(({ complejos: _complejos, ...dto }) => dto)
+  return vigentes(hoy).filter(r => !r.complejos.length || r.complejos.some(id => complejos.includes(id))).map(r => ({
+    promocionId: r.promocionId, nombrePromocion: r.nombre, tipoPromocion: r.tipo, descripcion: r.descripcion, restricciones: r.restricciones,
+    fechaInicioVigencia: addDays(hoy, r.desde), fechaFinVigencia: r.hasta === null ? null : addDays(hoy, r.hasta), nivelClub: r.nivelNombre,
+    aplicaTodos: !r.complejos.length, aplicaEnLinea: r.enLinea && r.beneficio !== null, requiereFolio: r.requiereFolio
+  }))
+}
+
+/** Inicio del periodo del cupo (fecha local AAAA-MM-DD). */
+function inicioPeriodo(periodo: Regla['periodoCupo'], hoy: string, r: ReglaMock): string {
+  const [y, m] = [Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7))]
+  if (periodo === 'dia') return hoy
+  if (periodo === 'semana') return addDays(hoy, -((new Date(`${hoy}T12:00:00Z`).getUTCDay() + 6) % 7))
+  if (periodo === 'mes') return hoy.slice(0, 8) + '01'
+  if (periodo === 'semestre') return `${y}-${m <= 6 ? '01' : '07'}-01`
+  return addDays(dateInZone(new Date()), r.desde)
+}
+
+/** Usos del cupo: ventas del socio o, en las de Mastercard, de la tarjeta. */
+function usos(reglas: ReglaMock[], socio: Socio | undefined, huella: string | null): Map<number, number> {
+  const hoy = horaLocal().slice(0, 10)
+  const mapa = new Map<number, number>()
+  for (const r of reglas) {
+    if (r.cupo === null) continue
+    const desde = inicioPeriodo(r.periodoCupo, hoy, r)
+    const total = db.ordenes.filter(orden => (r.mastercard && huella ? orden.huellaTarjeta === huella : socio && orden.socioId === socio.socioId)
+      && orden.digital.ticket.orden.fechaVenta.slice(0, 10) >= desde)
+      .reduce((sum, orden) => sum + (orden.digital.ticket.promociones ?? []).filter(p => p.promocionId === r.promocionId).reduce((n, p) => n + p.cantidad, 0), 0)
+    mapa.set(r.promocionId, total)
+  }
+  return mapa
+}
+
+interface EntradaPromociones { funcionId: number | null; complejoId: number | null; asientos: D.BoletoCompra[]; productos: D.ProductoCompra[];
+  promociones: D.PromocionElegida[]; folios: string[]; tarjeta: { ultimos4: string; huella: string } | null }
+
+/** Lo mismo que `PromocionesCompra`: contexto, precios de lista, reglas, cupos y folios, y el motor. */
+function evaluarCompra(e: EntradaPromociones, socio: Socio | undefined): Resultado | string {
+  let contexto: Contexto
+  let complejoId: number
+  const boletos: { asientoId: number; precio: number }[] = []
+  const club = socio ? perfil(socio) : null
+  const nivel = club ? CLUB_LEVELS[club.nivelId - 1]?.minVisits ?? 0 : null
+  if (e.funcionId !== null) {
+    const f = funciones().get(e.funcionId)
+    if (!f) return 'La función o el complejo ya no están disponibles.'
+    complejoId = f.sala.complejoId
+    contexto = { fecha: f.fecha, hora: f.horaInicio.slice(0, 5), tipoSala: f.sala.tipoSala, formato: f.sala.formato, socioId: socio?.socioId ?? null, socioVisitasMin: nivel }
+    const sala = mapa(f)
+    for (const b of e.asientos) {
+      const tarifa = M.fareFor(sala, b.asientoId, String(b.tipoBoletoId))
+      if (!tarifa) return 'Función o tarifa de boleto no disponible.'
+      boletos.push({ asientoId: b.asientoId, precio: M.cents(tarifa.precio) })
+    }
+  } else {
+    if (e.complejoId === null) return 'Indica la función o el complejo.'
+    complejoId = e.complejoId
+    const ahora = horaLocal()
+    contexto = { fecha: ahora.slice(0, 10), hora: ahora.slice(11, 16), tipoSala: null, formato: null, socioId: socio?.socioId ?? null, socioVisitasMin: nivel }
+  }
+  const catalogo = DULCERIA.flatMap(categoria => [...categoria.productos, ...categoria.combos])
+  const piezas: { productoId: number; precio: number }[] = []
+  for (const linea of e.productos) {
+    const dto = catalogo.find(item => item.productoId === linea.productoId)
+    if (!dto) return 'Producto no disponible.'
+    const precio = M.unitPriceCents(dto, linea.opciones ?? [])
+    for (let i = 0; i < linea.cantidad; i++) piezas.push({ productoId: dto.productoId, precio })
+  }
+  const reglas = vigentes(contexto.fecha).filter(r => r.enLinea && (!r.complejos.length || r.complejos.includes(complejoId)))
+  const codigos = [...new Set(e.folios.map(f => f.trim().toUpperCase()).filter(Boolean))]
+  const folios = FOLIOS.filter(f => (codigos.includes(f.codigo) && f.tipoFolio !== 'Mastercard2x1') ||
+    (f.tipoFolio === 'Mastercard2x1' && reglas.some(r => r.mastercard && r.promocionId === f.promocionId)))
+  return evaluar(reglas, contexto, boletos, piezas, e.promociones, usos(reglas, socio, e.tarjeta?.huella ?? null), folios, e.tarjeta !== null)
+}
+
+/** `POST /ordenes/promociones`. */
+function cotizarPromociones(body: D.SolicitudPromociones, socio: Socio | undefined): Reply {
+  const tarjeta = body.tarjetaPromocion ? tarjetas.get(body.tarjetaPromocion) ?? null : null
+  const resultado = evaluarCompra({ funcionId: body.funcionId, complejoId: body.complejoId, asientos: body.asientos, productos: body.productos,
+    promociones: body.promociones, folios: body.folios, tarjeta }, socio)
+  if (typeof resultado === 'string') return problem(409, resultado)
+  const codigos = [...new Set(body.folios.map(f => f.trim().toUpperCase()).filter(Boolean))]
+  return ok({
+    promociones: resultado.promociones,
+    descuento: resultado.descuento / 100,
+    descuentoDulceria: resultado.descuentoDulceria / 100,
+    descuentoAsientos: [...resultado.descuentoAsientos].filter(([, d]) => d > 0).map(([asientoId, d]) => ({ asientoId, descuento: d / 100 })),
+    incompatibles: resultado.incompatibles,
+    folios: codigos.map(codigo => {
+      const folio = FOLIOS.find(f => f.codigo === codigo && f.tipoFolio !== 'Mastercard2x1')
+      if (!folio) return { codigo, valido: false, motivo: 'El folio no existe, ya se usó o venció.', promocionId: null }
+      return resultado.promociones.some(p => p.promocionId === folio.promocionId)
+        ? { codigo, valido: true, motivo: null, promocionId: folio.promocionId }
+        : { codigo, valido: false, motivo: 'El folio es de una promoción que no aplica a esta compra.', promocionId: folio.promocionId }
+    }),
+    tarjeta: tarjeta?.ultimos4 ?? null
+  } satisfies D.CotizacionPromociones)
+}
+
+/** `POST /ordenes/tarjeta-promocion`: valida todos los dígitos y entrega una credencial; el número no se guarda. */
+function validarTarjeta(body: Record<string, unknown>): Reply {
+  const numero = typeof body.numero === 'string' ? body.numero.replace(/[\s-]/g, '') : ''
+  const error = errorTarjeta(numero)
+  if (error) return problem(400, 'Datos no válidos.', { numero: [error] })
+  // Huella de simulación (el backend usa HMAC-SHA256 con una clave del servidor).
+  let h = 0
+  for (const c of `cinepolis:${numero}`) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0
+  const credencial = `tarjeta.${hex(16)}`
+  tarjetas.set(credencial, { ultimos4: numero.slice(-4), huella: (h >>> 0).toString(16) })
+  return ok({ credencial, ultimos4: numero.slice(-4), marca: 'Mastercard' } satisfies D.TarjetaValidada)
 }
 
 function cartelera(complejoId: number | null, fecha: string | null): D.CarteleraDto[] {
@@ -328,7 +472,28 @@ function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
   }
   const subtotalBoletos = boletos.reduce((total, item) => total + M.cents(item.precioUnitario), 0)
   const subtotalDulceria = productos.reduce((total, item) => total + M.cents(item.precioUnitario) * item.cantidad, 0)
-  const total = subtotalBoletos + subtotalDulceria + cargo + extra
+  // Como `PromocionesCompra`: se vuelven a evaluar y cada promoción elegida debe aplicar completa.
+  const elegidas = (body.promociones ?? []).filter(item => item.cantidad > 0)
+  let promocion: Resultado | null = null
+  let tarjeta: { ultimos4: string; huella: string } | null = null
+  if (elegidas.length) {
+    if (body.tarjetaPromocion) {
+      tarjeta = tarjetas.get(body.tarjetaPromocion) ?? null
+      if (!tarjeta) return problem(409, 'Vuelve a validar tu tarjeta Mastercard: la validación venció.')
+    }
+    const resultado = evaluarCompra({ funcionId: body.funcionId, complejoId: body.complejoId ?? null, asientos: body.asientos, productos: body.productos,
+      promociones: elegidas, folios: body.folios ?? [], tarjeta }, socio)
+    if (typeof resultado === 'string') return problem(409, resultado)
+    for (const elegida of elegidas) {
+      const item = resultado.promociones.find(p => p.promocionId === elegida.promocionId)
+      if (!item) return problem(409, 'Una de las promociones elegidas ya no está disponible.')
+      if (item.estado !== 'aplicada' || item.cantidad !== elegida.cantidad)
+        return problem(409, `La promoción «${item.nombre}» ya no aplica como la elegiste. ${item.motivo ?? ''}`.trim())
+    }
+    promocion = resultado
+  }
+  const descuento = promocion?.descuento ?? 0
+  const total = subtotalBoletos + subtotalDulceria + cargo + extra - descuento
   if (body.pago.totalEsperado !== undefined && M.cents(body.pago.totalEsperado) !== total)
     return problem(409, 'El precio cambió. Revisa las tarifas y la dulcería antes de confirmar.')
   // Como `ServicioOrdenes`: pagar con puntos cubre el total. Con otra forma de pago, los puntos pueden pagar boletos
@@ -343,12 +508,16 @@ function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
     if (!club) return problem(409, 'Inicia sesión con tu cuenta Club para pagar con puntos.')
     if (asientosConPuntos.some(id => !boletos.some(boleto => boleto.asientoId === id)))
       return problem(409, 'Solo puedes pagar con puntos los boletos de esta compra.')
-    if (dulceriaConPuntos < 0 || dulceriaConPuntos > subtotalDulceria) return problem(409, 'Los puntos para alimentos no pueden superar su importe.')
+    const porAsiento = promocion?.descuentoAsientos ?? new Map<number, number>()
+    if (boletos.some(b => asientosConPuntos.includes(b.asientoId) && M.cents(b.precioUnitario) > 0 && (porAsiento.get(b.asientoId) ?? 0) >= M.cents(b.precioUnitario)))
+      return problem(409, 'Un boleto gratis por promoción no se paga con puntos.')
+    if (dulceriaConPuntos < 0 || dulceriaConPuntos > subtotalDulceria - (promocion?.descuentoDulceria ?? 0))
+      return problem(409, 'Los puntos para alimentos no pueden superar su importe.')
     parcial = boletos.filter(boleto => asientosConPuntos.includes(boleto.asientoId))
-      .reduce((sum, boleto) => sum + M.cents(boleto.precioUnitario) + M.cents(boleto.cargoExtra ?? 0), 0) + dulceriaConPuntos
+      .reduce((sum, boleto) => sum + M.cents(boleto.precioUnitario) - (porAsiento.get(boleto.asientoId) ?? 0) + M.cents(boleto.cargoExtra ?? 0), 0) + dulceriaConPuntos
     if (club.puntosAcumulados * 100 < parcial) return problem(409, 'El saldo vigente de Club no cubre los puntos elegidos.')
   }
-  const abono = club && !canje ? Math.round(Math.max(0, subtotalBoletos + subtotalDulceria + extra - parcial) * club.porcentajeAcumulacionPuntos / 100) : 0
+  const abono = club && !canje ? Math.round(Math.max(0, subtotalBoletos + subtotalDulceria + extra - descuento - parcial) * club.porcentajeAcumulacionPuntos / 100) : 0
   const formaPago = canje || (parcial > 0 && parcial >= total) ? 'Puntos' : body.pago.formaPago
 
   const folio = `WEB-${hex(20)}`
@@ -358,12 +527,17 @@ function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
   const digital: D.TicketDigital = {
     folio, qrPayload, validacionQr: qrPayload,
     ticket: {
-      orden: { folio, estado: 'pagada', fechaVenta: horaLocal(), formaPago, cargoServicio: cargo / 100, importeTotal: total / 100, cargoExtraTotal: extra / 100 },
+      orden: { folio, estado: 'pagada', fechaVenta: horaLocal(), formaPago, cargoServicio: cargo / 100, importeTotal: total / 100, cargoExtraTotal: extra / 100,
+        descuentoTotal: descuento / 100 },
       subtotalBoletos: subtotalBoletos / 100, subtotalDulceria: subtotalDulceria / 100,
-      puntosAcreditados: abono / 100, puntosCanjeados: (canje ? total : parcial) / 100, boletos, productos
+      puntosAcreditados: abono / 100, puntosCanjeados: (canje ? total : parcial) / 100, boletos, productos,
+      promociones: (promocion?.promociones ?? []).filter(p => p.estado === 'aplicada')
+        .map(p => ({ promocionId: p.promocionId, nombre: p.nombre, cantidad: p.cantidad, descuento: p.descuento }))
     }
   }
-  db.ordenes.unshift({ folio, socioId: socio?.socioId ?? null, asientos: boletos.map(item => item.asientoId), digital })
+  const conTarjeta = promocion?.promociones.some(p => p.estado === 'aplicada' && p.requiereTarjeta) ?? false
+  db.ordenes.unshift({ folio, socioId: socio?.socioId ?? null, asientos: boletos.map(item => item.asientoId), digital,
+    huellaTarjeta: conTarjeta ? tarjeta?.huella ?? null : null })
   guardar()
   for (const boleto of boletos) {
     vendidos.add(boleto.asientoId)
@@ -421,6 +595,8 @@ export function atender({ method, path, query, body, token }: Request): Reply {
     if (path === '/auth/registro') return acceso(datos, true)
     if (path === '/auth/vincular') return vincular(datos)
     if (path === '/ordenes/checkout') return checkout(body as D.Checkout, socio)
+    if (path === '/ordenes/promociones') return cotizarPromociones(body as D.SolicitudPromociones, socio)
+    if (path === '/ordenes/tarjeta-promocion') return validarTarjeta(datos)
   }
 
   return problem(404, 'Recurso no encontrado.')

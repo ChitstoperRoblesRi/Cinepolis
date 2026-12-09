@@ -26,6 +26,7 @@
 .add-more:hover { border-color: var(--blue); color: var(--blue); }
 .where { color: var(--muted); }
 .notice { margin-top: 4px; }
+.promotion { display: flex; justify-content: space-between; gap: 12px; color: var(--success); font-size: 14px; font-weight: 600; }
 .total { margin-top: 6px; display: flex; justify-content: space-between; align-items: baseline; font: 700 18px var(--font-title); }
 .small { margin: 0 0 6px; font-size: 13px; }
 /* Asientos del encabezado como botones: llevan a elegir asientos de nuevo. */

@@ -6,7 +6,7 @@ using Dapper;
 namespace Cinepolis.Infrastructure;
 
 /// <summary>Ejecuta las operaciones de venta sobre la conexión y transacción de la unidad de trabajo.</summary>
-internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, DulceriaRepository dulceria,
+internal sealed partial class TransaccionOrden(DbConnection db, DbTransaction tx, DulceriaRepository dulceria,
     CancellationToken token) : ITransaccionOrden
 {
     private const string Bloquear = """
@@ -163,7 +163,7 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
                 WHERE p.promocion_id=@PromocionId AND p.tipo_promocion=@Tipo AND f.activa AND NOT f.es_preventa
                   AND f.fecha_funcion+f.hora_inicio>LOCALTIMESTAMP
                   AND CURRENT_DATE >= p.fecha_inicio_vigencia AND (p.fecha_fin_vigencia IS NULL OR CURRENT_DATE<=p.fecha_fin_vigencia)
-                  AND (p.nivel_id IS NULL OR p.nivel_id=c.nivel_id)
+                  AND p.activo AND (p.nivel_id IS NULL OR (SELECT r.visitas_min_semestre FROM public.nivel_club r WHERE r.nivel_id = p.nivel_id) <= n.visitas_min_semestre)
                   AND (p.aplica_todos OR EXISTS (SELECT 1 FROM public.promocion_complejo pc
                         WHERE pc.promocion_id=p.promocion_id AND pc.complejo_id=cine.complejo_id))
                   AND (NOT @Bienvenida OR (cine.tipo_complejo=@Tradicional AND c.fecha_registro<CURRENT_DATE))
@@ -191,6 +191,7 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
                       AND v.fecha_venta >= CURRENT_DATE AND v.fecha_venta < CURRENT_DATE + 1))::integer
                 FROM public.promocion p JOIN public.funcion f ON f.funcion_id = @FuncionId
                 JOIN public.sala s USING (sala_id) JOIN public.cuenta_club c ON c.socio_id = @SocioId
+                JOIN public.nivel_club n ON n.nivel_id = c.nivel_id
                 WHERE p.promocion_id = @PromocionId AND p.tipo_promocion = @Tipo
                   AND f.activa AND NOT f.es_preventa AND f.fecha_funcion = CURRENT_DATE
                   AND f.fecha_funcion + f.hora_inicio > LOCALTIMESTAMP
@@ -198,7 +199,7 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
                   AND (NOT @Lunes OR EXISTS (SELECT 1 FROM public.complejo complejo
                       WHERE complejo.complejo_id = s.complejo_id AND complejo.tipo_complejo = @Tradicional))
                   AND CURRENT_DATE >= p.fecha_inicio_vigencia AND (p.fecha_fin_vigencia IS NULL OR CURRENT_DATE <= p.fecha_fin_vigencia)
-                  AND (p.nivel_id IS NULL OR p.nivel_id = c.nivel_id)
+                  AND p.activo AND (p.nivel_id IS NULL OR (SELECT r.visitas_min_semestre FROM public.nivel_club r WHERE r.nivel_id = p.nivel_id) <= n.visitas_min_semestre)
                   AND (p.aplica_todos OR EXISTS (SELECT 1 FROM public.promocion_complejo pc
                       WHERE pc.promocion_id = p.promocion_id AND pc.complejo_id = s.complejo_id))
             """, new { socioId, funcionId, promocionId, Tipo = lunes ? "combo" : "2x1", Dia = lunes ? 1 : 2,
@@ -214,10 +215,10 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         var dinero = total - canjeParcial;
         var formaPago = canjeParcial > 0 && dinero <= 0 ? "Puntos" : pago.FormaPago;
         int ventaId = await db.QuerySingleAsync<int>(Cmd("""
-            INSERT INTO public.venta (importe_total, cargo_servicio, cargo_extra_total, forma_pago, tipo_venta, socio_id, nombre_comprador, correo_comprador, complejo_id, fecha_venta)
-            VALUES (@Total, @Cargo, @CargoExtra, @FormaPago, @Canal, @SocioId, @Nombre, @Correo, @ComplejoId,
+            INSERT INTO public.venta (importe_total, cargo_servicio, cargo_extra_total, descuento_total, forma_pago, tipo_venta, socio_id, nombre_comprador, correo_comprador, complejo_id, fecha_venta)
+            VALUES (@Total, @Cargo, @CargoExtra, @Descuento, @FormaPago, @Canal, @SocioId, @Nombre, @Correo, @ComplejoId,
                 CURRENT_TIMESTAMP AT TIME ZONE COALESCE(@ZonaHoraria, current_setting('TimeZone'))) RETURNING venta_id
-            """, new { ZonaHoraria = ids.Length == 0 ? "America/Mexico_City" : null, orden.ComplejoId, total, cargo, orden.CargoExtra,
+            """, new { ZonaHoraria = ids.Length == 0 ? "America/Mexico_City" : null, orden.ComplejoId, total, cargo, orden.CargoExtra, orden.Descuento,
                 FormaPago = formaPago, pago.Nombre, pago.Correo, Canal = "Online", socioId }));
         await db.ExecuteAsync(Cmd("""
             INSERT INTO public.detalle_venta_boleto (venta_id, asiento_id, tipo_boleto_id, precio_unitario, cargo_extra, concepto_extra)
@@ -236,20 +237,41 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         const string InsertarPago = """
             INSERT INTO public.pago (venta_id, proveedor, monto, estado, idempotency_key, respuesta_proveedor)
             VALUES (@VentaId,@Proveedor,@Monto,@Estado,@Clave,jsonb_build_object(CAST(@Campo AS text),CAST(@Huella AS text),
-                CAST(@CampoVisita AS text),CAST(@PromocionSumaVisita AS boolean)))
+                CAST(@CampoVisita AS text),CAST(@PromocionSumaVisita AS boolean))
+                || CASE WHEN CAST(@HuellaTarjeta AS text) IS NULL THEN '{}'::jsonb
+                    ELSE jsonb_build_object(CAST(@CampoTarjeta AS text), CAST(@UltimosTarjeta AS text),
+                        CAST(@CampoHuellaTarjeta AS text), CAST(@HuellaTarjeta AS text)) END)
             """;
         var principal = new { ventaId, Monto = canjeParcial > 0 ? Math.Max(dinero, 0m) : total,
             Proveedor = formaPago == "Puntos" ? "Club" : "Simulacion",
             Estado = "aprobado", Clave = orden.Intento?.Clave, Huella = orden.Intento?.Huella, Campo = "huella",
-            CampoVisita = "promocionSumaVisita", orden.PromocionSumaVisita };
+            CampoVisita = "promocionSumaVisita", orden.PromocionSumaVisita,
+            // La tarjeta de una promoción Mastercard: su terminación y su huella (para el cupo por tarjeta), nunca el número.
+            HuellaTarjeta = orden.Tarjeta?.Huella, UltimosTarjeta = orden.Tarjeta?.Ultimos4,
+            CampoTarjeta = CampoUltimosTarjeta, CampoHuellaTarjeta };
         if (canjeParcial > 0 && dinero > 0)
-            await db.ExecuteAsync(Cmd(InsertarPago, principal with { Monto = canjeParcial, Proveedor = "Club", Clave = (string?)null, Huella = (string?)null }));
+            await db.ExecuteAsync(Cmd(InsertarPago, principal with { Monto = canjeParcial, Proveedor = "Club", Clave = (string?)null, Huella = (string?)null,
+                HuellaTarjeta = (string?)null, UltimosTarjeta = (string?)null }));
         await db.ExecuteAsync(Cmd(InsertarPago, canjeParcial > 0 && dinero <= 0 ? principal with { Monto = total } : principal));
         if (orden.PromocionId is int promocionId)
             await db.ExecuteAsync(Cmd("""
                 INSERT INTO public.detalle_venta_promocion (venta_id, promocion_id, cantidad)
                 VALUES (@VentaId, @PromocionId, @Cantidad)
                 """, new { ventaId, promocionId, Cantidad = orden.UnidadesPromocion }));
+        // Promociones del contrato v1: el descuento de cada una y el folio que se usó; el folio suma sus usos.
+        foreach (var promocion in orden.Promociones)
+        {
+            await db.ExecuteAsync(Cmd("""
+                INSERT INTO public.detalle_venta_promocion (venta_id, promocion_id, cantidad, monto_descuento, folio_id)
+                VALUES (@VentaId, @PromocionId, @Cantidad, @Descuento, @FolioId)
+                """, new { ventaId, promocion.PromocionId, promocion.Cantidad, promocion.Descuento, promocion.FolioId }));
+            if (promocion.FolioId is int folioId)
+                await db.ExecuteAsync(Cmd("""
+                    UPDATE public.folio SET usos = usos + @Cantidad,
+                        estado = CASE WHEN usos_max IS NOT NULL AND usos + @Cantidad >= usos_max THEN @Usado ELSE estado END
+                    WHERE folio_id = @FolioId
+                    """, new { folioId, promocion.Cantidad, Usado = "usado" }));
+        }
         foreach (var p in productos)
         {
             var detalleId = await db.QuerySingleAsync<int>(Cmd("""
@@ -282,7 +304,7 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         await db.ExecuteAsync(Cmd("""
             INSERT INTO public.folio (codigo, tipo_folio, tipo_uso, venta_id, socio_id)
             VALUES (@Folio, @Tipo, @Uso, @VentaId, @SocioId)
-            """, new { folio, Tipo = "Cinepass", Uso = boletos.Count == 0 ? "alimentos" : "boletos", ventaId, socioId }));
+            """, new { folio, Tipo = "Compra", Uso = boletos.Count == 0 ? "alimentos" : "boletos", ventaId, socioId }));
         var ticket = await OrdenRepository.Consultar(db, tx, folio, socioId, token) ?? throw new InvalidOperationException("Falta el ticket de la venta.");
         return ticket;
     }

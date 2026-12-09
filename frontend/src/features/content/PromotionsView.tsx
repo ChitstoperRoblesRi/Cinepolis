@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { CalendarDays, CreditCard, Store, UserRound } from 'lucide-react'
+import { CalendarDays, CreditCard, Store, TicketPercent, UserRound } from 'lucide-react'
 import StateView from '@/shared/ui/StateView'
 import { usePromotions } from '@/app/queries'
 import { useAppStore } from '@/app/stores/app'
@@ -72,7 +72,10 @@ export default function PromotionsView() {
                   {promotion.description && <p>{promotion.description}</p>}
                 </div>
                 {promotion.clubLevel && (
-                  <p className={styles.club}><UserRound size={15} aria-hidden="true" /> Exclusiva para socios Club nivel {promotion.clubLevel}</p>
+                  <p className={styles.club}><UserRound size={15} aria-hidden="true" /> Exclusiva para socios Club desde el nivel {promotion.clubLevel}</p>
+                )}
+                {promotion.requiresCode && promotion.appliesOnline && (
+                  <p className={styles.club}><TicketPercent size={15} aria-hidden="true" /> Escribe tu folio al pagar, en «Agregar folios y promociones».</p>
                 )}
                 {promotion.conditions && <p className={styles.conditions}>{promotion.conditions}</p>}
                 <p className={styles.valid}>

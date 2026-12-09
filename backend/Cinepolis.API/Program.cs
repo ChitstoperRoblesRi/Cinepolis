@@ -15,6 +15,7 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<CredencialReserva>();
+builder.Services.AddSingleton<CredencialTarjeta>();
 // Sin SMTP en Development el código OTP se escribe en el log; en otros entornos SMTP es obligatorio.
 if (builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))
     builder.Services.AddSingleton<ICorreoOtp, CorreoOtpDesarrollo>();

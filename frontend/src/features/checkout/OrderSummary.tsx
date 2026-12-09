@@ -39,9 +39,8 @@ export default function OrderSummary({ movie, screening, layout, seatIds, quote,
   const complex = useAppStore(state => state.complexById(screening.complexId))
   const map = new Map(layout?.rows.flatMap(row => row.cells.flatMap(cell => cell ? [[cell.id, cell.label] as const] : [])) ?? [])
   const labels = seatIds.map(id => map.get(id) ?? id)
-  // El descuento total junta la promoción de boletos y el código de alimentos; se muestran por separado.
-  const codeDiscount = quote?.promoCode?.applied ? quote.promoCode.discountCents : 0
-  const ticketDiscount = (quote?.discountCents ?? 0) - codeDiscount
+  // Una línea por promoción aplicada, con su descuento (ya restado del total).
+  const applied = quote?.promotions.filter(item => item.status === 'applied' && item.discountCents > 0) ?? []
   // Antes de cotizar (paso de asientos) se muestra el mismo total estimado del carrito.
   const estimate = seatRows.reduce((sum, seat) => sum + seat.priceCents, 0) + items.reduce((sum, line) => sum + line.estimateCents * line.quantity, 0)
 
@@ -63,13 +62,16 @@ export default function OrderSummary({ movie, screening, layout, seatIds, quote,
           ? (
             <div className={styles.totals} aria-busy={quoting}>
               <ul className={styles.lines} role="list">
-                {ticketDiscount > 0 && <li className={styles.discount}><span>{quote.promotion?.title}</span><span>−{formatMoney(ticketDiscount)}</span></li>}
-                {codeDiscount > 0 && <li className={styles.discount}><span>{quote.promoCode?.title}</span><span>−{formatMoney(codeDiscount)}</span></li>}
+                {applied.map(item => (
+                  <li key={item.id} className={styles.discount}>
+                    <span>{item.title}{item.quantity > 1 && ` × ${item.quantity}`}</span><span>−{formatMoney(item.discountCents)}</span>
+                  </li>
+                ))}
                 {quote.extraFeeCents > 0 && <li><span>{quote.extraFeeLabel ?? 'Cargo adicional'}</span><span>{formatMoney(quote.extraFeeCents)}</span></li>}
                 {quote.serviceFeeCents > 0 && <li><span>Cargo por servicio en línea</span><span>{formatMoney(quote.serviceFeeCents)}</span></li>}
               </ul>
               <p className={styles.total}><span>Total</span><strong>{formatMoney(quote.totalCents)}</strong></p>
-              {quote.promotion && !quote.promotion.applied && <p className="notice notice-warning">{quote.promotion.title}: {quote.promotion.reason}</p>}
+              {applied.length > 0 && <p className={`muted ${styles.small}`}>Promociones aplicadas: ahorras {formatMoney(quote.discountCents)}.</p>}
               {quoting && <p className={`muted ${styles.small}`} role="status">Actualizando total…</p>}
             </div>
           )

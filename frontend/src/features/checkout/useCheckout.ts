@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createStore, useStore, type StoreApi } from 'zustand'
 import { useServices } from '@/app/services'
 import type { CheckoutPort } from '@/domain/ports'
-import type { Customer, Hold, PointsUse, Quote, QuoteRequest } from '@/domain/models'
+import type { Customer, Hold, PointsUse, PromotionPick, Quote, QuoteRequest } from '@/domain/models'
 import type { CartLine } from '@/app/stores/cart'
 import { ApiError, toApiError } from '@/shared/lib/errors'
 import { errorMessage } from '@/shared/lib/messages'
@@ -31,11 +31,12 @@ export interface Saved {
   holdId: string | null
   step: Step
   types: Record<string, string>
-  promotionId: string | null
+  /** Promociones elegidas y folios escritos. La tarjeta Mastercard no se guarda: se valida de nuevo al recargar. */
+  promotions?: PromotionPick[]
+  codes?: string[]
   items: CartLine[]
   pickup: 'before' | 'during'
   purchaseKey: string | null
-  promoCode?: string | null
 }
 
 export interface CheckoutState {
@@ -49,11 +50,14 @@ export interface CheckoutState {
   hold: Hold | null
   /** Tipo de boleto por asiento. */
   types: Record<string, string>
-  promotionId: string | null
+  /** Promociones elegidas, en el orden en que se agregaron: cada una toma los primeros asientos libres. */
+  promotions: PromotionPick[]
+  /** Folios (cupones) escritos por el cliente. */
+  codes: string[]
+  /** Tarjeta Mastercard validada: solo la credencial del servidor y la terminación, y solo en memoria. */
+  card: { token: string; last4: string } | null
   items: CartLine[]
   pickup: 'before' | 'during'
-  /** Código promocional de alimentos aplicado por el cliente. */
-  promoCode: string | null
   quote: Quote | null
   quoteError: ApiError | null
   quoting: boolean
@@ -85,12 +89,25 @@ export function writeSaved(screeningId: string, saved: Saved) {
   session.set(savedKey(screeningId), saved)
 }
 
-/** Empieza una compra nueva conservando los alimentos y el código de otra (al cambiar de horario). */
-export function seedCheckout(screeningId: string, from: Pick<Saved, 'items' | 'promoCode' | 'pickup'>) {
+/** Empieza una compra nueva conservando los alimentos y los folios de otra (al cambiar de horario). */
+export function seedCheckout(screeningId: string, from: Pick<Saved, 'items' | 'pickup' | 'codes'>) {
   writeSaved(screeningId, {
-    holdId: null, step: 'seats', types: {}, promotionId: null, items: from.items, pickup: from.pickup,
-    purchaseKey: null, promoCode: from.promoCode ?? null
+    holdId: null, step: 'seats', types: {}, promotions: [], codes: from.codes ?? [], items: from.items, pickup: from.pickup,
+    purchaseKey: null
   })
+}
+
+/**
+ * Las promociones elegidas como las dejó la cotización: una que ya no aplica se quita y una que aplica menos veces
+ * (por ejemplo, al quitar un asiento) se reduce. Devuelve la misma lista si no cambia nada.
+ */
+export function syncPicks(picks: PromotionPick[], quote: Quote): PromotionPick[] {
+  const next = picks.flatMap(pick => {
+    const item = quote.promotions.find(promotion => promotion.id === pick.id)
+    if (!item || item.status !== 'applied') return []
+    return [{ id: pick.id, quantity: Math.min(pick.quantity, item.quantity) }]
+  })
+  return next.length === picks.length && next.every((pick, index) => pick.quantity === picks[index]!.quantity) ? picks : next
 }
 
 const initialState = (): CheckoutState => ({
@@ -98,10 +115,11 @@ const initialState = (): CheckoutState => ({
   selected: [],
   hold: null,
   types: {},
-  promotionId: null,
+  promotions: [],
+  codes: [],
+  card: null,
   items: [],
   pickup: 'before',
-  promoCode: null,
   quote: null,
   quoteError: null,
   quoting: false,
@@ -122,8 +140,8 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
   function persist() {
     const state = get()
     session.set(storageKey, {
-      holdId: state.hold?.id ?? null, step: state.step, types: state.types, promotionId: state.promotionId,
-      items: state.items, pickup: state.pickup, purchaseKey: state.purchaseKey, promoCode: state.promoCode
+      holdId: state.hold?.id ?? null, step: state.step, types: state.types, promotions: state.promotions, codes: state.codes,
+      items: state.items, pickup: state.pickup, purchaseKey: state.purchaseKey
     } satisfies Saved)
   }
 
@@ -150,13 +168,13 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
         set({
           hold, selected: [...hold.seatIds],
           types: Object.fromEntries(hold.seatIds.map(id => [id, saved.types[id] ?? 'tt-general'])),
-          promotionId: saved.promotionId,
-          items: saved.items, pickup: saved.pickup, promoCode: saved.promoCode ?? null, step: startStep ?? saved.step, purchaseKey: null
+          promotions: saved.promotions ?? [], codes: saved.codes ?? [],
+          items: saved.items, pickup: saved.pickup, step: startStep ?? saved.step, purchaseKey: null
         })
         if (get().step !== 'seats') void requote()
       } else if (saved?.items.length) {
         // Sin asientos todavía, pero con alimentos traídos de otro horario.
-        set({ items: saved.items, pickup: saved.pickup, promoCode: saved.promoCode ?? null })
+        set({ items: saved.items, pickup: saved.pickup, codes: saved.codes ?? [] })
       }
     } catch {
       // El apartado venció o ya no existe: se empieza de nuevo sin mostrar error.
@@ -294,11 +312,13 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
       complexId,
       holdId: state.hold.id,
       ticketCodeGrant: null,
+      // En el orden en que se eligieron: las promociones toman los primeros asientos.
       tickets: state.hold.seatIds.map(seatId => ({ seatId, ticketTypeId: state.types[seatId] ?? 'tt-general' })),
       items: state.items.map(({ productId, quantity, choices }) => ({ productId, quantity, choices })),
-      promotionId: state.promotionId,
       pickup: state.items.length ? state.pickup : null,
-      promoCode: state.promoCode
+      promotions: state.promotions,
+      codes: state.codes,
+      cardToken: state.card?.token ?? null
     }
   }
 
@@ -310,7 +330,11 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
     set({ quoting: true })
     try {
       const quote = await checkout.createQuote(body)
-      if (run === quoteRun) set({ quote, quoteError: null })
+      if (run !== quoteRun) return
+      set({ quote, quoteError: null })
+      // Si una promoción dejó de aplicar (o aplica menos veces), la selección se ajusta y se vuelve a cotizar.
+      const picks = syncPicks(get().promotions, quote)
+      if (picks !== get().promotions) set({ promotions: picks })
     } catch (error) {
       if (run !== quoteRun) return
       const apiError = toApiError(error)
@@ -328,8 +352,8 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
   function watch() {
     let timer = 0
     const unsubscribe = store.subscribe((state, previous) => {
-      if (state.types === previous.types && state.promotionId === previous.promotionId &&
-        state.items === previous.items && state.pickup === previous.pickup && state.promoCode === previous.promoCode) return
+      if (state.types === previous.types && state.promotions === previous.promotions && state.codes === previous.codes &&
+        state.card === previous.card && state.items === previous.items && state.pickup === previous.pickup) return
       if (state.step === 'seats' || !state.hold) return
       persist()
       clearTimeout(timer)

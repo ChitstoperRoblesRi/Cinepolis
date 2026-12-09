@@ -40,6 +40,11 @@ export default function TicketCard({ purchase }: { purchase: Purchase }) {
         {purchase.totals.extraFeeCents > 0 && (
           <p className={styles.seats}>{purchase.tickets.find(ticket => ticket.extraLabel)?.extraLabel ?? 'Cargo adicional'}: <strong>{formatMoney(purchase.totals.extraFeeCents)}</strong></p>
         )}
+        {purchase.promotions.map(item => (
+          <p key={item.title} className={styles.seats}>
+            Promoción {item.title}{item.quantity > 1 ? ` × ${item.quantity}` : ''}: <strong>−{formatMoney(item.discountCents)}</strong>
+          </p>
+        ))}
         <p className={styles.total}>Total: <strong>{formatMoney(purchase.totals.totalCents)}</strong></p>
         {purchase.ticketCode
           ? <p className={styles.code}>Folio <strong>{purchase.ticketCode}</strong></p>

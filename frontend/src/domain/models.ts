@@ -167,6 +167,8 @@ export interface Promotion {
   appliesOnline: boolean
   /** Nivel del Club al que está dirigida (por ejemplo «Fan»); null si es para todos. */
   clubLevel?: string | null
+  /** Se usa con un folio (cupón) que se escribe al pagar. */
+  requiresCode?: boolean
   /** Funciones en las que puede aplicar. Si no llega, la interfaz no la descarta. */
   eligibility?: PromotionEligibility | null
 }
@@ -244,10 +246,51 @@ export interface QuoteRequest {
   ticketCodeGrant: string | null
   tickets: { seatId: Id; ticketTypeId: Id }[]
   items: ItemSelection[]
-  promotionId: Id | null
   pickup: 'before' | 'during' | null
-  /** Código promocional de alimentos que escribió el cliente. */
-  promoCode?: string | null
+  /** Promociones elegidas, en el orden en que se agregaron; cada una toma los primeros asientos libres. */
+  promotions?: PromotionPick[]
+  /** Folios (cupones) escritos por el cliente. */
+  codes?: string[]
+  /** Credencial de la tarjeta Mastercard validada para sus promociones (nunca el número). */
+  cardToken?: string | null
+}
+
+export interface PromotionPick {
+  id: Id
+  quantity: number
+}
+
+/**
+ * Una promoción en la compra, como la evaluó el servidor: `available` se puede agregar, `applied` ya descuenta y
+ * `blocked` no se puede usar (`reason` dice por qué). `seatsPerUse`: asientos que toma cada uso (0: toda la compra).
+ */
+export interface QuotePromotion {
+  id: Id
+  title: string
+  tag: string
+  description: string
+  conditions: string
+  clubLevel: string | null
+  appliesTo: 'tickets' | 'food' | 'both'
+  seatsPerUse: number
+  quantity: number
+  max: number
+  /** Usos que le quedan al cliente en el periodo; null si no tiene cupo. */
+  available: number | null
+  status: 'available' | 'applied' | 'blocked'
+  reason: string | null
+  discountCents: Cents
+  /** Asientos que tomó la promoción, en el orden en que se eligieron. */
+  seatIds: Id[]
+  requiresCode: boolean
+  requiresCard: boolean
+}
+
+/** Resultado de un folio escrito. */
+export interface CodeResult {
+  code: string
+  valid: boolean
+  reason: string | null
 }
 
 export interface QuoteLine {
@@ -260,6 +303,8 @@ export interface QuoteLine {
   /** Boletos: asiento (para pagar ese boleto con puntos) y su cargo adicional (lentes 3D). */
   seatId?: Id
   extraCents?: Cents
+  /** Descuento de promociones de este boleto (un boleto gratis por promoción lo tiene completo). */
+  discountCents?: Cents
 }
 
 export interface Quote {
@@ -272,9 +317,15 @@ export interface Quote {
   extraFeeCents: Cents
   extraFeeLabel: string | null
   totalCents: Cents
-  promotion: { id: Id; title: string; applied: boolean; reason: string | null } | null
-  /** Resultado del código promocional de alimentos; su descuento ya está sumado en `discountCents`. */
-  promoCode: { code: string; title: string; applied: boolean; reason: string | null; discountCents: Cents } | null
+  /** Promociones que se pueden aplicar a esta compra; su descuento ya está restado en `totalCents` (`discountCents`). */
+  promotions: QuotePromotion[]
+  /** Parte de `discountCents` que corresponde a los alimentos. */
+  foodDiscountCents: Cents
+  /** Hay promociones que no se combinan con las elegidas. */
+  promotionsConflict: boolean
+  codes: CodeResult[]
+  /** Terminación de la tarjeta Mastercard validada. */
+  cardLast4: string | null
   expiresAt: Date
 }
 
@@ -322,6 +373,8 @@ export interface Purchase {
   linkedTicketCode: string | null
   totals: { subtotalCents: Cents; discountCents: Cents; serviceFeeCents: Cents; extraFeeCents: Cents; totalCents: Cents }
   promotionTitle: string | null
+  /** Promociones aplicadas con su descuento; la suma es `totals.discountCents`. */
+  promotions: { title: string; quantity: number; discountCents: Cents }[]
   /** Pagada con puntos del Club. */
   paidWithPoints: boolean
   /** Puntos con que se pagó la compra, toda o una parte (1 punto = $1, en centavos). */

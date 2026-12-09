@@ -1,0 +1,74 @@
+.panel { display: grid; gap: 12px; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.panel h2 { margin: 4px 0 0; font: 700 17px var(--font-title); }
+
+/* Aviso del Club, como en cinepolis.com: con el borde degradado de la marca. */
+.club {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px;
+  border: 1.5px solid transparent; border-radius: var(--radius-m); text-align: left; color: var(--ink); cursor: pointer;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(90deg, #2fd5c9, var(--blue)) border-box;
+  transition: box-shadow .2s;
+}
+.club:hover { box-shadow: var(--ring); }
+.club:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.club > span { display: grid; gap: 2px; }
+.club-brand { font: 700 15px var(--font-title); color: var(--blue); }
+.club-brand em { font-style: normal; color: #f28c28; font-size: 12px; letter-spacing: .04em; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--line);
+  border-radius: var(--radius-pill); background: var(--surface-soft); color: var(--muted); font: 600 13px var(--font-title); cursor: pointer;
+}
+.tab:hover { color: var(--ink); }
+.tab.active { border-color: var(--blue); background: var(--accent-soft); color: var(--blue); }
+.tab:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.hint { margin: -4px 0 0; color: var(--muted); font-size: 12.5px; }
+.card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0; padding: 10px 12px; border-radius: var(--radius-s);
+  background: var(--success-soft); color: var(--success); }
+.card span { flex: 1; color: var(--ink); }
+
+.codes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.codes li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--success); }
+.codes li span { display: grid; color: var(--ink); }
+.codes small { color: var(--danger); font-size: 12.5px; }
+.codes .invalid { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.remove { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.remove:hover { background: var(--surface-soft); color: var(--ink); }
+
+.conflict { display: flex; align-items: center; gap: 8px; margin: 0; }
+.list-title { margin: 6px 0 0; font: 700 15px var(--font-title); }
+.list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.list li { display: grid; gap: 6px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1.5px solid transparent;
+  border-radius: var(--radius-s); background: var(--surface-soft); }
+.row.applied { border-color: var(--blue); background: var(--accent-soft); }
+.row.blocked .info { opacity: .6; }
+.info { display: grid; gap: 2px; min-width: 0; }
+.info strong { font: 600 14.5px var(--font-title); }
+.info small { color: var(--muted); font-size: 12.5px; }
+.description { line-height: 1.35; }
+.counter { display: flex; align-items: center; gap: 10px; flex: none; }
+.counter output { min-width: 16px; text-align: center; font: 700 15px var(--font-title); }
+.counter button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--blue); color: #fff; cursor: pointer; }
+.counter button:hover:not(:disabled, .off) { background: var(--blue-hover); }
+.counter button:disabled, .counter button.off { background: var(--line-strong); color: #fff; cursor: not-allowed; }
+.counter button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.reason { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 12px; border-radius: var(--radius-s);
+  background: var(--danger-soft); color: var(--danger); font-size: 13px; }
+.reason svg { flex: none; margin-top: 1px; }
+.applies { margin: 0; padding: 8px 12px; border-radius: var(--radius-s); background: var(--accent-soft); color: var(--ink); font-size: 13px; }
+.applies strong { color: var(--blue); }
+
+@media (max-width: 480px) {
+  .form { grid-template-columns: minmax(0, 1fr); }
+  .row { padding: 10px 12px; }
+}
+
+/* Promociones de socios: el logo del Club arriba, como en cinepolis.com. */
+.group { display: grid; gap: 8px; }
+.club-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 0 0; font: 700 15px var(--font-title); }
+.club-head > span + span { padding-left: 12px; border-left: 1px solid var(--line-strong); }
+.available { color: var(--ink); font-weight: 600; }

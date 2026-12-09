@@ -1,18 +1,25 @@
-/** Pago de dulcería sin boletos nuevos: folio (si aplica), momento de recolección, cotización y pago. */
+/**
+ * Pago de dulcería sin boletos nuevos. Es la misma pantalla que el paso «Revisa y paga» de la compra de boletos:
+ * promociones arriba, datos y forma de pago (con puntos del Club), y a la derecha «Tu pedido» editable con el cine, el
+ * día, los descuentos y el total; en celular, una barra fija con el total y «Pagar». Solo pide folio de boletos si el
+ * cine lo exige (VIP).
+ */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ShoppingBag } from 'lucide-react'
 import BrandMark from '@/app/layout/BrandMark'
 import TicketCodeInput from './TicketCodeInput'
+import EditableOrderLines from './EditableOrderLines'
 import PaymentForm, { type PaymentFormHandle } from '@/features/checkout/PaymentForm'
-import BaseSelect from '@/shared/ui/BaseSelect'
+import PromotionsPanel, { type PromotionCard } from '@/features/checkout/PromotionsPanel'
+import { syncPicks } from '@/features/checkout/useCheckout'
 import { useServices } from '@/app/services'
 import { useClubMembership } from '@/app/queries'
 import { cartStore, useCartStore } from '@/app/stores/cart'
 import { useAppStore } from '@/app/stores/app'
-import type { Quote } from '@/domain/models'
-import { PICKUP_LABELS } from '@/domain/labels'
+import type { PromotionPick, Quote } from '@/domain/models'
 import { formatMoney } from '@/shared/lib/money'
+import { dateInZone, formatDate } from '@/shared/lib/datetime'
 import { newIdempotencyKey } from '@/shared/lib/ids'
 import { toApiError, type ApiError } from '@/shared/lib/errors'
 import { errorMessage } from '@/shared/lib/messages'
@@ -20,9 +27,9 @@ import { serverNow } from '@/shared/lib/clock'
 import { session } from '@/shared/lib/storage'
 import { PENDING_TICKET_CODE_KEY } from './selection'
 import ComplexName from '@/shared/ui/ComplexName'
+import layout from '@/features/checkout/CheckoutView.module.css'
+import summary from '@/features/checkout/OrderSummary.module.css'
 import styles from './FoodCheckoutView.module.css'
-
-type Pickup = 'before' | 'during'
 
 export default function FoodCheckoutView() {
   const { checkout } = useServices()
@@ -30,27 +37,26 @@ export default function FoodCheckoutView() {
   const grant = useCartStore(state => state.grant)
   const complexId = useCartStore(state => state.complexId)
   const needsTicketCode = useCartStore(state => state.needsTicketCode)
+  const estimateCents = useCartStore(state => state.estimateCents)
   const setGrant = useCartStore(state => state.setGrant)
   const complex = useAppStore(state => complexId ? state.complexById(complexId) : undefined)
   const email = useAppStore(state => state.session.email)
   const navigate = useNavigate()
   const club = useClubMembership()
 
-  const [chosenPickup, setPickup] = useState<Pickup>('before')
+  // Promociones, folios y tarjeta Mastercard de este pago; solo en memoria.
+  const [picks, setPicks] = useState<PromotionPick[]>([])
+  const [codes, setCodes] = useState<string[]>([])
+  const [card, setCard] = useState<PromotionCard | null>(null)
   const [quote, setQuote] = useState<Quote | null>(null)
   const [quoteError, setQuoteError] = useState<ApiError | null>(null)
+  const [quoting, setQuoting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const form = useRef<PaymentFormHandle>(null)
   const [pendingCode] = useState(() => session.get<string | null>(PENDING_TICKET_CODE_KEY, null))
   const purchaseKey = useRef<string | null>(null)
   const latestQuote = useRef<Quote | null>(null)
-
-  const ready = lines.length > 0 && (!needsTicketCode || grant !== null)
-  // Si la función ya empezó, solo se puede recoger durante la película.
-  const started = grant ? grant.startsAt.getTime() <= serverNow() : false
-  const pickupOptions = (['before', 'during'] as const).filter(value => !(started && value === 'before')).map(value => ({ value, label: PICKUP_LABELS[value] }))
-  const pickup = pickupOptions.some(option => option.value === chosenPickup) ? chosenPickup : pickupOptions[0]!.value
 
   const run = useRef(0)
   const requote = useCallback(async () => {
@@ -62,17 +68,21 @@ export default function FoodCheckoutView() {
       setQuote(null)
       return
     }
+    setQuoting(true)
     try {
       const result = await checkout.createQuote({
         complexId: cart.complexId, holdId: null, ticketCodeGrant: cart.grant?.grant ?? null, tickets: [],
         items: cart.lines.map(({ productId, quantity, choices }) => ({ productId, quantity, choices })),
-        promotionId: null, pickup
+        pickup: null, promotions: picks, codes, cardToken: card?.token ?? null
       })
       if (current === run.current) {
         latestQuote.current = result
         setQuote(result)
         setQuoteError(null)
         purchaseKey.current = null
+        // Una promoción que dejó de aplicar (por ejemplo, al quitar productos) se ajusta y se vuelve a cotizar.
+        const synced = syncPicks(picks, result)
+        if (synced !== picks) setPicks(synced)
       }
     } catch (failure) {
       if (current === run.current) {
@@ -83,12 +93,15 @@ export default function FoodCheckoutView() {
         // Un folio que dejó de servir (cancelado, vencido) se olvida para poder escribir otro.
         if (apiError.code.startsWith('TICKET_CODE_')) cartStore.getState().setGrant(null)
       }
+    } finally {
+      if (current === run.current) setQuoting(false)
     }
-  }, [checkout, pickup])
+  }, [checkout, picks, codes, card])
 
+  // También al iniciar o cerrar sesión del Club, que cambia las promociones.
   useEffect(() => {
     void requote()
-  }, [lines, grant, requote])
+  }, [lines, grant, requote, email])
 
   async function pay() {
     const data = form.current?.submit()
@@ -120,57 +133,91 @@ export default function FoodCheckoutView() {
     }
   }
 
+  const count = lines.reduce((sum, line) => sum + line.quantity, 0)
+  const applied = quote?.promotions.filter(item => item.status === 'applied' && item.discountCents > 0) ?? []
+  const totalCents = quote?.totalCents ?? estimateCents
+  const payLabel = busy ? 'Procesando…' : `Pagar ${formatMoney(totalCents)}`
+  const payButton = (className: string) => (
+    <button type="button" className={className} disabled={!quote || quoting || busy} onClick={() => void pay()}>{payLabel}</button>
+  )
+
   return (
-    <div>
-      <header className={styles.top}>
-        <Link to="/dulceria" className={styles.back}><ArrowLeft size={20} /> Seguir comprando</Link>
-        <Link to="/" className={styles.brand} aria-label="Inicio"><BrandMark /></Link>
+    <div className={layout.checkout}>
+      <header className={layout.top}>
+        <Link to="/dulceria" className={layout.back}><ArrowLeft size={20} /> <span>Seguir comprando</span></Link>
+        <Link to="/" className={layout.brand} aria-label="Inicio"><BrandMark /></Link>
       </header>
-      <div className={`container ${styles.layout}`}>
-        <section className={styles.main}>
-          <h1>Pago de dulcería</h1>
-          {!lines.length
-            ? (
-              <div className={`card ${styles.empty}`}>
-                <p>Tu carrito está vacío.</p>
-                <Link to="/dulceria" className="btn btn-primary">Ver dulcería</Link>
-              </div>
-            )
-            : (
-              <>
-                <div className={styles.panel}>
-                  <p>Recoges en <strong><ComplexName complex={complex} /></strong></p>
-                  {needsTicketCode && complexId
-                    ? <TicketCodeInput complexId={complexId} initial={pendingCode} grant={grant} onValidated={setGrant} />
-                    : <p className="notice">Tu pedido no requiere folio. Lo recoges con el nombre y correo de la compra.</p>}
-                  <BaseSelect value={pickup} onChange={setPickup} label="¿Cuándo lo recoges?" options={pickupOptions} />
-                </div>
+
+      {!lines.length
+        ? (
+          <div className="container page">
+            <div className={`card ${layout.closed}`}>
+              <h1>Tu carrito está vacío</h1>
+              <p className="muted">Agrega alimentos de la dulcería para pagarlos aquí.</p>
+              <Link to="/dulceria" className="btn btn-primary">Ver dulcería</Link>
+            </div>
+          </div>
+        )
+        : (
+          <div className={`container ${layout.layout}`}>
+            <section>
+              {error && <p className={`notice notice-error ${layout.notice}`} role="alert">{error}</p>}
+              {quoteError && <p className={`notice notice-error ${layout.notice}`} role="alert">{errorMessage(quoteError)}</p>}
+              <div className={layout.panel}>
+                <h1>Revisa y paga</h1>
+                {complexId && (
+                  <PromotionsPanel quote={quote} mode="food" signedIn={Boolean(email)} picks={picks} onPicks={setPicks}
+                    codes={codes} onCodes={setCodes} card={card} onCard={setCard} />
+                )}
+                {/* Solo los cines que lo exigen (VIP) piden el folio de tus boletos. */}
+                {needsTicketCode && complexId && (
+                  <TicketCodeInput complexId={complexId} initial={pendingCode} grant={grant} onValidated={setGrant} />
+                )}
                 <PaymentForm ref={form} initialEmail={email}
                   points={club.data && quote ? { balanceCents: club.data.pointsBalanceCents, quote } : null} />
-                {error && <p className="notice notice-error" role="alert">{error}</p>}
-              </>
-            )}
-        </section>
-        {lines.length > 0 && (
-          <aside className={`card ${styles.summary}`} aria-label="Resumen del pedido">
-            <h2>Tu pedido</h2>
-            <ul className={styles.lines} role="list">
-              {(quote?.lines ?? []).map(line => (
-                <li key={line.description + line.detail}>
-                  <span>{line.quantity} × {line.description}{line.detail && <small>{line.detail}</small>}</span>
-                  <span>{formatMoney(line.totalCents)}</span>
-                </li>
-              ))}
-            </ul>
-            {!quote && !quoteError && <p className="muted">{needsTicketCode && !grant ? 'Valida tu folio para ver el total.' : ready ? 'Calculando total…' : ''}</p>}
-            {quoteError && <p className="notice notice-error" role="alert">{errorMessage(quoteError)}</p>}
-            {quote && <p className={styles.total}><span>Total</span><strong>{formatMoney(quote.totalCents)}</strong></p>}
-            <button type="button" className="btn btn-primary btn-block" disabled={!quote || busy} onClick={() => void pay()}>
-              {busy ? 'Procesando…' : quote ? `Pagar ${formatMoney(quote.totalCents)}` : 'Pagar'}
-            </button>
-          </aside>
+              </div>
+            </section>
+
+            <aside className={summary.summary} aria-labelledby="tu-pedido-dulceria">
+              <h2 id="tu-pedido-dulceria" className={summary.heading}><ShoppingBag size={20} aria-hidden="true" /> Tu pedido</h2>
+              <dl className={styles.place}>
+                <div><dt>Recoges en</dt><dd><ComplexName complex={complex} /></dd></div>
+                <div><dt>Fecha</dt><dd>Hoy, {formatDate(dateInZone(new Date(), complex?.timeZone))}</dd></div>
+              </dl>
+              <h3 className={styles.subhead}>Alimentos ({count})</h3>
+              <EditableOrderLines lines={lines} complexId={complexId} onQuantity={(key, quantity) => cartStore.getState().setQuantity(key, quantity)}
+                onReplace={(key, line) => cartStore.getState().replace(key, line)} />
+              <div className={summary.totals} aria-busy={quoting}>
+                {applied.length > 0 && (
+                  <ul className={summary.lines} role="list">
+                    {applied.map(item => (
+                      <li key={item.id} className={summary.discount}>
+                        <span>{item.title}{item.quantity > 1 && ` × ${item.quantity}`}</span><span>−{formatMoney(item.discountCents)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className={summary.total}><span>{quote ? 'Total' : 'Total estimado'}</span><strong>{formatMoney(totalCents)}</strong></p>
+                {applied.length > 0 && quote && <p className={`muted ${summary.small}`}>Promociones aplicadas: ahorras {formatMoney(quote.discountCents)}.</p>}
+                {!quote && !quoteError && needsTicketCode && !grant && <p className={`muted ${summary.small}`}>Valida el folio de tus boletos para ver el total.</p>}
+                {quoting && <p className={`muted ${summary.small}`} role="status">Actualizando total…</p>}
+              </div>
+              <div className={styles.actions}>
+                {payButton(`btn btn-primary btn-block ${layout.wideOnly}`)}
+                <Link to="/dulceria" className="btn btn-ghost btn-block">Seguir comprando</Link>
+              </div>
+            </aside>
+
+            {/* En pantallas angostas el pedido queda abajo: el pago siempre está a la mano. */}
+            <div className={layout.mobileBar}>
+              <p>
+                <strong>{formatMoney(totalCents)}</strong>
+                <small>{count} {count === 1 ? 'producto' : 'productos'} · <ComplexName complex={complex} /></small>
+              </p>
+              {payButton('btn btn-primary')}
+            </div>
+          </div>
         )}
-      </div>
     </div>
   )
 }

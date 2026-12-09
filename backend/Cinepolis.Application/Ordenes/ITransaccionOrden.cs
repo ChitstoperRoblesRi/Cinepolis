@@ -30,4 +30,24 @@ public interface ITransaccionOrden
     /// la forma de pago elegida.
     /// </summary>
     Task<Ticket> GuardarAsync(OrdenCotizada orden, PagoCompra pago, int? socioId, decimal? puntos, string movimiento, decimal canjeParcial = 0m);
+
+    /* Promociones (contrato v1) */
+
+    /// <summary>Día, hora, sala y formato de la función (o de ahora, sin función) y el nivel del socio. Nulo: la función no existe.</summary>
+    Task<ContextoPromocion?> ContextoPromocionAsync(int? funcionId, int? complejoId, int? socioId);
+    /// <summary>Promociones activas, en línea y vigentes en <paramref name="fecha"/> para el complejo.</summary>
+    Task<IReadOnlyList<ReglaPromocion>> ReglasPromocionAsync(int complejoId, DateOnly fecha);
+    /// <summary>
+    /// Usos de cada promoción con cupo en ventas pagadas del periodo: del socio o, en las de Mastercard, de la tarjeta.
+    /// </summary>
+    Task<IReadOnlyDictionary<int, int>> UsosPromocionAsync(IReadOnlyList<ReglaPromocion> reglas, int? socioId, string? huellaTarjeta);
+    /// <summary>
+    /// Folios vigentes con usos de los códigos escritos y los de Mastercard de las promociones indicadas.
+    /// <paramref name="bloquear"/>: los bloquea hasta el final de la compra.
+    /// </summary>
+    Task<IReadOnlyList<FolioPromocion>> FoliosPromocionAsync(IReadOnlyList<string> codigos, IReadOnlyList<int> promocionesMastercard, bool bloquear);
+    /// <summary>Serializa las compras con la misma tarjeta Mastercard para que no rebasen el cupo.</summary>
+    Task BloquearTarjetaAsync(string huella);
+    /// <summary>Precio de lista de los asientos para cotizar promociones (sin exigir apartado).</summary>
+    Task<IReadOnlyList<Tarifa>> TarifasCotizacionAsync(int funcionId, IReadOnlyList<BoletoCompra> asientos);
 }

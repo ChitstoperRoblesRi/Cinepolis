@@ -228,6 +228,11 @@ function TicketOrder({ order, go, onClose }: { order: ActiveOrder; go: (path: st
       onAddFood={sellsFoodFor(order, timeZone) ? () => go(`/dulceria?complejo=${order.complexId}`) : undefined}
       totals={(
         <>
+          {(order.promotions ?? []).map(item => (
+            <div key={item.id} className={styles.promotion}>
+              <span>{item.title}{item.quantity > 1 && ` × ${item.quantity}`}</span><span>−{formatMoney(item.discountCents)}</span>
+            </div>
+          ))}
           <div className={styles.total}><span>Total estimado</span><strong>{formatMoney(orderEstimate(order))}</strong></div>
           <p className={`muted ${styles.small}`}>Incluye el cargo por servicio{order.extraFeeCents ? ` y el cargo por ${order.extraFeeLabel ?? 'cargos adicionales'}` : ''}. Las promociones y el total final se confirman antes de pagar.</p>
         </>

@@ -34,7 +34,8 @@ public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, I
     public Task<TicketDigital> ComprarAsync(Checkout compra, string conexion, int? socioId, CancellationToken token)
         => ComprarAsync(compra, () => conexion, socioId, token, null);
 
-    public async Task<TicketDigital> ComprarAsync(Checkout compra, Func<string> conexion, int? socioId, CancellationToken token, Guid? clave)
+    public async Task<TicketDigital> ComprarAsync(Checkout compra, Func<string> conexion, int? socioId, CancellationToken token, Guid? clave,
+        TarjetaPromocion? tarjeta = null)
     {
         if (compra.Pago.FormaPago != "Puntos" && !pagos.PermitirSimulacion)
             throw new ConflictoCompra("El cobro externo no está habilitado. No se ha registrado la venta.");
@@ -45,13 +46,14 @@ public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, I
         {
             if (intento != null && await tx.RecuperarIntentoAsync(intento, socioId) is Ticket previa)
                 return (builder.Emitir(previa), false);
-            return (await ConfirmarAsync(tx, compra, conexion(), socioId, intento), true);
+            return (await ConfirmarAsync(tx, compra, conexion(), socioId, intento, tarjeta), true);
         }, token);
         if (nueva && digital.Ticket.Boletos.Count > 0) await notificador.PublicarAsync(digital.Ticket);
         return digital;
     }
 
-    private async Task<TicketDigital> ConfirmarAsync(ITransaccionOrden tx, Checkout compra, string conexion, int? socioId, IntentoPago? intento)
+    private async Task<TicketDigital> ConfirmarAsync(ITransaccionOrden tx, Checkout compra, string conexion, int? socioId, IntentoPago? intento,
+        TarjetaPromocion? tarjetaPromocion)
     {
         if (compra.EntregaVip is {} destino)
         {
@@ -68,6 +70,13 @@ public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, I
 
         var club = await tx.ClubAsync(socioId);
         orden = await beneficios.AplicarAsync(tx, compra, orden, socioId);
+        // Primero las promociones (la cuenta del socio ya está bloqueada: el cupo no se rebasa); los puntos pagan lo que queda.
+        if ((compra.Promociones ?? []).Any(p => p.Cantidad > 0))
+        {
+            orden = await PromocionesCompra.AplicarAsync(tx, compra, orden, socioId, tarjetaPromocion);
+            if (compra.Pago.TotalEsperado is decimal esperado && esperado != orden.Total)
+                throw new ConflictoCompra("El precio cambió. Revisa tus promociones antes de confirmar.");
+        }
         var canje = compra.Pago.FormaPago == "Puntos";
         if (compra.Pago.TarjetaClub is string tarjeta && tarjeta != club?.NumeroTarjeta)
             throw new ConflictoCompra("Inicia sesión con la cuenta titular de la tarjeta Club.");
@@ -77,14 +86,15 @@ public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, I
 
         // Se abonan puntos por lo pagado con dinero (boletos, lentes y alimentos; el cargo por servicio no abona).
         decimal? puntos = club is null ? null : canje ? orden.Total :
-            decimal.Round(Math.Max(0m, orden.Subtotal + orden.CargoExtra - parcial) * club.Porcentaje / 100, 2, MidpointRounding.AwayFromZero);
+            decimal.Round(Math.Max(0m, orden.Subtotal + orden.CargoExtra - orden.Descuento - parcial) * club.Porcentaje / 100, 2, MidpointRounding.AwayFromZero);
         var ticket = await tx.GuardarAsync(orden, compra.Pago, socioId, puntos, canje ? "canje" : "acumulacion", parcial);
         return builder.Emitir(ticket);
     }
 
     /// <summary>
     /// Puntos con que el socio paga parte de la compra: boletos completos, cada uno por separado (precio más lentes), y
-    /// la parte que elija del importe de los alimentos. El cargo por servicio no se paga con puntos.
+    /// la parte que elija del importe de los alimentos. El cargo por servicio no se paga con puntos. Las promociones se aplican
+    /// antes: un boleto paga su precio con descuento y uno gratis por promoción no se paga con puntos.
     /// </summary>
     internal static decimal PuntosParciales(PagoCompra pago, OrdenCotizada orden, SaldoClub? club)
     {
@@ -95,10 +105,12 @@ public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, I
         var boletos = orden.Boletos.ToDictionary(b => b.AsientoId);
         if (asientos.Any(id => !boletos.ContainsKey(id)))
             throw new ConflictoCompra("Solo puedes pagar con puntos los boletos de esta compra.");
-        var importeAlimentos = orden.Productos.Sum(p => p.Cantidad * p.Precio);
+        if (asientos.Any(id => orden.DescuentoAsientos.GetValueOrDefault(id) >= boletos[id].Precio && boletos[id].Precio > 0))
+            throw new ConflictoCompra("Un boleto gratis por promoción no se paga con puntos.");
+        var importeAlimentos = orden.Productos.Sum(p => p.Cantidad * p.Precio) - orden.DescuentoDulceria;
         if (dulceria < 0m || dulceria > importeAlimentos || dulceria != decimal.Round(dulceria, 2))
             throw new ConflictoCompra("Los puntos para alimentos no pueden superar su importe.");
-        var total = asientos.Sum(id => boletos[id].Precio + boletos[id].Lentes) + dulceria;
+        var total = asientos.Sum(id => boletos[id].Precio - orden.DescuentoAsientos.GetValueOrDefault(id) + boletos[id].Lentes) + dulceria;
         if (!club.Vigente || club.Saldo < total)
             throw new ConflictoCompra("El saldo vigente de Club no cubre los puntos elegidos.");
         return total;

@@ -3,7 +3,7 @@
  * Funciones puras: no hacen peticiones ni guardan estado.
  */
 import type {
-  Banner, ClubMembership, Complex, ComplexFormat, Labeled, Movie, MovieStage, Product, Promotion, Purchase, PurchaseStatus, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
+  Banner, ClubMembership, Complex, ComplexFormat, Labeled, Movie, MovieStage, Product, Promotion, Purchase, PurchaseStatus, QuotePromotion, Screening, SeatCell, SeatLayout, SeatStatus, TicketPrice
 } from '@/domain/models'
 import { DEFAULT_TIME_ZONE, addDays, zonedInstant } from '@/shared/lib/datetime'
 import { hashHue, normalizeText } from '@/shared/lib/text'
@@ -154,23 +154,57 @@ export function toUpcomingMovie(dto: D.ProximoEstrenoDto): Movie {
 /** Tipos de `promocion.tipo_promocion` como se muestran; un tipo nuevo se muestra con su nombre. */
 const PROMOTION_TYPES: Record<string, string> = { '2x1': '2×1', combo: 'Combo', precio_especial: 'Precio especial', descuento: 'Descuento' }
 
+const promotionTag = (type: string) => {
+  const value = type.trim()
+  return PROMOTION_TYPES[value.toLowerCase()] ?? (value.charAt(0).toLocaleUpperCase('es-MX') + value.slice(1)).replace(/_/g, ' ')
+}
+
 /**
- * Promoción de la base. Es informativa (`appliesOnline: false`): la API aún no aplica promociones al cobro, así que la
- * compra no la ofrece.
+ * Promoción de la base, para la página de promociones. `appliesOnline` es falso en las de taquilla; las que sí aplican
+ * en línea se eligen al pagar (las evalúa `POST /ordenes/promociones`). Una API anterior no envía el dato: se toma como
+ * solo informativa.
  */
 export function toPromotion(dto: D.PromocionDto): Promotion {
-  const type = dto.tipoPromocion.trim()
   return {
     id: String(dto.promocionId),
     title: dto.nombrePromocion.trim(),
-    tag: PROMOTION_TYPES[type.toLowerCase()] ?? (type.charAt(0).toLocaleUpperCase('es-MX') + type.slice(1)).replace(/_/g, ' '),
+    tag: promotionTag(dto.tipoPromocion),
     description: dto.descripcion?.trim() ?? '',
     conditions: dto.restricciones?.trim() ?? '',
     validFrom: dto.fechaInicioVigencia,
     validTo: dto.fechaFinVigencia,
-    appliesOnline: false,
+    appliesOnline: dto.aplicaEnLinea ?? false,
     clubLevel: dto.nivelClub?.trim() || null,
+    requiresCode: dto.requiereFolio ?? false,
     eligibility: null
+  }
+}
+
+const PROMOTION_TARGETS: Record<string, QuotePromotion['appliesTo']> = { boletos: 'tickets', dulceria: 'food', ambos: 'both' }
+const PROMOTION_STATUS: Record<D.PromocionEvaluada['estado'], QuotePromotion['status']> = {
+  disponible: 'available', aplicada: 'applied', bloqueada: 'blocked'
+}
+
+/** Promoción evaluada para una compra (`POST /ordenes/promociones`). */
+export function toQuotePromotion(dto: D.PromocionEvaluada): QuotePromotion {
+  return {
+    id: String(dto.promocionId),
+    title: dto.nombre.trim(),
+    tag: dto.beneficio === '2x1' ? '2×1' : promotionTag(dto.tipo),
+    description: dto.descripcion?.trim() ?? '',
+    conditions: dto.restricciones?.trim() ?? '',
+    clubLevel: dto.nivelClub?.trim() || null,
+    appliesTo: PROMOTION_TARGETS[dto.aplicaA] ?? 'tickets',
+    seatsPerUse: dto.porUso,
+    quantity: dto.cantidad,
+    max: dto.maximo,
+    available: dto.disponibles,
+    status: PROMOTION_STATUS[dto.estado] ?? 'blocked',
+    reason: dto.motivo,
+    discountCents: cents(dto.descuento),
+    seatIds: dto.asientos.map(String),
+    requiresCode: dto.requiereFolio,
+    requiresCard: dto.requiereTarjeta
   }
 }
 
@@ -510,12 +544,13 @@ export function toPurchase(digital: D.TicketDigital, complexName?: string): Purc
     linkedTicketCode: null,
     totals: {
       subtotalCents: subtotal,
-      discountCents: 0,
       serviceFeeCents: cents(ticket.orden.cargoServicio),
       extraFeeCents: cents(ticket.orden.cargoExtraTotal ?? 0),
+      discountCents: cents(ticket.orden.descuentoTotal ?? 0),
       totalCents: cents(ticket.orden.importeTotal)
     },
-    promotionTitle: null,
+    promotionTitle: ticket.promociones?.[0]?.nombre ?? null,
+    promotions: (ticket.promociones ?? []).map(item => ({ title: item.nombre, quantity: item.cantidad, discountCents: cents(item.descuento) })),
     paidWithPoints: isPointsPayment(ticket.orden.formaPago),
     pointsRedeemedCents: cents(ticket.puntosCanjeados ?? (isPointsPayment(ticket.orden.formaPago) ? ticket.orden.importeTotal : 0)),
     pointsEarnedCents: cents(ticket.puntosAcreditados),

@@ -32,10 +32,12 @@ public sealed class ContenidoRepository(IDbConnectionFactory factory) : IConteni
     {
         const string sql = """
             SELECT p.promocion_id, p.nombre_promocion, p.tipo_promocion, p.descripcion, p.restricciones,
-                p.fecha_inicio_vigencia, p.fecha_fin_vigencia, n.nombre_nivel AS nivel_club, p.aplica_todos
+                p.fecha_inicio_vigencia, p.fecha_fin_vigencia, n.nombre_nivel AS nivel_club, p.aplica_todos,
+                -- Sin beneficio es solo informativa: no se puede aplicar al comprar en línea.
+                p.aplica_en_linea AND p.tipo_beneficio IS NOT NULL AS aplica_en_linea, p.requiere_folio
             FROM public.promocion p
             LEFT JOIN public.nivel_club n ON n.nivel_id = p.nivel_id
-            WHERE p.fecha_inicio_vigencia <= (now() AT TIME ZONE 'America/Mexico_City')::date
+            WHERE p.activo AND p.fecha_inicio_vigencia <= (now() AT TIME ZONE 'America/Mexico_City')::date
               AND (p.fecha_fin_vigencia IS NULL OR p.fecha_fin_vigencia >= (now() AT TIME ZONE 'America/Mexico_City')::date)
               AND (p.aplica_todos OR EXISTS (SELECT 1 FROM public.promocion_complejo c
                   WHERE c.promocion_id = p.promocion_id AND c.complejo_id = ANY(@Complejos)))

@@ -6,6 +6,7 @@ using Npgsql;
 using Microsoft.AspNetCore.DataProtection;
 
 PruebasDulceria.Ejecutar();
+PruebasPromociones.Ejecutar();
 if (args is ["--solo-dulceria"]) return;
 if (args is ["--catalogo-lectura", var config, var complejo])
 {
@@ -166,6 +167,12 @@ sealed class CupoLunes : ITransaccionOrden {
     public Task<IReadOnlyList<SeleccionCatalogo>> CatalogoAsync(Checkout c)=>throw new NotSupportedException();
     public Task<SaldoClub?> ClubAsync(int? s)=>throw new NotSupportedException();
     public Task<Ticket> GuardarAsync(OrdenCotizada o,PagoCompra p,int? s,decimal? n,string m,decimal c=0m)=>throw new NotSupportedException();
+    public Task<ContextoPromocion?> ContextoPromocionAsync(int? f,int? c,int? s)=>throw new NotSupportedException();
+    public Task<IReadOnlyList<ReglaPromocion>> ReglasPromocionAsync(int c,DateOnly f)=>throw new NotSupportedException();
+    public Task<IReadOnlyDictionary<int,int>> UsosPromocionAsync(IReadOnlyList<ReglaPromocion> r,int? s,string? h)=>throw new NotSupportedException();
+    public Task<IReadOnlyList<FolioPromocion>> FoliosPromocionAsync(IReadOnlyList<string> c,IReadOnlyList<int> m,bool b)=>throw new NotSupportedException();
+    public Task BloquearTarjetaAsync(string h)=>throw new NotSupportedException();
+    public Task<IReadOnlyList<Tarifa>> TarifasCotizacionAsync(int f,IReadOnlyList<BoletoCompra> a)=>throw new NotSupportedException();
 }
 sealed class SinRed : INotificadorVenta { public Task PublicarAsync(Ticket ticket) => Task.CompletedTask; }
 sealed class EntornoDesarrollo : Microsoft.Extensions.Hosting.IHostEnvironment

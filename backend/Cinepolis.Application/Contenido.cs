@@ -16,7 +16,8 @@ public sealed record ProximoEstrenoDto(int PeliculaId, string Titulo, string Cla
 /// está dirigida (null si es para todos); <c>AplicaTodos</c>, si aplica en todos los cines.
 /// </summary>
 public sealed record PromocionDto(int PromocionId, string NombrePromocion, string TipoPromocion, string? Descripcion,
-    string? Restricciones, DateOnly FechaInicioVigencia, DateOnly? FechaFinVigencia, string? NivelClub, bool AplicaTodos);
+    string? Restricciones, DateOnly FechaInicioVigencia, DateOnly? FechaFinVigencia, string? NivelClub, bool AplicaTodos,
+    bool AplicaEnLinea = true, bool RequiereFolio = false);
 
 /// <summary>Lectura de contenido editorial y del catálogo de películas por estrenarse.</summary>
 public interface IContenidoRepository

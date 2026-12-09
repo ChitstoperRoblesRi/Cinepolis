@@ -168,6 +168,32 @@ Revisión del responsable del frontend contra cinepolis.com. Cada punto, su caus
 
 **Tráileres en HEVC** (`pelicula_id`): 698, 708, 1030, 1060, 1125 y 1126. **Muy pesado:** 1051 (4K, 403 MB). **Índice al final del archivo** (tardan más en empezar): 795, 883, 1030, 1045, 1051, 963, 1060 y 1039.
 
+## Promociones al cobrar (rama `Electrodynamix`, 9 de diciembre)
+
+Las promociones del contrato v1 (`promocion` con sus reglas, `promocion_formato`, `folio`) ya se aplican en la compra. Gestión las captura; la web decide cuáles aplican y cobra el descuento. Los precios se guardan de lista: el descuento va aparte en `venta.descuento_total` y en `detalle_venta_promocion` (`monto_descuento`, `folio_id`).
+
+| Parte | Dónde | Qué hace |
+|---|---|---|
+| Motor | `Application/Ordenes/MotorPromociones.cs` (sin base; pruebas en `tests/ClubRace/PruebasPromociones.cs`, `--solo-dulceria`) | Ofrece solo las de la función (día, horario, tipo de sala y formato); oculta las de nivel sin sesión; bloquea con motivo (nivel menor, faltan asientos, cupo, folio, tarjeta, no combinable); cada promoción toma los primeros asientos libres en el orden en que se eligieron. |
+| Cotización | `POST /api/v1/ordenes/promociones` | Solo lee. Devuelve cada promoción (`disponible`, `aplicada`, `bloqueada` y `motivo`), el descuento por asiento y de dulcería, los folios escritos y la terminación de la tarjeta. |
+| Compra | `POST /api/v1/ordenes/checkout` con `promociones`, `folios`, `tarjetaPromocion` | Vuelve a evaluar con la cuenta del socio y los folios bloqueados (y la tarjeta con un candado por huella). Si una promoción ya no aplica completa, responde 409. Suma los usos del folio y lo marca «usado» al llegar al máximo. |
+| Mastercard (simulación) | `POST /api/v1/ordenes/tarjeta-promocion` | Exige los 16 dígitos, prefijo Mastercard y dígito verificador. Responde una credencial cifrada (30 min) y la terminación. El número no se guarda: `pago.respuesta_proveedor` lleva `tarjetaPromocion` (terminación) y `huellaTarjeta` (HMAC, clave `Promociones:ClaveTarjetaBase64`; en desarrollo una fija). Una promoción es «Mastercard» si tiene un folio `Mastercard2x1` activo. |
+| Puntos | `ServicioOrdenes.PuntosParciales` | Primero las promociones: un boleto paga con puntos su precio con descuento; uno gratis por promoción no se paga con puntos. Se abona sobre lo pagado con dinero. |
+| Frontend | `features/checkout/PromotionsPanel.tsx` | Arriba de «Selecciona tus boletos», del pago y del pago de dulcería: aviso para iniciar sesión en el Club, folios (Folios, Cinepass) y Mastercard, avisos de incompatibles y contadores. Tocar una bloqueada muestra el motivo. Los asientos que toma una promoción no cambian de tipo. El resumen, el carrito, el comprobante y la compra muestran cada promoción con su descuento. |
+
+**Criterios provisionales** (el contrato no los define; pedirlos al encargado de la base):
+
+1. 2×1: toma pares de asientos y el más barato del par sale gratis. En dulcería, pares del mismo producto.
+2. Porcentaje, precio fijo y monto fijo: por boleto (o por pieza en dulcería).
+3. «Ambos» con porcentaje o monto fijo: una sola vez sobre toda la compra (boletos y luego alimentos).
+4. Producto gratis: descuenta una pieza de ese producto si está en el pedido (no lo agrega solo).
+5. Nivel: el del socio o uno superior, ordenados por `visitas_min_semestre` (no por `nivel_id`).
+6. Cupo: usos (`cantidad`) en ventas pagadas del periodo; la semana empieza el lunes y el semestre es enero-junio o julio-diciembre. Una promoción con cupo pide sesión del Club, salvo las de Mastercard, que cuentan por tarjeta.
+7. Horario: `hora_inicio_min` y `hora_inicio_max` se comparan con la hora de inicio de la función (en dulcería, con la hora actual), incluidos los extremos.
+8. Cancelar una compra no devuelve el uso del folio: la web aún no cancela en línea.
+
+Además: los folios de compra y de refill se guardan como `'Compra'` (antes `'Cinepass'`); la página de promociones y el refill ignoran las pausadas (`activo`), y la página marca «Solo en taquilla» con `aplica_en_linea`.
+
 ## Revisión del 7 de diciembre (rama `clubstep`)
 
 El encargado del backend autorizó cambios en la API; la base no se modificó (solo consultas de lectura).

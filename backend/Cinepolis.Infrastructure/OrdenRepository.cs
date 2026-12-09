@@ -29,7 +29,7 @@ public sealed class OrdenRepository(IDbConnectionFactory factory) : IOrdenReposi
     {
         const string sql = """
             SELECT f.codigo AS folio, f.estado, v.fecha_venta, v.forma_pago, v.cargo_servicio, v.importe_total,
-                coalesce(v.cargo_extra_total, 0) AS cargo_extra_total, v.venta_id
+                coalesce(v.cargo_extra_total, 0) AS cargo_extra_total, coalesce(v.descuento_total, 0) AS descuento_total, v.venta_id
             FROM public.folio f JOIN public.venta v USING (venta_id)
             WHERE f.codigo = @Folio AND (v.socio_id IS NULL OR v.socio_id = @SocioId)
             """;
@@ -52,15 +52,19 @@ public sealed class OrdenRepository(IDbConnectionFactory factory) : IOrdenReposi
                     WHERE pv.detalle_venta_producto_id = d.detalle_producto_id ORDER BY o.opcion_id) AS opciones FROM public.detalle_venta_producto d
             JOIN public.producto_dulceria p USING (producto_id) WHERE d.venta_id = @Id ORDER BY d.detalle_producto_id;
             SELECT coalesce(sum(cantidad_puntos), 0) FROM public.detalle_puntos WHERE venta_id = @Id AND tipo_movimiento = @Movimiento;
-            SELECT coalesce(sum(cantidad_puntos), 0) FROM public.detalle_puntos WHERE venta_id = @Id AND tipo_movimiento = @Canje
+            SELECT coalesce(sum(cantidad_puntos), 0) FROM public.detalle_puntos WHERE venta_id = @Id AND tipo_movimiento = @Canje;
+            SELECT d.promocion_id, p.nombre_promocion AS nombre, d.cantidad, d.monto_descuento AS descuento
+            FROM public.detalle_venta_promocion d JOIN public.promocion p USING (promocion_id)
+            WHERE d.venta_id = @Id AND d.monto_descuento > 0 ORDER BY d.detalle_venta_promocion_id
             """;
         using var rows = await db.QueryMultipleAsync(new CommandDefinition(lineas, new { head.Id, Movimiento = "acumulacion", Canje = "canje" }, tx, cancellationToken: token));
         var boletos = (await rows.ReadAsync<BoletoTicket>()).AsList();
         var productos = (await rows.ReadAsync<ProductoTicket>()).AsList();
         var puntos = await rows.ReadSingleAsync<decimal>();
         var canjeados = await rows.ReadSingleAsync<decimal>();
+        var promociones = (await rows.ReadAsync<PromocionTicket>()).AsList();
         var ticket = new Ticket(head.Orden, boletos.Sum(b => b.PrecioUnitario), productos.Sum(p => p.PrecioUnitario * p.Cantidad),
-            puntos, boletos, productos) { PuntosCanjeados = canjeados };
+            puntos, boletos, productos) { PuntosCanjeados = canjeados, Promociones = promociones };
         if (boletos.Count == 0 && await db.ExecuteScalarAsync<bool>(new CommandDefinition(
             "SELECT to_regclass(@Tabla) IS NOT NULL", new { Tabla = "public.entrega_vip" }, tx, cancellationToken: token)))
             ticket = ticket with { EntregaVip = await db.QuerySingleOrDefaultAsync<DestinoVip>(new CommandDefinition(

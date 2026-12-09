@@ -8,7 +8,6 @@ import SearchBox from './SearchBox'
 import CartDrawer from './CartDrawer'
 import MegaMenu, { MAIN_NAV } from './MegaMenu'
 import BaseDialog from '@/shared/ui/BaseDialog'
-import AccountDialog from '@/features/account/AccountDialog'
 import MemberMenu from '@/features/account/MemberMenu'
 import { openAccount } from '@/features/account/accountPrompt'
 import { useCartStore } from '@/app/stores/cart'
@@ -80,7 +79,6 @@ export default function AppHeader() {
 
       <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
       <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
-      <AccountDialog />
       <BaseDialog open={menuOpen} label="Menú" side="left" onClose={() => setMenuOpen(false)} header={<BrandMark />}>
         <nav className={styles.mobileNav} aria-label="Principal">
           {NAV.map(item => <NavLink key={item.to} to={item.to}>{item.label}</NavLink>)}

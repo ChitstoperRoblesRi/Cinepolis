@@ -28,6 +28,15 @@ public sealed record OrdenCotizada(decimal Cargo, decimal Subtotal, decimal Tota
     public IntentoPago? Intento { get; init; }
     /// <summary>Cargos adicionales por boleto (lentes 3D), incluidos en <see cref="Total"/>.</summary>
     public decimal CargoExtra { get; init; }
+    /// <summary>Descuento de las promociones (contrato v1), ya restado de <see cref="Total"/>; los precios quedan de lista.</summary>
+    public decimal Descuento { get; init; }
+    /// <summary>Parte del descuento que corresponde a los alimentos.</summary>
+    public decimal DescuentoDulceria { get; init; }
+    /// <summary>Descuento de cada boleto por asiento (un boleto gratis tiene su precio completo).</summary>
+    public IReadOnlyDictionary<int, decimal> DescuentoAsientos { get; init; } = new Dictionary<int, decimal>();
+    public IReadOnlyList<PromocionAplicada> Promociones { get; init; } = [];
+    /// <summary>Tarjeta Mastercard de una promoción aplicada; se guarda solo su terminación y su huella.</summary>
+    public TarjetaPromocion? Tarjeta { get; init; }
 }
 
 /// <summary>Valida las etapas de reserva, selección y cotización antes de emitir el folio.</summary>
@@ -82,9 +91,14 @@ public sealed class OrdenCompraBuilder(ICotizadorDulceria calculadora, IGenerado
         {
             if (boletos.Count != compra.Asientos.Length || pendientes.Count != 0)
                 throw new ConflictoCompra("Faltan líneas para completar la orden.");
-            return Totalizar(boletos, productos.ToArray(), compra.BeneficioClub is null ? compra.Pago.TotalEsperado : null) with { ComplejoId = compra.FuncionId is null ? compra.ComplejoId : null };
+            // Con beneficio o promociones, el total esperado se revisa después de aplicar el descuento.
+            var revisar = compra.BeneficioClub is null && !(compra.Promociones ?? []).Any(p => p.Cantidad > 0);
+            return Totalizar(boletos, productos.ToArray(), revisar ? compra.Pago.TotalEsperado : null) with { ComplejoId = compra.FuncionId is null ? compra.ComplejoId : null };
         }
     }
+
+    /// <summary>Precio de una línea de dulcería con sus opciones, como en la compra (para cotizar promociones).</summary>
+    public Articulo CotizarLinea(ProductoCompra linea, ProductoDto producto) => Cotizar(linea, producto);
 
     /// <summary>Valida las cantidades por componente y cotiza las opciones seleccionadas.</summary>
     private Articulo Cotizar(ProductoCompra linea, ProductoDto p)

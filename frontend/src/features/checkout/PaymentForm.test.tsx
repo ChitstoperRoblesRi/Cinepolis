@@ -23,7 +23,7 @@ function renderForm(apiMode: AppConfig['apiMode'], points: PointsInfo | null = n
 /** Dos boletos 3D de $80 con $5 de lentes, alimentos por $120 y $20 de cargo por servicio. */
 const quote = {
   id: 'q1', discountCents: 0, serviceFeeCents: 2000, extraFeeCents: 1000, extraFeeLabel: 'Lentes 3D', subtotalCents: 28000, totalCents: 31000,
-  promotion: null, promoCode: null, expiresAt: new Date(),
+  promotions: [], foodDiscountCents: 0, promotionsConflict: false, codes: [], cardLast4: null, expiresAt: new Date(),
   lines: [
     { kind: 'ticket', description: 'General', detail: 'Asiento F5', quantity: 1, unitCents: 8000, totalCents: 8000, seatId: 'a1', extraCents: 500 },
     { kind: 'ticket', description: 'General', detail: 'Asiento F6', quantity: 1, unitCents: 8000, totalCents: 8000, seatId: 'a2', extraCents: 500 },

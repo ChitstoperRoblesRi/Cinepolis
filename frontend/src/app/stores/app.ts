@@ -67,6 +67,8 @@ export interface AppState extends Derived {
   showSynopsis: (slug: string | null) => void
   /** Destaca un cine de la barra (solo sus funciones) o, si ya lo estaba, vuelve a mostrar todos los elegidos. */
   toggleFocus: (id: string) => void
+  /** Olvida los cines elegidos y el enfocado, y cierra el selector: como una visita nueva. */
+  resetSelection: () => void
 }
 
 function derive(complexes: Complex[], selectedIds: string[], focusedId: string | null = null): Derived {
@@ -173,6 +175,10 @@ export function createAppStore() {
       },
       closePicker() {
         set({ pickerOpen: false, pendingPath: null, pickerFilter: null })
+      },
+      resetSelection() {
+        set({ focusedComplexId: null, pickerOpen: false, pendingPath: null, pickerFilter: null })
+        persist([])
       },
       toggleFocus(id) {
         const focused = get().focusedComplexId === id ? null : id

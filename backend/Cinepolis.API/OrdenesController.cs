@@ -18,7 +18,8 @@ public sealed class CredencialReserva(IDataProtectionProvider provider)
 
 /// <summary>Expone las operaciones HTTP de ordenes.</summary>
 [ApiController, Route("api/v1/ordenes")]
-public sealed class OrdenesController(ServicioOrdenes ordenes, CredencialReserva reservas, IUnitOfWork unidad) : ControllerBase
+public sealed class OrdenesController(ServicioOrdenes ordenes, CredencialReserva reservas, IUnitOfWork unidad,
+    CredencialTarjeta tarjetas, OrdenCompraBuilder builder) : ControllerBase
 {
     private int? Socio => int.TryParse(User.FindFirst("sub")?.Value, out var id) ? id : null;
 
@@ -53,8 +54,49 @@ public sealed class OrdenesController(ServicioOrdenes ordenes, CredencialReserva
             }
             clave = id;
         }
-        try { return Ok(await ordenes.ComprarAsync(compra, () => compra.Asientos.Length == 0 ? string.Empty : reservas.Abrir(compra.TokenReserva!), Socio, token, clave)); }
+        TarjetaPromocion? tarjeta = null;
+        if (compra.TarjetaPromocion is string credencial)
+        {
+            try { tarjeta = tarjetas.Abrir(credencial); }
+            catch (CryptographicException) { return Problem(statusCode: 409, title: "Vuelve a validar tu tarjeta Mastercard: la validación venció."); }
+        }
+        try { return Ok(await ordenes.ComprarAsync(compra, () => compra.Asientos.Length == 0 ? string.Empty : reservas.Abrir(compra.TokenReserva!), Socio, token, clave, tarjeta)); }
         catch (CryptographicException) { return Problem(statusCode: 403, title: "La credencial de reserva es inválida o ya expiró."); }
+    }
+
+    /// <summary>
+    /// Promociones que se pueden aplicar a una compra (boletos y dulcería, o solo dulcería): las disponibles, las aplicadas con
+    /// su descuento y las bloqueadas con el motivo. Solo lee: la compra vuelve a calcular todo antes de cobrar.
+    /// </summary>
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [HttpPost("promociones")]
+    public async Task<ActionResult<CotizacionPromociones>> Promociones(SolicitudPromociones solicitud, CancellationToken token)
+    {
+        if (Request.Headers.ContainsKey("Authorization") && Socio is null) return Unauthorized();
+        TarjetaPromocion? tarjeta = null;
+        if (solicitud.TarjetaPromocion is string credencial)
+        {
+            try { tarjeta = tarjetas.Abrir(credencial); }
+            catch (CryptographicException) { tarjeta = null; }
+        }
+        return Ok(await unidad.EjecutarAsync(tx => PromocionesCompra.CotizarAsync(tx, solicitud, Socio, tarjeta, builder), token));
+    }
+
+    /// <summary>
+    /// Valida una tarjeta Mastercard para sus promociones (simulación: exige los 16 dígitos). Responde una credencial y la
+    /// terminación; el número no se guarda.
+    /// </summary>
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [HttpPost("tarjeta-promocion")]
+    public ActionResult<TarjetaValidada> ValidarTarjeta(SolicitudTarjeta solicitud)
+    {
+        if (ValidadorTarjeta.Error(solicitud.Numero) is string error)
+        {
+            ModelState.AddModelError("numero", error);
+            return ValidationProblem(ModelState);
+        }
+        var (credencial, ultimos) = tarjetas.Emitir(solicitud.Numero);
+        return Ok(new TarjetaValidada(credencial, ultimos, "Mastercard"));
     }
 
     /// <summary>Lista los folios de las compras del titular.</summary>
@@ -71,6 +113,9 @@ public sealed class OrdenesController(ServicioOrdenes ordenes, CredencialReserva
         return ticket is null ? NotFound() : Ok(ticket);
     }
 }
+
+public sealed record SolicitudTarjeta([System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(23)] string Numero);
+public sealed record TarjetaValidada(string Credencial, string Ultimos4, string Marca);
 
 public sealed record ConsultaEntregaVip(
     [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(100)] string FolioOrigen,

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Outlet, ScrollRestoration, useBlocker, useLocation, useMatches, useNavigation } from 'react-router'
 import AppHeader from '@/app/layout/AppHeader'
+import AccountDialog from '@/features/account/AccountDialog'
 import AppFooter from '@/app/layout/AppFooter'
 import FeedbackHost from '@/app/layout/FeedbackHost'
 import ComplexPicker from '@/app/layout/ComplexPicker'
@@ -82,6 +83,8 @@ export default function App() {
       {changingPage && <CineLoader variant="overlay" />}
       <ComplexPicker />
       <SynopsisDialog />
+      {/* También en la compra (sin encabezado): ahí se inicia sesión para ver los beneficios del Club. */}
+      <AccountDialog />
       <InactivityGuard />
       <FeedbackHost />
       <ScrollRestoration />

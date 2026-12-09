@@ -9,16 +9,14 @@ import FoodCatalog from '@/features/food/FoodCatalog'
 import OrderSummary from './OrderSummary'
 import PaymentForm, { type PaymentFormHandle } from './PaymentForm'
 import TicketTypePicker from './TicketTypePicker'
-import PromoCodeField from './PromoCodeField'
-import { promotionApplies } from './promotions'
+import PromotionsPanel from './PromotionsPanel'
 import ShowtimeTabs from './ShowtimeTabs'
 import { STEPS, seedCheckout, useCheckout, type Step } from './useCheckout'
 import { activeOrderStore, clearActiveOrder, currentOrder, keepItemsInCart } from './activeOrder'
 import { FOOD_SAME_DAY_NOTICE, sellsFoodFor } from './sameDay'
 import { confirmOpenScreening, needsOpenConfirm } from './orderGuard'
-import BaseSelect from '@/shared/ui/BaseSelect'
 import StateView from '@/shared/ui/StateView'
-import { useClubMembership, usePromotions, useScreening, useScreenings } from '@/app/queries'
+import { useClubMembership, useScreening, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { appStore, useAppStore } from '@/app/stores/app'
 import { confirmAction, toast } from '@/shared/feedback'
@@ -37,8 +35,6 @@ const CHANNEL_TEXT = {
   disconnected: 'Sin tiempo real: la disponibilidad se revisa periódicamente.'
 }
 
-
-const NO_COMPLEXES: string[] = []
 
 export default function CheckoutView() {
   const { screeningId = '' } = useParams()
@@ -63,8 +59,6 @@ export default function CheckoutView() {
   })
   const club = useClubMembership()
   const complexId = screening.data?.complexId ?? null
-  // Las promociones del cine de la función (las generales y las de ese cine).
-  const promotions = usePromotions(complexId ? [complexId] : NO_COMPLEXES)
   const [foodCategory, setFoodCategory] = useState('todas')
 
   const checkout = useCheckout(screeningId, complexId)
@@ -119,27 +113,25 @@ export default function CheckoutView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  /** Solo las promociones que pueden aplicar al día, formato y horario de esta función. */
   const timeZone = useAppStore(app => screening.data ? app.complexById(screening.data.complexId)?.timeZone : undefined)
-  const eligiblePromotions = useMemo(() => {
-    const current = screening.data
-    if (!current) return []
-    return (promotions.data ?? []).filter(item => promotionApplies(item, current, timeZone))
-  }, [screening.data, promotions.data, timeZone])
-  const promotionOptions = [
-    { value: '', label: 'Sin promoción' },
-    ...eligiblePromotions.map(item => ({ value: item.id, label: item.title, hint: item.description }))
-  ]
-  // Una promoción recuperada de la sesión que ya no se ofrece no debe quedar elegida sin verse.
-  const hasScreening = Boolean(screening.data)
-  const hasPromotions = Boolean(promotions.data)
+  // Al iniciar o cerrar sesión del Club cambian las promociones (las de socios): se vuelve a cotizar.
+  const requote = checkout.requote
+  const previousEmail = useRef(email)
   useEffect(() => {
-    if (!hasScreening || !hasPromotions || !state.promotionId) return
-    if (!eligiblePromotions.some(item => item.id === state.promotionId)) set({ promotionId: null })
-  }, [eligiblePromotions, hasScreening, hasPromotions, state.promotionId, state.restored, set])
+    if (previousEmail.current === email) return
+    previousEmail.current = email
+    if (checkout.store.getState().hold) void requote()
+  }, [email, requote, checkout.store])
 
   const layout = seatMap.layout.data
   const seatLabel = (id: string) => layout?.rows.flatMap(row => row.cells).find(cell => cell?.id === id)?.label ?? id
+  // Promoción que tomó cada asiento: su tipo de boleto ya no se cambia mientras la promoción siga elegida.
+  const promotionOfSeat = (id: string) => state.quote?.promotions.find(item => item.status === 'applied' && item.seatIds.includes(id))?.title ?? null
+  const promotionsPanel = (
+    <PromotionsPanel quote={state.quote} mode="tickets" signedIn={Boolean(email)} seatLabel={seatLabel} seatCount={state.hold?.seatIds.length ?? 0}
+      picks={state.promotions} onPicks={promotions => set({ promotions })} codes={state.codes} onCodes={codes => set({ codes })}
+      card={state.card} onCard={card => set({ card })} />
+  )
 
   // Si alguien más aparta un asiento que aquí solo estaba marcado, se quita de la selección y se avisa.
   const snapshot = seatMap.snapshot
@@ -308,11 +300,13 @@ export default function CheckoutView() {
         return { id, label: seatLabel(id), typeName: price?.name ?? 'General', priceCents: price?.priceCents ?? 0 }
       }),
       items: state.items, serviceFeeCents: prices.data[0]?.serviceFeeCents ?? 0,
-      extraFeeCents: prices.data[0]?.extraFeeCents ?? 0, extraFeeLabel: prices.data[0]?.extraFeeLabel ?? null, step: state.step
+      extraFeeCents: prices.data[0]?.extraFeeCents ?? 0, extraFeeLabel: prices.data[0]?.extraFeeLabel ?? null, step: state.step,
+      promotions: (state.quote?.promotions ?? []).filter(item => item.status === 'applied' && item.discountCents > 0)
+        .map(item => ({ id: item.id, title: item.title, quantity: item.quantity, discountCents: item.discountCents }))
     })
     // `seatLabel` depende del plano, que ya está en `layout`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.restored, state.hold, state.selected, state.types, state.items, state.step, data, movie.data, prices.data, layout, complexName, screeningId])
+  }, [state.restored, state.hold, state.selected, state.types, state.items, state.step, state.quote, data, movie.data, prices.data, layout, complexName, screeningId])
   const nextButton = (className: string) => (
     <button type="button" className={className} disabled={nextDisabled} onClick={() => void next()}>
       {state.busy ? 'Procesando…' : nextLabel}
@@ -377,26 +371,18 @@ export default function CheckoutView() {
                   : state.step === 'tickets'
                     ? (
                       <div className={styles.panel}>
-                        <h1>Tipos de boleto</h1>
-                        <p className="muted">Todos tus boletos empiezan como <strong>General</strong>. Si alguno es para otra persona, cambia su tipo aquí.</p>
+                        <h1>Selecciona tus boletos</h1>
+                        {promotionsPanel}
+                        <h2 className={styles.subhead}>Boletos</h2>
+                        <p className="muted">Todos tus boletos empiezan como <strong>General</strong>. Si alguno es para otra persona, cambia su tipo aquí. Las promociones usan los primeros asientos que elegiste.</p>
                         <StateView loading={prices.isPending} error={prices.error} skeleton="rows" onRetry={() => void prices.refetch()}>
                           <div className={styles.ticketRows}>
                             {(state.hold?.seatIds ?? []).map(seatId => (
                               <TicketTypePicker key={seatId} value={state.types[seatId] ?? ''} onChange={value => set({ types: { ...checkout.store.getState().types, [seatId]: value } })}
-                                seatLabel={seatLabel(seatId)} prices={prices.data ?? []} />
+                                seatLabel={seatLabel(seatId)} prices={prices.data ?? []} promotion={promotionOfSeat(seatId)} />
                             ))}
                           </div>
                         </StateView>
-                        {eligiblePromotions.length > 0
-                          ? (
-                            <div className={styles.promotion}>
-                              <BaseSelect value={state.promotionId ?? ''} onChange={value => set({ promotionId: value || null })} label="Promoción para esta función" options={promotionOptions} />
-                              <p className={`muted ${styles.small}`}>Solo se aplica una promoción por compra.</p>
-                            </div>
-                          )
-                          : promotions.data
-                            ? <p className={`muted ${styles.small}`}>No hay promociones para esta función.</p>
-                            : promotions.error && <p className={`muted ${styles.small}`}>No pudimos consultar las promociones. Puedes continuar sin ellas.</p>}
                       </div>
                     )
                     : state.step === 'food'
@@ -405,14 +391,13 @@ export default function CheckoutView() {
                           <h1>¿Quieres algo de la dulcería?</h1>
                           <p className="muted">El mismo menú de la Dulcería. Se entrega con tus boletos y lo recoges con el código QR de tu compra. Es opcional; lo que agregues aparece en tu resumen, donde puedes editarlo.</p>
                           {/* Los alimentos de la compra se entregan antes de la función: no hay nada que elegir. */}
-                          <PromoCodeField code={state.promoCode} result={state.quote?.promoCode ?? null}
-                            onApply={code => set({ promoCode: code })} onRemove={() => set({ promoCode: null })} />
                           <FoodCatalog category={foodCategory} onCategory={setFoodCategory} complexId={complexId} onAdd={addItem} />
                         </div>
                       )
                       : (
                         <div className={styles.panel}>
                           <h1>Revisa y paga</h1>
+                          {promotionsPanel}
                           <PaymentForm ref={paymentForm} initialEmail={email}
                             points={club.data && state.quote ? { balanceCents: club.data.pointsBalanceCents, quote: state.quote } : null} />
                         </div>

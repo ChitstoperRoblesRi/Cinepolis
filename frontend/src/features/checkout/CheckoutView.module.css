@@ -1,7 +1,7 @@
 .checkout { min-height: 100dvh; }
 /* Barra de la compra: blanca con borde, como el encabezado. */
 .top { position: sticky; top: 0; z-index: 40; height: var(--header-height); padding: 0 var(--page-gutter); display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-.back { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); font: 500 14px var(--font-title); }
+.back { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); font: 500 14px var(--font-title); text-decoration: none; }
 .back:hover { color: var(--blue); }
 .brand { margin-inline: auto; text-decoration: none; }
 .layout { padding-block: 24px 64px; display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 24vw, 380px); gap: 32px; align-items: start; }
@@ -22,8 +22,7 @@
 .live.connected { color: var(--success); }
 .live.reconnecting, .live.disconnected { color: var(--warning); }
 .ticket-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.promotion { display: grid; gap: 6px; }
-.small { font-size: 13px; }
+.subhead { margin: 0 0 4px; font: 700 17px var(--font-title); }
 .added { padding: 14px 16px; display: grid; gap: 6px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface-soft); }
 .added h2 { font: 600 15px var(--font-title); }
 .added .lines li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-color: var(--line-strong); }

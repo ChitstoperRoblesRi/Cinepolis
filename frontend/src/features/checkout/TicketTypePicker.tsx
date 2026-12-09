@@ -1,6 +1,9 @@
-/** Tipo de boleto de un asiento: todas las opciones y sus precios a la vista. */
+/**
+ * Tipo de boleto de un asiento: todas las opciones y sus precios a la vista. Un asiento que tomó una promoción la muestra
+ * en su lugar: su tipo se cambia quitando la promoción.
+ */
 import { useId } from 'react'
-import { Check } from 'lucide-react'
+import { Check, TicketPercent } from 'lucide-react'
 import type { TicketPrice } from '@/domain/models'
 import { formatMoney } from '@/shared/lib/money'
 import { cx } from '@/shared/lib/cx'
@@ -11,11 +14,22 @@ interface Props {
   prices: TicketPrice[]
   value: string
   onChange: (value: string) => void
+  /** Promoción que usa este asiento. */
+  promotion?: string | null
 }
 
-export default function TicketTypePicker({ seatLabel, prices, value, onChange }: Props) {
+export default function TicketTypePicker({ seatLabel, prices, value, onChange, promotion }: Props) {
   const uid = useId()
   const current = prices.find(price => price.ticketTypeId === value)
+  if (promotion) return (
+    <div className={styles.seatTicket}>
+      <p className={styles.head}>
+        <strong>Asiento {seatLabel}</strong>
+        <span className={styles.promo}><TicketPercent size={14} aria-hidden="true" /> {promotion}</span>
+      </p>
+      <p className={styles.promoNote}>Este asiento usa la promoción. Para cambiar su tipo de boleto, quita la promoción.</p>
+    </div>
+  )
   return (
     <fieldset className={styles.seatTicket}>
       <legend className="visually-hidden">Tipo de boleto del asiento {seatLabel}</legend>

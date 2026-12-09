@@ -29,3 +29,5 @@
 .option.off { border-style: dashed; background: var(--surface-soft); color: var(--muted); cursor: not-allowed; }
 .off small { color: var(--muted); }
 @media (max-width: 640px) { .options { grid-template-columns: minmax(0, 1fr); } }
+.head .promo { display: inline-flex; align-items: center; gap: 6px; border-color: var(--blue); background: var(--accent-soft); }
+.promo-note { margin: 0; color: var(--muted); font-size: 13px; }

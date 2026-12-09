@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ServicesContext } from '@/app/services'
 import { appStore } from '@/app/stores/app'
 import { cartStore } from '@/app/stores/cart'
@@ -17,9 +18,11 @@ function setup() {
   }
   const account = { signOut: vi.fn(() => Promise.resolve({ kind: 'guest', email: null, displayName: null, csrfToken: null })) }
   render(
-    <ServicesContext value={{ checkout, account } as unknown as Services}>
-      <MemoryRouter><InactivityGuard /></MemoryRouter>
-    </ServicesContext>
+    <QueryClientProvider client={new QueryClient()}>
+      <ServicesContext value={{ checkout, account } as unknown as Services}>
+        <MemoryRouter><InactivityGuard /></MemoryRouter>
+      </ServicesContext>
+    </QueryClientProvider>
   )
   return { checkout, account }
 }
@@ -73,7 +76,7 @@ describe('vencimiento por inactividad', () => {
     expect(screen.getByText('¿Sigues ahí?')).toBeTruthy()
     advance(COUNTDOWN_MS)
     expect(cartStore.getState().lines).toHaveLength(0)
-    expect(screen.getByText('Tu sesión terminó')).toBeTruthy()
+    expect(screen.getByText('Empecemos de nuevo')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Ir a la página principal' })).toBeTruthy()
   })
 
@@ -118,13 +121,27 @@ describe('vencimiento por inactividad', () => {
     }
   })
 
-  it('al terminar cierra la sesión del Club', async () => {
+  it('al terminar empieza de cero (cines, carrito y compras en curso) sin cerrar la sesión del Club', async () => {
     const { account } = setup()
-    act(() => appStore.getState().setSession({ kind: 'customer', email: 'ana@example.com', displayName: 'Ana', csrfToken: null }))
+    act(() => {
+      appStore.getState().setSession({ kind: 'customer', email: 'ana@example.com', displayName: 'Ana', csrfToken: null })
+      appStore.getState().setComplexes([{ id: '3', slug: 'andamar', name: 'Andamar', city: 'Veracruz', kind: 'traditional', address: '', timeZone: 'America/Mexico_City', formats: [] }],
+        { maxSeatsPerPurchase: 10, scheduleDays: 14, cancelMinutesBefore: 60 })
+      appStore.getState().selectComplexes(['3'])
+      cartStore.getState().add('3', line)
+    })
+    expect(appStore.getState().selectedComplexIds).toEqual(['3'])
+    sessionStorage.setItem('cp-checkout-s1', '{}')
+    sessionStorage.setItem('cp-reloaded', '1')
     advance(IDLE_MS + COUNTDOWN_MS + 1000)
     await act(async () => { await Promise.resolve() })
-    expect(account.signOut).toHaveBeenCalled()
-    expect(appStore.getState().session.kind).toBe('guest')
+    expect(account.signOut).not.toHaveBeenCalled()
+    expect(appStore.getState().session.kind).toBe('customer')
+    expect(appStore.getState().selectedComplexIds).toEqual([])
+    expect(cartStore.getState().lines).toHaveLength(0)
+    expect(sessionStorage.getItem('cp-checkout-s1')).toBeNull()
+    // Lo que no es de la compra se conserva.
+    expect(sessionStorage.getItem('cp-reloaded')).toBe('1')
   })
 
   it('con boletos renueva el apartado mientras el cliente sigue activo', () => {

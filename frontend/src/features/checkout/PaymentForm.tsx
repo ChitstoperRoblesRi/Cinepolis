@@ -32,10 +32,13 @@ interface PointsTicket { seatId: string; label: string; cents: number }
 
 /** Lo que se puede pagar con puntos según la cotización. */
 export function pointsOptions(quote: Quote): { tickets: PointsTicket[]; foodCents: number } {
-  const tickets = quote.lines.flatMap(line => line.kind === 'ticket' && line.seatId
-    ? [{ seatId: line.seatId, label: `${line.description} · ${line.detail}`, cents: line.totalCents + (line.extraCents ?? 0) }]
-    : [])
-  const foodCents = quote.lines.filter(line => line.kind === 'product').reduce((sum, line) => sum + line.totalCents, 0)
+  // Primero las promociones: cada boleto vale su precio con descuento y uno gratis por promoción no se paga con puntos.
+  const tickets = quote.lines.flatMap(line => {
+    const discount = line.discountCents ?? 0
+    if (line.kind !== 'ticket' || !line.seatId || (line.totalCents > 0 && discount >= line.totalCents)) return []
+    return [{ seatId: line.seatId, label: `${line.description} · ${line.detail}`, cents: line.totalCents - discount + (line.extraCents ?? 0) }]
+  })
+  const foodCents = Math.max(0, quote.lines.filter(line => line.kind === 'product').reduce((sum, line) => sum + line.totalCents, 0) - quote.foodDiscountCents)
   return { tickets, foodCents }
 }
 

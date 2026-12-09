@@ -45,6 +45,8 @@ export interface ActiveOrder {
   /** Cargo adicional por boleto (lentes 3D) y su concepto. Las compras guardadas antes no lo tienen. */
   extraFeeCents?: Cents
   extraFeeLabel?: string | null
+  /** Promociones aplicadas en la última cotización, con su descuento. */
+  promotions?: { id: string; title: string; quantity: number; discountCents: Cents }[]
   step: Step
 }
 
@@ -139,6 +141,7 @@ export async function verifyActiveOrder(checkout: Pick<CheckoutPort, 'getHold'>)
 
 /** Total estimado para mostrar en el carrito: boletos, alimentos y cargos por boleto (servicio y lentes), sin promociones. */
 export function orderEstimate(order: ActiveOrder): Cents {
-  return order.seats.reduce((sum, seat) => sum + seat.priceCents + order.serviceFeeCents + (order.extraFeeCents ?? 0), 0) +
-    order.items.reduce((sum, line) => sum + line.estimateCents * line.quantity, 0)
+  return Math.max(0, order.seats.reduce((sum, seat) => sum + seat.priceCents + order.serviceFeeCents + (order.extraFeeCents ?? 0), 0) +
+    order.items.reduce((sum, line) => sum + line.estimateCents * line.quantity, 0) -
+    (order.promotions ?? []).reduce((sum, item) => sum + item.discountCents, 0))
 }

@@ -86,6 +86,64 @@ export interface PromocionDto {
   /** Nombre del nivel del Club al que está dirigida; null si es para todos. */
   nivelClub: string | null
   aplicaTodos: boolean
+  /** Falso: solo en taquilla. Las API anteriores no lo envían. */
+  aplicaEnLinea?: boolean
+  requiereFolio?: boolean
+}
+
+export interface PromocionElegida {
+  promocionId: number
+  cantidad: number
+}
+
+/** `POST /ordenes/promociones`: los asientos van en el orden en que se eligieron. */
+export interface SolicitudPromociones {
+  funcionId: number | null
+  complejoId: number | null
+  asientos: BoletoCompra[]
+  productos: ProductoCompra[]
+  promociones: PromocionElegida[]
+  folios: string[]
+  tarjetaPromocion: string | null
+}
+
+export interface PromocionEvaluada {
+  promocionId: number
+  nombre: string
+  tipo: string
+  descripcion: string | null
+  restricciones: string | null
+  nivelClub: string | null
+  aplicaA: string
+  beneficio: string | null
+  valor: number | null
+  requiereFolio: boolean
+  requiereTarjeta: boolean
+  porUso: number
+  cantidad: number
+  maximo: number
+  disponibles: number | null
+  estado: 'disponible' | 'aplicada' | 'bloqueada'
+  motivo: string | null
+  descuento: number
+  asientos: number[]
+  folioId: number | null
+}
+
+export interface CotizacionPromociones {
+  promociones: PromocionEvaluada[]
+  descuento: number
+  descuentoDulceria: number
+  descuentoAsientos: { asientoId: number; descuento: number }[]
+  incompatibles: boolean
+  folios: { codigo: string; valido: boolean; motivo: string | null; promocionId: number | null }[]
+  tarjeta: string | null
+}
+
+export interface TarjetaValidada {
+  credencial: string
+  ultimos4: string
+  marca: string
 }
 
 export interface DetallePeliculaDto {
@@ -249,6 +307,9 @@ export interface Checkout {
   asientos: BoletoCompra[]
   productos: ProductoCompra[]
   pago: PagoCompra
+  promociones?: PromocionElegida[]
+  folios?: string[]
+  tarjetaPromocion?: string | null
 }
 
 export interface BoletoTicket {
@@ -283,6 +344,7 @@ export interface CabeceraTicket {
   cargoServicio: number
   importeTotal: number
   cargoExtraTotal?: number
+  descuentoTotal?: number
 }
 
 export interface Ticket {
@@ -294,6 +356,7 @@ export interface Ticket {
   puntosCanjeados?: number
   boletos: BoletoTicket[]
   productos: ProductoTicket[]
+  promociones?: { promocionId: number; nombre: string; cantidad: number; descuento: number }[]
 }
 
 export interface CiudadDto {

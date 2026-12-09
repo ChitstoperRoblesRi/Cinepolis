@@ -2,10 +2,11 @@
  * Vencimiento por inactividad, en todo el sitio, como en cinepolis.com:
  * - Cuenta el tiempo sin ninguna interacción (mouse, teclado, toque, rueda o desplazamiento). No se ve en pantalla.
  * - Tras `IDLE_MS` sin actividad aparece una ventana al centro con la cuenta regresiva de `COUNTDOWN_MS` hasta que
- *   se cierre la sesión (en total, unos 10 minutos). Es modal: no se cierra con Esc ni con clic fuera; solo
+ *   que la visita empiece de nuevo (en total, unos 10 minutos). Es modal: no se cierra con Esc ni con clic fuera; solo
  *   «Continuar» la reinicia. Vuelve a salir si el cliente se vuelve a quedar inactivo.
- * - Al llegar a cero se liberan los asientos, se vacía el carrito, se cierra la sesión del Club (si había) y se avisa
- *   que la sesión terminó, con un botón a la página principal.
+ * - Al llegar a cero todo vuelve a empezar desde cero (`freshStart`): se liberan los asientos, se vacía el carrito y se
+ *   olvidan las compras en curso, los cines elegidos y lo consultado. La sesión del Club NO se cierra. Se avisa con un
+ *   botón a la página principal.
  * Mientras haya boletos, el apartado se renueva cada minuto en el servidor (también durante la cuenta regresiva).
  *
  * Para que no falle (antes a veces no salía y a veces salía con el cliente activo):
@@ -17,13 +18,13 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { Clock } from 'lucide-react'
 import BaseDialog from '@/shared/ui/BaseDialog'
 import { useServices } from '@/app/services'
-import { appStore } from '@/app/stores/app'
-import { cartStore, useCartStore } from '@/app/stores/cart'
+import { useCartStore } from '@/app/stores/cart'
+import { freshStart } from '@/app/freshStart'
 import { activeOrderStore, currentOrder, useActiveOrder, verifyActiveOrder } from '@/features/checkout/activeOrder'
-import { cancelOrder } from '@/features/checkout/orderGuard'
 import { toApiError } from '@/shared/lib/errors'
 import styles from './InactivityGuard.module.css'
 
@@ -66,7 +67,8 @@ function busyElsewhere(): boolean {
 }
 
 export default function InactivityGuard() {
-  const { checkout, account } = useServices()
+  const { checkout } = useServices()
+  const queryClient = useQueryClient()
   const navigate = useNavigate()
   const order = useActiveOrder()
   const hasFood = useCartStore(state => state.lines.length > 0)
@@ -162,16 +164,11 @@ export default function InactivityGuard() {
     if (phase === 'warning' && remaining <= 0) setPhase('expired')
   }, [phase, idleFor, remaining])
 
-  // Al terminar la sesión se cancela la compra y se cierra la sesión del Club.
+  // Al terminar, la visita empieza de cero; el socio sigue con su sesión del Club.
   useEffect(() => {
     if (phase !== 'expired') return
-    const current = currentOrder()
-    if (current) void cancelOrder(checkout, current)
-    else cartStore.getState().clear()
-    if (appStore.getState().session.kind === 'customer') {
-      void account.signOut().then(session => appStore.getState().setSession(session)).catch(() => undefined)
-    }
-  }, [phase, checkout, account])
+    void freshStart(checkout, queryClient)
+  }, [phase, checkout, queryClient])
 
   function keepGoing() {
     lastActivity.current = Date.now()
@@ -196,16 +193,16 @@ export default function InactivityGuard() {
           <div className={styles.warning}>
             <Clock size={34} aria-hidden="true" className={styles.icon} />
             <strong>¿Sigues ahí?</strong>
-            <p>Por inactividad, tu sesión se cerrará en</p>
+            <p>Por inactividad, tu visita empezará de nuevo en</p>
             <p className={styles.time} role="timer">{clock(remaining)}</p>
             {buying && <p className="muted">Liberaremos tus asientos y vaciaremos tu carrito.</p>}
           </div>
         )}
       </BaseDialog>
-      <BaseDialog open={phase === 'expired'} label="Tu sesión terminó" size="small" hideClose closeOnBackdrop={false} onClose={goHome}
-        header={<h2>Tu sesión terminó</h2>}
+      <BaseDialog open={phase === 'expired'} label="Empecemos de nuevo" size="small" hideClose closeOnBackdrop={false} onClose={goHome}
+        header={<h2>Empecemos de nuevo</h2>}
         footer={<button type="button" className="btn btn-primary btn-block" onClick={goHome}>Ir a la página principal</button>}>
-        <p>Pasó demasiado tiempo sin actividad, así que cerramos tu sesión. Si tenías una compra en curso, liberamos tus asientos y vaciamos el carrito.</p>
+        <p>Pasó demasiado tiempo sin actividad, así que reiniciamos tu visita: liberamos tus asientos, vaciamos el carrito y olvidamos los cines que elegiste. Si iniciaste sesión en el Club, sigue abierta.</p>
       </BaseDialog>
     </>
   )
