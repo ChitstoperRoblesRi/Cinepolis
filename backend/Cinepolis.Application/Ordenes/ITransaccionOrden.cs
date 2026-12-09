@@ -5,7 +5,7 @@ public sealed record DisponibilidadCompra(IReadOnlyList<int> Bloqueados, IReadOn
 /// <summary>Línea solicitada junto con su presentación vigente en el complejo.</summary>
 public sealed record SeleccionCatalogo(ProductoCompra Linea, ProductoDto Producto);
 /// <summary>Saldo y condiciones de la cuenta bloqueada para la venta.</summary>
-public sealed record SaldoClub(string NumeroTarjeta, int Saldo, decimal Porcentaje, bool Vigente);
+public sealed record SaldoClub(string NumeroTarjeta, int Saldo, decimal Porcentaje, bool Vigente, string Nombre, string Correo);
 public sealed record ButacaEntregaVip(int FuncionId, int AsientoId, string Fila, int Columna);
 public sealed record OpcionesEntregaVip(bool Habilitada, IReadOnlyList<ButacaEntregaVip> Butacas);
 

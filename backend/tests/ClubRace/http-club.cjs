@@ -12,7 +12,7 @@ async function main(){
     async function checkout(codigo,seats,productos,total,status){
       for(const seat of seats) assert.equal(await hub.invoke('SeleccionarAsiento',1,seat),true);
       const body={beneficioClub:codigo,funcionId:1,tokenReserva:await hub.invoke('ObtenerTokenReserva'),
-        asientos:seats.map(asientoId=>({asientoId,tipoBoletoId:1})),productos,pago:{formaPago:'Tarjeta',totalEsperado:total}};
+        asientos:seats.map(asientoId=>({asientoId,tipoBoletoId:1})),productos,pago:{formaPago:'Tarjeta',totalEsperado:total,aceptaTerminos:true}};
       const response=await fetch(base+'/api/v1/ordenes/checkout',{method:'POST',
         headers:{Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify(body)});
       const raw=await response.text();

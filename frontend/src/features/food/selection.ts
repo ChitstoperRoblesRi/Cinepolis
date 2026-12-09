@@ -59,8 +59,9 @@ export function maxFor(product: Product, rule: ModifierRule, choices: Choices): 
 
 /** Quita lo que sobra cuando un cambio (por ejemplo de tamaño) baja el máximo de otra regla. */
 export function fitChoices(product: Product, choices: Choices): Choices {
-  const current = Object.fromEntries(product.rules.map(rule => [rule.id, (choices[rule.id] ?? [])
-    .filter(id => rule.options.some(option => option.id === id && option.available))]))
+  const current = Object.fromEntries(product.rules.map(rule => [rule.id, rule.fixedSelection
+    ? rule.options.filter(option => option.available && option.isDefault).map(option => option.id)
+    : (choices[rule.id] ?? []).filter(id => rule.options.some(option => option.id === id && option.available))]))
   return Object.fromEntries(product.rules.map(rule => [rule.id, current[rule.id]!.slice(0, maxFor(product, rule, current))]))
 }
 

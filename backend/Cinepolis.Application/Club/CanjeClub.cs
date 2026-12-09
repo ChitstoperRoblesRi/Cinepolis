@@ -20,6 +20,10 @@ public sealed class CanjeClub(int promocionMartesId, IReadOnlyList<OfertaMartes>
     int promocionLunesId = 0, IReadOnlyList<OfertaLunes>? lunes = null, IReadOnlyList<OfertaBoletoClub>? especiales = null,
     IReadOnlyList<int>? promocionesConVisita = null)
 {
+    public bool EsPromocionConfigurada(int promocionId) => promocionId > 0 &&
+        (promocionId == promocionMartesId || promocionId == promocionLunesId ||
+            especiales?.Any(oferta => oferta.PromocionId == promocionId) == true);
+
     public async Task<IReadOnlyList<CupoClub>> ConsultarAsync(ITransaccionOrden tx, int socioId, int funcionId)
     {
         var martes = promocionMartesId > 0 && ofertas.Count(o => o.FuncionId == funcionId) == 1

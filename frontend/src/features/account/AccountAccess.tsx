@@ -42,10 +42,13 @@ export default function AccountAccess({ initial = 'welcome', onDone }: { initial
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [wait, setWait] = useState(0)
+  const [waitEmail, setWaitEmail] = useState('')
   /** El correo del alta ya es socio: se ofrece entrar con el mismo código. */
   const [member, setMember] = useState(false)
   const [person, setPerson] = useState({ firstName: '', lastName: '', birthDate: '', gender: null as Gender | null, postalCode: '', phone: '', cardNumber: '' })
   const today = dateInZone(new Date())
+  const requestedEmail = email.trim()
+  const codeWait = requestedEmail.toLowerCase() === waitEmail ? wait : 0
 
   useEffect(() => {
     if (wait <= 0) return
@@ -62,17 +65,28 @@ export default function AccountAccess({ initial = 'welcome', onDone }: { initial
 
   async function sendCode(event?: FormEvent) {
     event?.preventDefault()
-    if (!EMAIL.test(email.trim())) { setError('Escribe un correo electrónico válido.'); return }
+    if (busy || codeWait > 0) return
+    if (!EMAIL.test(requestedEmail)) { setError('Escribe un correo electrónico válido.'); return }
     setBusy(true)
     setError('')
     try {
-      const result = await account.requestCode(email.trim())
+      const result = await account.requestCode(requestedEmail)
       setDevCode(result.devCode)
+      setWaitEmail(requestedEmail.toLowerCase())
       setWait(result.resendAfterSeconds || RESEND_SECONDS)
       setCode('')
       setStep('code')
     } catch (failure) {
-      setError(errorMessage(toApiError(failure)))
+      const apiError = toApiError(failure)
+      if (apiError.status === 429) {
+        setWaitEmail(requestedEmail.toLowerCase())
+        setWait(Math.ceil(apiError.retryAfterSeconds ?? RESEND_SECONDS))
+        setError('Alcanzaste el límite de solicitudes de código. Espera el tiempo indicado para volver a intentarlo.')
+      } else if (apiError.status === 503) {
+        setError('El envío del código por correo no está disponible por el momento. Inténtalo más tarde.')
+      } else {
+        setError(errorMessage(apiError))
+      }
     } finally {
       setBusy(false)
     }
@@ -147,7 +161,6 @@ export default function AccountAccess({ initial = 'welcome', onDone }: { initial
       email: email.trim(), code: code.trim(), firstName: person.firstName.trim(), lastName: person.lastName.trim(), birthDate: person.birthDate,
       ...(person.gender ? { gender: person.gender } : {}), postalCode: person.postalCode.trim(), phone
     }), '¡Bienvenido al Club! Tu tarjeta digital está lista.', () => {
-      // Mientras el backend no guarde estos datos, se conservan en este navegador para mostrarlos en Mi cuenta.
       updateMemberData(email.trim(), () => ({ extras: { gender: person.gender, postalCode: person.postalCode.trim(), phone } }))
     })
   }
@@ -197,10 +210,12 @@ export default function AccountAccess({ initial = 'welcome', onDone }: { initial
           <p className="muted">Te enviaremos un código de 6 dígitos a tu correo. No necesitas contraseña.</p>
           <label className="field">
             <span>Correo electrónico *</span>
-            <input value={email} onChange={event => setEmail(event.target.value)} className="input" type="email" autoComplete="email" inputMode="email" required aria-invalid={Boolean(error)} autoFocus />
+            <input value={email} onChange={event => setEmail(event.target.value)} className="input" type="email" autoComplete="email" inputMode="email" required aria-invalid={Boolean(error)} disabled={busy} autoFocus />
           </label>
           {errorText}
-          <button type="submit" className="btn btn-primary btn-block" disabled={busy}><Mail size={18} /> {busy ? 'Enviando…' : 'Enviar código'}</button>
+          <button type="submit" className="btn btn-primary btn-block" disabled={busy || codeWait > 0}>
+            <Mail size={18} /> {busy ? 'Enviando…' : codeWait > 0 ? `Enviar código en ${codeWait} s` : 'Enviar código'}
+          </button>
         </form>
       )}
 
@@ -223,8 +238,8 @@ export default function AccountAccess({ initial = 'welcome', onDone }: { initial
                 {busy ? 'Verificando…' : view === 'login' ? 'Entrar' : 'Continuar'}
               </button>
             )}
-          <button type="button" className={styles.linkButton} disabled={busy || wait > 0} onClick={() => void sendCode()}>
-            {wait > 0 ? `Reenviar código en ${wait} s` : 'Reenviar código'}
+          <button type="button" className={styles.linkButton} disabled={busy || codeWait > 0} onClick={() => void sendCode()}>
+            {codeWait > 0 ? `Reenviar código en ${codeWait} s` : 'Reenviar código'}
           </button>
           {view === 'login' && <p className={styles.small}>¿Aún no eres socio? <button type="button" className={styles.inline} onClick={() => go('register')}>Crea tu cuenta</button></p>}
         </form>

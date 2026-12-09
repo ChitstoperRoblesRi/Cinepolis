@@ -2,6 +2,10 @@ alter table cuenta_club add column fecha_registro date default current_date-30,
     add column fecha_nacimiento date default (current_date-interval '25 years');
 update cuenta_club set semestre_actual=concat(extract(year from current_date),'-',case when extract(month from current_date)<=6 then 1 else 2 end),
     visitas_semestre_actual=16,nivel_id=2 where socio_id=1;
+with previas as (
+    insert into venta(socio_id,fecha_venta) select 1, current_date-i from generate_series(1,16) i returning venta_id
+)
+insert into detalle_puntos select venta_id,1,1,'acumulacion' from previas;
 insert into promocion values(2,'combo',current_date,current_date,null,true),(3,'2x1',current_date,current_date,null,true),
     (4,'2x1',current_date,current_date,null,true),(5,'precio_especial',current_date,current_date,null,true);
 insert into producto_dulceria values(3,'Combo QA dos refrescos Jumbo y palomitas mantequilla',1,'simple',null,null,'QA-COMBO');

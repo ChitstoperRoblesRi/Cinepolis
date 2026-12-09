@@ -16,7 +16,7 @@ import { useAppStore } from '@/app/stores/app'
 import { useMemberData } from '@/features/account/memberData'
 import { toast } from '@/shared/feedback'
 import { normalizeText } from '@/shared/lib/text'
-import { inCategories, isComboProduct } from './selection'
+import { inCategories } from './selection'
 import { classicMenu } from './browse'
 import type { CartLine } from '@/app/stores/cart'
 import type { Product } from '@/domain/models'
@@ -79,28 +79,23 @@ export default function FoodCatalog({ complexId, browseComplexIds = NONE, onNeed
     else setCustomizing(product)
   }
 
-  const available = (products.data ?? []).filter(product =>
-    (product.available || inCategories(product.category, ['clásicos']) ||
-      (product.structure === 'combo' && !isComboProduct(product)) ||
-      (complexId === '6' && ['combo micha', 'maxicombo micha mix'].includes(normalizeText(product.name)) &&
-        !products.data?.some(other => other.available && normalizeText(other.name) === normalizeText(product.name)))) &&
-    !inCategories(product.category, excludeCategories))
+  const listed = (products.data ?? []).filter(product => !inCategories(product.category, excludeCategories))
   const seen = new Map<string, { label: string; count: number }>()
-  for (const product of available) {
+  for (const product of listed) {
     const entry = seen.get(product.category.code) ?? { label: product.category.name, count: 0 }
     entry.count++
     seen.set(product.category.code, entry)
   }
-  const favoriteCount = available.filter(product => favoriteIds.has(product.id)).length
+  const favoriteCount = listed.filter(product => favoriteIds.has(product.id)).length
   const categories = [
-    { value: 'todas', label: 'Todo', count: available.length },
+    { value: 'todas', label: 'Todo', count: listed.length },
     ...(favoriteCount ? [{ value: FAVORITES, label: 'Favoritos', count: favoriteCount }] : []),
     ...[...seen].map(([value, { label, count }]) => ({ value, label, count }))
   ]
   // Si se quita el último favorito con su categoría abierta, se vuelve a «Todo».
   const current = category === FAVORITES && !favoriteCount ? 'todas' : category
   const query = normalizeText(term)
-  const shown = available.filter(product =>
+  const shown = listed.filter(product =>
     (current === 'todas' || (current === FAVORITES ? favoriteIds.has(product.id) : product.category.code === current)) &&
     (!query || normalizeText(`${product.name} ${product.description}`).includes(query)))
 

@@ -154,12 +154,10 @@ export function toUpcomingMovie(dto: D.ProximoEstrenoDto): Movie {
 /** Tipos de `promocion.tipo_promocion` como se muestran; un tipo nuevo se muestra con su nombre. */
 const PROMOTION_TYPES: Record<string, string> = { '2x1': '2×1', combo: 'Combo', precio_especial: 'Precio especial', descuento: 'Descuento' }
 
-/**
- * Promoción de la base. Es informativa (`appliesOnline: false`): la API aún no aplica promociones al cobro, así que la
- * compra no la ofrece.
- */
+/** Entrada editorial del catálogo de promociones. El checkout resuelve la elegibilidad por separado. */
 export function toPromotion(dto: D.PromocionDto): Promotion {
   const type = dto.tipoPromocion.trim()
+  const clubLevel = dto.nivelClub?.trim() || null
   return {
     id: String(dto.promocionId),
     title: dto.nombrePromocion.trim(),
@@ -169,7 +167,8 @@ export function toPromotion(dto: D.PromocionDto): Promotion {
     validFrom: dto.fechaInicioVigencia,
     validTo: dto.fechaFinVigencia,
     appliesOnline: false,
-    clubLevel: dto.nivelClub?.trim() || null,
+    clubLevel,
+    requiresClubAccount: dto.requiereCuentaClub ?? (clubLevel ? true : null),
     eligibility: null
   }
 }
@@ -410,6 +409,7 @@ function modifierTitle(rule: D.Regla, productName: string): string {
   else if (title.includes('preparacion')) action = 'SELECCIONA LA PREPARACIÓN'
   else if (title === 'tipo de hot dog') action = 'SELECCIONA EL TIPO DE HOT DOG'
   else if (title.includes('topping')) action = 'SELECCIONA TUS TOPPINGS'
+  else if (rule.tipoModificador === 'size' && /\bsabor\b/.test(title)) action = 'SELECCIONA EL SABOR'
   else if (rule.tipoModificador === 'size' || /\btamano\b/.test(title)) action = 'SELECCIONA EL TAMAÑO'
   else if (rule.tipoModificador === 'flavor' || rule.tipoModificador === 'popcorn') action = 'SELECCIONA EL SABOR'
   else if (rule.tipoModificador === 'extra') action = 'SELECCIONA TUS EXTRAS'
@@ -445,17 +445,24 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
       // `NormalizadorLimitesSaboresHandler`: el máximo de sabores depende del tamaño elegido.
       ...(rule.maximosPorTamano ? { maxByOption: Object.fromEntries(Object.entries(rule.maximosPorTamano)) } : {}),
       chargeHighest: popcornFlavors(rule),
-      options: rule.opciones.map(option => ({
-        id: String(option.opcionId),
-        name: option.nombre,
-        // Una variante reemplaza el precio de portada; se muestra como diferencia.
-        extraCents: option.precioVariante != null ? cents(option.precioVariante) - base : cents(option.extra),
-        ...(option.extrasPorOpcion ? { extraCentsByOption: Object.fromEntries(
-          Object.entries(option.extrasPorOpcion).map(([id, amount]) => [id, cents(amount)])) } : {}),
-        isDefault: option.esPredeterminada === true,
-        available: option.disponible !== false,
-        imageUrl: option.imagenUrl ?? null
-      }))
+      fixedSelection: rule.seleccionFija === true,
+      options: rule.opciones.map(option => {
+        const includedJumbo = rule.seleccionFija && rule.tipoModificador === 'size' && normalizeText(option.nombre.trim()) === 'jumbo'
+        const catalogImage = option.imagenUrl || null
+        return {
+          id: String(option.opcionId),
+          name: option.nombre,
+          // Una variante reemplaza el precio de portada; se muestra como diferencia.
+          extraCents: option.precioVariante != null ? cents(option.precioVariante) - base : cents(option.extra),
+          ...(option.extrasPorOpcion ? { extraCentsByOption: Object.fromEntries(
+            Object.entries(option.extrasPorOpcion).map(([id, amount]) => [id, cents(amount)])) } : {}),
+          isDefault: option.esPredeterminada === true,
+          available: option.disponible !== false,
+          imageUrl: includedJumbo && (!catalogImage || /\/generic\.png$/i.test(catalogImage))
+            ? 'https://foods-static-content.cinepolis.com/redesign/MX/ingredients/refresco_jumbo_icon.png' : catalogImage,
+          ...(includedJumbo ? { capacityLabel: '1.2 L' } : {})
+        }
+      })
     }))
   }
 }
@@ -564,6 +571,9 @@ export function toClubMembership(profile: D.PerfilClub, purchases: Purchase[]): 
     email: profile.correo,
     firstName: profile.nombre,
     lastName: profile.apellidos,
+    gender: profile.genero,
+    postalCode: profile.codigoPostal,
+    phone: profile.telefono,
     levelName: profile.nombreNivel,
     pointsPercent: profile.porcentajeAcumulacionPuntos,
     visits: profile.visitasSemestreActual,

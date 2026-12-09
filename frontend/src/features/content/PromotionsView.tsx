@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { CalendarDays, CreditCard, Store, UserRound } from 'lucide-react'
+import { CalendarDays, CreditCard, UserRound } from 'lucide-react'
 import StateView from '@/shared/ui/StateView'
 import { usePromotions } from '@/app/queries'
 import { useAppStore } from '@/app/stores/app'
@@ -51,7 +51,7 @@ export default function PromotionsView() {
       <p className="eyebrow">Promociones</p>
       <h1 className="page-title">Ahorra en tu próxima función</h1>
       <p className="page-lead">
-        Solo se aplica una promoción por compra. Las condiciones se revisan al calcular tu total.
+        Consulta la vigencia y las condiciones de cada promoción.
         {!selectedComplexIds.length && ' Elige tu cine para ver también las promociones de ese cine.'}
       </p>
       {missing && <p className="notice notice-warning" role="status">Esa promoción ya no está vigente o no aplica en los cines que elegiste.</p>}
@@ -71,19 +71,22 @@ export default function PromotionsView() {
                     : <CreditCard className={styles.figureIcon} size={44} strokeWidth={1.6} aria-hidden="true" />}
                   {promotion.description && <p>{promotion.description}</p>}
                 </div>
-                {promotion.clubLevel && (
-                  <p className={styles.club}><UserRound size={15} aria-hidden="true" /> Exclusiva para socios Club nivel {promotion.clubLevel}</p>
+                {(promotion.requiresClubAccount || promotion.clubLevel) && (
+                  <p className={styles.club}>
+                    <UserRound size={15} aria-hidden="true" />
+                    Exclusiva para socios Club{promotion.clubLevel && ` nivel ${promotion.clubLevel}`}
+                  </p>
                 )}
                 {promotion.conditions && <p className={styles.conditions}>{promotion.conditions}</p>}
                 <p className={styles.valid}>
                   <CalendarDays size={15} aria-hidden="true" />
                   Vigente desde el {formatDate(promotion.validFrom, 'short')}{promotion.validTo ? ` hasta el ${formatDate(promotion.validTo, 'short')}` : ''}
                 </p>
-                <div className={styles.action}>
-                  {promotion.appliesOnline
-                    ? <Link to="/cartelera" className="btn btn-primary btn-block">Elegir función</Link>
-                    : <p className={styles.boxOffice}><Store size={16} aria-hidden="true" /> Solo en taquilla</p>}
-                </div>
+                {promotion.appliesOnline && (
+                  <div className={styles.action}>
+                    <Link to="/cartelera" className="btn btn-primary btn-block">Elegir función</Link>
+                  </div>
+                )}
               </li>
             )
           })}

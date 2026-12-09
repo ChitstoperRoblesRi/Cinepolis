@@ -36,11 +36,15 @@ public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, I
 
     public async Task<TicketDigital> ComprarAsync(Checkout compra, Func<string> conexion, int? socioId, CancellationToken token, Guid? clave)
     {
+        if (!compra.Pago.AceptaTerminos)
+            throw new ConflictoCompra("Acepta los términos para continuar.");
         if (compra.Pago.FormaPago != "Puntos" && !pagos.PermitirSimulacion)
             throw new ConflictoCompra("El cobro externo no está habilitado. No se ha registrado la venta.");
+        // La aceptación se valida en cada petición y no cambia la identidad de un intento ya guardado.
+        var compraParaHuella = compra with { Pago = compra.Pago with { AceptaTerminos = false } };
         var intento = clave.HasValue ? new IntentoPago(clave.Value.ToString("N"),
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { socioId, compra })))) : null;
+                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { socioId, compra = compraParaHuella })))) : null;
         var (digital, nueva) = await unidad.EjecutarAsync(async tx =>
         {
             if (intento != null && await tx.RecuperarIntentoAsync(intento, socioId) is Ticket previa)
@@ -78,7 +82,8 @@ public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, I
         // Se abonan puntos por lo pagado con dinero (boletos, lentes y alimentos; el cargo por servicio no abona).
         decimal? puntos = club is null ? null : canje ? orden.Total :
             decimal.Round(Math.Max(0m, orden.Subtotal + orden.CargoExtra - parcial) * club.Porcentaje / 100, 2, MidpointRounding.AwayFromZero);
-        var ticket = await tx.GuardarAsync(orden, compra.Pago, socioId, puntos, canje ? "canje" : "acumulacion", parcial);
+        var pago = club is null ? compra.Pago : compra.Pago with { Nombre = club.Nombre, Correo = club.Correo };
+        var ticket = await tx.GuardarAsync(orden, pago, socioId, puntos, canje ? "canje" : "acumulacion", parcial);
         return builder.Emitir(ticket);
     }
 

@@ -5,92 +5,225 @@ internal static class PruebasDulceria
 {
     public static void Ejecutar()
     {
-        var baseProducto = new EstrategiaPrecioProductoBase();
-        var cotizador = new CalculadoraPrecioDulceriaContext([baseProducto,
-            new EstrategiaSaboresPalomitasMaxExtra(), new EstrategiaPrecioCombo(baseProducto)]);
+        var cotizador = new CalculadoraPrecioDulceriaContext([new EstrategiaPrecioProductoBase(), new EstrategiaPrecioCombo()]);
         var validador = new ValidadorSeleccionDulceria();
-        var datos = new DatosCatalogo(null, true, new Dictionary<int,string>());
 
-        // Importes sintéticos. El diferencial procede de los dos precios del mismo catálogo.
-        decimal Diferencial(string nombre, decimal precio, decimal portada) => cotizador.Diferencial(
-            new PrecioOpcionCatalogo(precio, null, null, null, portada, null, null, false, false,
-                true, nombre, false, false));
-        const decimal portadaTamano = 90m;
-        ReglaDto[] reglas = [
-            new(1,"Tamaño",1,1,[new(1,"Jumbo",Diferencial("Jumbo",77m,portadaTamano),null),
-                new(2,"Para llevar",Diferencial("Para llevar",portadaTamano,portadaTamano),null)],"Palomitas","size",1),
-            new(2,"Sabores",1,4,[new(10,"Mantequilla",0,null),new(11,"Caramelo",8,null),
-                new(12,"Queso",12,null),new(13,"Mixto",4,null),new(14,"Adicional",3,null)],"Palomitas","flavor",1),
-            new(3,"Hielos",0,1,[new(20,"Con hielo",0,null)],"Refresco","ingredient")
-        ];
-        var producto = new NormalizadorLimitesSaboresHandler().Normalizar(
-            new ProductoDto(1,1,"Combo QA","combo",null,null,1,200m,reglas),datos);
-        decimal Precio(params int[] ids) => cotizador.Calcular(producto,validador.Validar(producto,ids));
-        void Esperar(decimal esperado, decimal actual)
+        var simple = cotizador.Proyectar(new ProductoDto(1, 1, "Refresco", "simple", null, null, 1, 100m,
+            [
+                new(1, "Tamaño", 1, 1, [new(1, "Jumbo", 20m, null, EsPredeterminada: true),
+                    new(2, "Mediano", 10m, null), new(3, "Grande", 120m, null),
+                    new(10, "Chico", 8m, null, Disponible: false, EsPredeterminada: true)], "Bebida", "size"),
+                new(2, "Cantidad de hielo", 1, 1, [new(4, "Poco hielo", 0m, null)], "Bebida", "ingredient")
+            ]));
+        Esperar(100m, Precio(simple, 1));
+        Esperar(90m, Precio(simple, 2, 4));
+        Esperar(120m, Precio(simple, 3));
+        Rechazar(simple, 10);
+
+        var combo = cotizador.Proyectar(new ProductoDto(2, 4, "Combo", "combo", null, null, 1, 250m,
+            [
+                new(3, "Refresco", 1, 1, [new(5, "Coca-Cola", 90m, null), new(6, "Fuze Tea", 115m, null),
+                    new(11, "Sprite", 80m, null, Disponible: false)], "Refresco", "flavor"),
+                new(4, "Sabores", 1, 2, [new(7, "Mantequilla", 10m, null), new(8, "Caramelo", 15m, null),
+                    new(9, "Queso", 30m, null)], "Palomitas", "flavor")
+            ]));
+        Esperar(250m, Precio(combo, 5, 7));
+        Esperar(300m, Precio(combo, 6, 8, 9));
+
+        Rechazar(combo, 6);
+        Rechazar(combo, 6, 7, 8, 9);
+        Rechazar(combo, 6, 7, 7);
+        Rechazar(combo, 6, 999);
+        Rechazar(combo, 11, 7);
+        Rechazar(combo with { Disponible = false }, 6, 7);
+
+        var cuates = cotizador.Proyectar(new ProductoDto(20, 4, "Combo Cuates", "combo", null, null, 6, 298m,
+            [
+                new(20, "Tamaño", 1, 1, [new(21, "Para Llevar", 13m, null, EsPredeterminada: true, CodigoCatalogo: "16514"),
+                    new(22, "Palomitas", 0m, null, CodigoCatalogo: "18446")], "Palomitas", "size"),
+                new(21, "Sabores", 1, 4, [new(23, "Mantequilla", 0m, null), new(24, "Caramelo", 25m, null),
+                    new(25, "Takis Fuego", 25m, null), new(26, "Cheddar", 10m, null)], "Palomitas", "flavor"),
+                new(22, "Sabor", 1, 1, [new(27, "Coca-Cola", 0m, null), new(28, "Agua Embotellada", 40m, null, CodigoCatalogo: "275"),
+                    new(29, "Fuze Tea", 5m, null), new(30, "1.2 l", 40m, null, Disponible: false, CodigoCatalogo: "4334")], "Refresco", "flavor")
+            ]));
+        if (cuates.Reglas[0].Opciones[1].Nombre != "Jumbo" || cuates.Reglas[2].Opciones[1].Nombre != "Agua Ciel® 1 lt")
+            throw new Exception("Las presentaciones deben conservar sus identificadores con la etiqueta de la opción oficial.");
+        Esperar(298m, Precio(cuates, 21, 23, 27));
+        Esperar(298m, Precio(cuates, 21, 23, 28));
+        Esperar(303m, Precio(cuates, 21, 23, 29));
+        Esperar(285m, Precio(cuates, 22, 23, 28));
+        Esperar(310m, Precio(cuates, 22, 24, 25, 28));
+        Esperar(323m, Precio(cuates, 21, 23, 24, 25, 26, 28));
+        Rechazar(cuates, 22, 23, 24, 25, 28);
+        Rechazar(cuates, 21, 23, 30);
+
+        var aguaIndividual = cotizador.Proyectar(new ProductoDto(21, 4, "Agua Embotellada", "simple", null, null, 6, 40m,
+            [new(23, "Tamaño", 1, 1, [new(31, "Agua Embotellada", 3m, null, EsPredeterminada: true, CodigoCatalogo: "275"),
+                new(32, "600 ml", 0m, null)], "Agua", "size")]));
+        Esperar(40m, Precio(aguaIndividual, 31));
+        Esperar(37m, Precio(aguaIndividual, 32));
+
+        var nachos = cotizador.Proyectar(new ProductoDto(22, 4, "Combo Nachos", "combo", null, null, 6, 297m,
+            [
+                new(24, "Tamaño", 1, 1, [new(33, "Nachos", 15m, null, EsPredeterminada: true, CodigoCatalogo: "14175"),
+                    new(34, "Chicos", 0m, null)], "Nachos", "size"),
+                new(25, "Extras", 1, 1, [new(35, "Extra Queso", 22m, null, EsPredeterminada: true),
+                    new(36, "Sin Extra", 0m, null)], "Nachos", "extra"),
+                new(26, "Sabor", 1, 1, [new(37, "Coca-Cola", 0m, null)], "Refresco", "flavor")
+            ]));
+        Esperar(319m, Precio(nachos, 33, 35, 37));
+        Esperar(304m, Precio(nachos, 34, 35, 37));
+
+        var magnum = cotizador.Proyectar(new ProductoDto(29, 4, "Combo Magnum®", "combo", null, null, 6, 270m,
+            [
+                new(40, "Tamaño", 1, 1, [new(41, "Refresco", 0m, null, Disponible: false, CodigoCatalogo: "14089")],
+                    "Selecciona tu Refresco jumbo 1", "size", OrdenGrupo: 2),
+                new(41, "Tamaño", 1, 1, [new(42, "Seleccion Bebidas Cb Ref Jumbo", 0m, null, EsPredeterminada: true, CodigoCatalogo: "21491"),
+                    new(43, "Mediano", 0m, null, CodigoCatalogo: "14087")], "Personalizar Refresco Jumbo 1", "size", OrdenGrupo: 2),
+                new(42, "Sabor", 1, 1, [new(44, "Coca-Cola®", 0m, null, EsPredeterminada: true),
+                    new(45, "Cereza", 35m, null, CodigoCatalogo: "22248"), new(46, "Frambuesa Azul", 20m, null, CodigoCatalogo: "22249"),
+                    new(47, "Fuze Tea", 5m, null), new(48, "Sprite", 0m, null, Disponible: false),
+                    new(78, "Hielo Regular", 0m, null)],
+                    "Personalizar Refresco Jumbo 1", "flavor", OrdenGrupo: 2),
+                new(60, "Hielo", 1, 1, [new(79, "Poco hielo", 0m, null)],
+                    "Personalizar Refresco Jumbo 1", "ingredient", OrdenGrupo: 2),
+                new(43, "Tamaño", 1, 1, [new(49, "Refresco", 0m, null, Disponible: false, CodigoCatalogo: "14089")],
+                    "Personalizar Refresco Jumbo 1 1", "size", OrdenGrupo: 2),
+                new(44, "Sabor", 1, 1, [new(50, "Magnum®", 70m, null, CodigoCatalogo: "1783"),
+                    new(51, "Almendras", 72m, null, CodigoCatalogo: "1782"), new(52, "Euphoria", 64m, null, CodigoCatalogo: "27145")],
+                    "Paleta", "flavor", OrdenGrupo: 3)
+            ], CodigoCatalogo: "18115"));
+        var tamanoIncluido = magnum.Reglas.Single(r => r.TipoModificador == "size");
+        if (!tamanoIncluido.SeleccionFija || tamanoIncluido.Opciones.Single().Nombre != "Jumbo" ||
+            magnum.Reglas.Count(r => r.GrupoTitulo == "Refresco") != 3 ||
+            !magnum.Reglas.Single(r => r.ReglaId == 42).Opciones.Select(o => o.OpcionId).SequenceEqual(new[] { 44, 47, 48 }))
+            throw new Exception("Cada refresco debe tener un tamaño incluido y una sola selección de sabores compatibles.");
+        Esperar(270m, Precio(magnum, 44, 50));
+        Esperar(270m, Precio(magnum, 42, 44, 51));
+        Esperar(275m, Precio(magnum, 47, 51));
+        Esperar(270m, Precio(magnum, 44, 51, 79));
+        Rechazar(magnum, 43, 44, 51);
+        Rechazar(magnum, 45, 51);
+        Rechazar(magnum, 48, 51);
+        Rechazar(magnum, 44, 51, 78);
+
+        var heladoIndividual = cotizador.Proyectar(new ProductoDto(30, 4, "Magnum®", "combo", null, null, 6, 67m,
+            [new(45, "Elige el sabor", 1, 1, [new(53, "Magnum®", 67m, null, CodigoCatalogo: "1783"),
+                new(54, "Almendras", 69m, null, CodigoCatalogo: "1782")], "Magnum®", "size")], CodigoCatalogo: "1783"));
+        Esperar(67m, Precio(heladoIndividual, 53));
+        Esperar(69m, Precio(heladoIndividual, 54));
+
+        var personalizado = cotizador.Proyectar(new ProductoDto(31, 4, "Combo Personalizado", "combo", null, null, 6, 354m,
+            [
+                new(46, "Sabor", 1, 1, [new(55, "Coca-Cola", 0m, null), new(56, "Mango", 40m, null, CodigoCatalogo: "22255")],
+                    "Refresco", "flavor"),
+                new(47, "Tamaño", 1, 1, [new(57, "Selección personalizada", 0m, null, CodigoCatalogo: "28355")],
+                    "Selección personalizada", "size"),
+                new(48, "Sabor", 1, 1, [new(58, "ICEE Grande Cereza", 102m, null, CodigoCatalogo: "19235"),
+                    new(59, "Hot dog chico", 77m, null, CodigoCatalogo: "14212"),
+                    new(60, "Fuze Tea® Sin Azúcar", 5m, null, CodigoCatalogo: "23534")],
+                    "Selección personalizada", "flavor")
+            ]));
+        Esperar(354m, Precio(personalizado, 55, 57, 58));
+        Esperar(354m, Precio(personalizado, 55, 57, 59));
+        Esperar(359m, Precio(personalizado, 55, 57, 60));
+        Rechazar(personalizado, 56, 57, 59);
+
+        var bebidasAElegir = cotizador.Proyectar(new ProductoDto(32, 4, "Arma tu combo individual", "combo",
+            "1 bebida a elegir entre Agua 1 L, Refresco Jumbo o ICEE.", null, 2, 389m,
+            [
+                new(49, "Bebidas", 1, 1, [new(61, "Selecciona la bebida jumbo", 0m, null, CodigoCatalogo: "26169")], "Selecciona tu bebida", "size"),
+                new(50, "Sabor", 1, 1, [new(62, "Coca-Cola", 0m, null), new(63, "ICEE Cereza", 0m, null, CodigoCatalogo: "22248"),
+                    new(80, "1 LT", 45m, null, CodigoCatalogo: "18791")],
+                    "Selecciona tu bebida", "flavor")
+            ]));
+        Esperar(389m, Precio(bebidasAElegir, 61, 63));
+        Esperar(389m, Precio(bebidasAElegir, 61, 80));
+
+        var bebidasVip = cotizador.Proyectar(new ProductoDto(33, 4, "Combo Burger Para Compartir", "combo", null, null, 2, 480m,
+            [
+                new(51, "Tamaño", 1, 1, [new(64, "Refresco", 0m, null, CodigoCatalogo: "26442")],
+                    "Selecciona el sabor de tu refresco", "size"),
+                new(52, "Elige el sabor", 1, 1, [new(65, "Coca-Cola", 0m, null),
+                    new(66, "Corona Extra®", 89m, null, CodigoCatalogo: "924"), new(67, "Cereza", 55m, null, CodigoCatalogo: "22248"),
+                    new(81, "Cerveza Michelob Ultra", 97m, null, CodigoCatalogo: "17169"),
+                    new(82, "Topo Chico Cantarito", 87m, null, CodigoCatalogo: "26983"),
+                    new(83, "Jack&Coke®", 92m, null, CodigoCatalogo: "24975")], "Selecciona el sabor de tu refresco", "flavor")
+            ]));
+        if (bebidasVip.Reglas.Any(r => r.GrupoTitulo != "Bebida"))
+            throw new Exception("Los combos que permiten cerveza deben mostrar un grupo de bebida.");
+        Esperar(569m, Precio(bebidasVip, 66));
+        Esperar(480m, Precio(bebidasVip, 81));
+        Esperar(480m, Precio(bebidasVip, 82));
+        Esperar(480m, Precio(bebidasVip, 83));
+        Rechazar(bebidasVip, 67);
+
+        var hieloConTopping = cotizador.Proyectar(new ProductoDto(34, 4, "Combo ICEE® con Skwinkles®", "combo", null, null, 3, 375m,
+            [
+                new(53, "Tamaño", 1, 1, [new(68, "ICEE®", 0m, null, CodigoCatalogo: "18972")], "ICEE® 1", "size"),
+                new(54, "Elige primera mitad", 1, 1, [new(69, "Cereza", 0m, null, CodigoCatalogo: "18976")], "ICEE® 1", "flavor"),
+                new(55, "Elige segunda mitad", 1, 1, [new(70, "Frambuesa Azul", 0m, null, CodigoCatalogo: "18979")], "ICEE® 1", "flavor"),
+                new(56, "Elige tu topping", 0, 2, [new(71, "Topping Pelon pelo rico", 15m, null, CodigoCatalogo: "25810"),
+                    new(72, "Topping ICEE sirena", 10m, null, Disponible: false, CodigoCatalogo: "25216")], "ICEE® 1", "extra"),
+                new(57, "Sabor", 1, 1, [new(73, "Salsagheti", 0m, null)], "Skwinkles®", "flavor")
+            ], CodigoCatalogo: "17504"));
+        Esperar(375m, Precio(hieloConTopping, 68, 69, 70, 73));
+        Esperar(390m, Precio(hieloConTopping, 68, 69, 70, 71, 73));
+        Rechazar(hieloConTopping, 68, 69, 70, 72, 73);
+
+        var cornetto = cotizador.Proyectar(new ProductoDto(35, 4, "Combo Cornetto®", "combo", null, null, 3, 270m,
+            [
+                new(58, "Sabor", 1, 1, [new(74, "Coca-Cola", 0m, null)], "Refresco", "flavor"),
+                new(59, "Elige el sabor", 1, 1, [new(75, "Chocollage®", 47m, null, CodigoCatalogo: "1778"),
+                    new(76, "Oreo®", 55m, null, CodigoCatalogo: "7272"),
+                    new(77, "M&Ms®", 55m, null, CodigoCatalogo: "23121")], "Cornetto®", "flavor")
+            ], CodigoCatalogo: "14394"));
+        Esperar(270m, Precio(cornetto, 74, 75));
+        Esperar(270m, Precio(cornetto, 74, 76));
+        Esperar(270m, Precio(cornetto, 74, 77));
+
+        var snickers = cotizador.Proyectar(new ProductoDto(36, 4, "Combo Snickers® con Hot Dog", "combo", null, null, 3, 332m,
+            [
+                new(61, "Sabor", 1, 1, [new(84, "Coca-Cola", 0m, null)], "Refresco", "flavor"),
+                new(62, "Tamaño", 1, 1, [new(85, "Hot Dog Individual", 0m, null, CodigoCatalogo: "29223")], "Hot dog individual", "size"),
+                new(63, "Sabor", 1, 1, [new(86, "Hot Dog Chico", 0m, null, EsPredeterminada: true, CodigoCatalogo: "25840"),
+                    new(87, "Hot Dog Jumbo", 12m, null, CodigoCatalogo: "25841"),
+                    new(88, "Hot Dog Tradicional", 0m, null, "salchicha_icon.png", EsPredeterminada: true, CodigoCatalogo: "29228"),
+                    new(89, "Hot Dog Doritos", 15m, null, CodigoCatalogo: "29225")], "Hot dog individual", "flavor")
+            ], CodigoCatalogo: "16896"));
+        if (!snickers.Reglas.Single(r => r.TipoModificador == "size").Opciones.Select(o => o.Nombre).SequenceEqual(new[] { "Chico", "Jumbo" }) ||
+            snickers.Reglas.Single(r => r.ReglaId == 63).Opciones.First(o => o.EsPredeterminada).ImagenUrl != "salchicha_icon.png")
+            throw new Exception("La selección del hot dog debe conservar su sabor predeterminado y separar los tamaños.");
+        Esperar(332m, Precio(snickers, 84, 85, 86, 88));
+        Esperar(332m, Precio(snickers, 84, 85, 87, 89));
+        Rechazar(snickers, 84, 85, 87);
+        Rechazar(snickers, 84, 85, 86, 87, 88);
+
+        var micha = cotizador.Proyectar(new ProductoDto(37, 4, "Combo Micha", "combo", null, null, 3, 395m,
+            [
+                new(64, "Sabor", 1, 1, [new(90, "Coca-Cola", 0m, null)], "Refresco", "flavor"),
+                new(65, "Sabor", 1, 1, [new(91, "Helado Micha", 92m, null, CodigoCatalogo: "21213"),
+                    new(92, "Micha Oreo", 92m, null, CodigoCatalogo: "8138"), new(93, "Mordisko", 92m, null, CodigoCatalogo: "9692"),
+                    new(94, "Napolitano", 46m, null, CodigoCatalogo: "16852")], "Helado", "flavor")
+            ], CodigoCatalogo: "16454"));
+        Esperar(395m, Precio(micha, 90, 91));
+        Esperar(395m, Precio(micha, 90, 92));
+        Esperar(395m, Precio(micha, 90, 93));
+        Console.WriteLine("PASS dulcería en memoria: precios, bebidas incluidas, sabores válidos, hielo opcional y agotados.");
+
+        decimal Precio(ProductoDto producto, params int[] ids) =>
+            cotizador.Calcular(producto, validador.Validar(producto, ids));
+
+        static void Esperar(decimal esperado, decimal actual)
         {
             if (esperado != actual) throw new Exception($"Se esperaba {esperado} en dulcería y se obtuvo {actual}.");
         }
-        void Rechazar(params int[] ids)
+
+        void Rechazar(ProductoDto producto, params int[] ids)
         {
-            try { Precio(ids); }
+            try { Precio(producto, ids); }
             catch (ConflictoCompra) { return; }
-            throw new Exception($"Se aceptó una selección inválida: {string.Join(",",ids)}.");
+            throw new Exception($"Se aceptó una selección inválida: {string.Join(",", ids)}.");
         }
-
-        Esperar(200m,Precio(2,10));             // Para llevar, mantequilla, sin elegir hielos.
-        Esperar(187m,Precio(1,10));             // Jumbo con la misma selección.
-        Esperar(199m,Precio(1,11,12));          // Dos sabores: solo el extra mayor.
-        Esperar(212m,Precio(2,10,11,12,13));    // Cuatro sabores, un solo suplemento.
-        Esperar(212m,Precio(2,10,11,12,13,20));
-        Esperar(-5m,Diferencial("Jumbo",85m,portadaTamano)); // Otro catálogo.
-        Rechazar(1); Rechazar(2); Rechazar(1,10,11,12); Rechazar(2,10,11,12,13,14);
-        Rechazar(1,2,10); Rechazar(1,10,10); Rechazar(1,999);
-        var agotado = producto with { Reglas = [reglas[0], reglas[1] with { Opciones =
-            [new(10, "Mantequilla", 0, null, Disponible: false), new(11, "Caramelo", 8, null)] }] };
-        foreach (var intento in new[] { (agotado, 10), (agotado with { Disponible = false }, 11) })
-        {
-            try { validador.Validar(intento.Item1, [1, intento.Item2]); }
-            catch (ConflictoCompra) { continue; }
-            throw new Exception("Se aceptó un producto o sabor agotado.");
-        }
-        ComprobarComposicion(datos);
-        var magnum = new ProductoDto(6677, 1, "Combo Magnum®", "combo", "1 Magnum®", null, 20, 200m,
-            [new(50, "Sabor", 1, 1, [new(51, "Magnum®", 0m, null), new(52, "Almendras", 2m, null)],
-                "Selecciona el sabor de tu helado", "flavor")]);
-        foreach (var sku in new[] { "23035", "18115" })
-        {
-            var normalizado = new NormalizadorCombosHandler().Normalizar(magnum,
-                new(sku, true, new Dictionary<int, string> { [51] = "1783", [52] = "1782" }));
-            Esperar(200m, cotizador.Calcular(normalizado, validador.Validar(normalizado, [51])));
-            Esperar(200m, cotizador.Calcular(normalizado, validador.Validar(normalizado, [52])));
-        }
-        Console.WriteLine("PASS dulcería en memoria: tamaños, descuento regional, límites de sabores, máximo extra e hielos opcionales.");
-    }
-
-    private static void ComprobarComposicion(DatosCatalogo datos)
-    {
-        ReglaDto Bebida(int id, string nombre) => new(id, "Sabor", 1, 1,
-            [new(id * 10, "Coca-Cola®", 0, null), new(id * 10 + 1, "Cereza", 0, null)], nombre, "flavor");
-        var grupos = new[] { Bebida(1, "Personalizar Refresco Jumbo 1"), Bebida(2, "Selecciona tu Refresco jumbo 1"),
-            Bebida(3, "Personalizar Refresco Jumbo 2"), Bebida(4, "Selecciona tu Refresco jumbo 2") };
-        datos = datos with { SkuOpciones = grupos.SelectMany(r => r.Opciones).ToDictionary(o => o.OpcionId,
-            o => o.Nombre == "Cereza" ? "22248" : "14118") };
-        var combo = new ProductoDto(1, 1, "Combo Personalizado", "combo", "1 palomitas jumbo, 2 refrescos jumbo y 1 producto a elegir",
-            null, 20, 100, grupos);
-        var handler = new NormalizadorCombosHandler();
-        var normalizado = handler.Normalizar(combo, datos);
-        if (normalizado.Reglas.Length != 2 || normalizado.Reglas.Any(r => r.Opciones.Length != 1 || r.Opciones[0].Nombre != "Coca-Cola®"))
-            throw new Exception("El combo duplicó las bebidas o permitió ICEE.");
-        var reglaAgua = grupos[0] with { Opciones = [.. grupos[0].Opciones, new(99, "1.2 l", 0, null, Disponible: false)] };
-        var datosAgua = datos with { SkuOpciones = new Dictionary<int, string>(datos.SkuOpciones) { [99] = "4334" } };
-        var conAgua = handler.Normalizar(combo with { Reglas = [reglaAgua, .. grupos.Skip(1)] }, datosAgua);
-        if (!conAgua.Reglas.SelectMany(r => r.Opciones).Any(o =>
-                o is { OpcionId: 99, Nombre: "Agua Ciel® 1.2 L", Disponible: false }))
-            throw new Exception("Se ocultó el agua catalogada o se cambió su disponibilidad.");
-        var vip = handler.Normalizar(combo with { NombreProducto = "Arma tu Combo", Descripcion = "2 bebidas a elegir entre refresco o ICEE" }, datos);
-        if (vip.Reglas.Length != 2 || vip.Reglas.Any(r => !r.Opciones.Any(o => o.Nombre == "Cereza")))
-            throw new Exception("Se perdió la alternativa ICEE del combo que sí la incluye.");
-        if (handler.Normalizar(combo with { Reglas = [grupos[0]] }, datos).Disponible)
-            throw new Exception("Se permitió comprar el combo con un solo refresco configurable.");
     }
 }

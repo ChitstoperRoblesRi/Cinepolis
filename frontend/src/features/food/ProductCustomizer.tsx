@@ -55,8 +55,6 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
   const ready = product ? isComplete(product, choices) : false
   // La estructura importada también llama «combo» a individuales configurables como las palomitas.
   const isCombo = Boolean(product && isComboProduct(product))
-  const showUnavailable = isCombo || (product &&
-    (product.structure === 'combo' || inCategories(product.category, ['clásicos'])))
   const presentationOnly = product && inCategories(product.category, ['para compartir']) &&
     /^maxicombo (?:familiar|m&m)/i.test(normalizeText(product.name))
   const noun = isCombo ? 'combo' : 'producto'
@@ -169,6 +167,19 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
 
   function renderRule(rule: ModifierRule, legend = rule.title) {
     if (!product) return null
+    const fixed = rule.fixedSelection ? rule.options[0] : undefined
+    if (fixed) {
+      return (
+        <fieldset key={rule.id} className={styles.rule}>
+          <legend>{legend}<small>Incluido</small></legend>
+          <label className={cx(styles.option, styles.checked, styles.fixedOption)}>
+            {fixed.imageUrl && <OptionIcon src={fixed.imageUrl} name={fixed.name} />}
+            <span>{fixed.name}{fixed.capacityLabel && <small>{` ${fixed.capacityLabel}`}</small>}</span>
+            <input type="radio" name={rule.id} checked disabled />
+          </label>
+        </fieldset>
+      )
+    }
     const index = product.rules.indexOf(rule)
     // En estos maxicombos el dulce incluido se personaliza en un solo selector.
     // La opción fija sigue en la selección enviada al carrito.
@@ -177,11 +188,12 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
       picked(rule.id).includes(rule.options[0].id) &&
       product.rules.some(other => other.kind === 'flavor' && other.title.startsWith('Dulce:'))) return null
     const preferred = defaults[rule.id] ?? []
-    const options = showUnavailable ? [...rule.options].sort((a, b) => Number(b.available) - Number(a.available) ||
-      Number(preferred.includes(b.id)) - Number(preferred.includes(a.id))) : rule.options.filter(option => option.available)
+    const options = [...rule.options].sort((a, b) => Number(b.available) - Number(a.available) ||
+      Number(preferred.includes(b.id)) - Number(preferred.includes(a.id)))
     const cards = options.some(option => option.imageUrl) || (isCombo && rule.kind === 'flavor')
     if (!isCombo && !options.length && rule.min === 0) return null
-    const showPrices = index === 0 && options.some(option => option.available && option.extraCents !== 0)
+    const showPrices = index === 0 && (rule.kind === 'size' || (!isCombo && rule.kind !== 'extra')) &&
+      options.some(option => option.available && option.extraCents !== 0)
     const problem = touched ? ruleProblem(rule, choices[rule.id] ?? [], limit(rule)) : ''
     return (
       <fieldset key={rule.id} className={styles.rule}>
@@ -199,7 +211,6 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
               .flatMap(item => item.options)
               .filter(size => size.available && option.extraCentsByOption?.[size.id] !== undefined)
               .map(size => ({ name: size.name, amount: option.extraCentsByOption![size.id]! }))
-            const hidePrice = isCombo && /^agua ciel®?\s+1[.,]2\s*l(?:t)?$/i.test(option.name.trim())
             const checked = picked(rule.id).includes(option.id)
             const off = blocked(rule, option)
             // La última opción de una regla obligatoria se ve marcada pero no se puede desmarcar.
@@ -211,7 +222,7 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                   onChange={() => toggle(rule, option.id)} onClick={() => unpick(rule, option.id)} />
                 {cards && <OptionIcon src={option.imageUrl} name={option.name} />}
                 <span>{option.name}</span>
-                {option.available && !hidePrice && (sizePrices?.length
+                {option.available && (sizePrices?.length
                   ? <small>{sizePrices.map(({ name, amount }) => `${name} +${formatMoney(amount)}`).join(' · ')}</small>
                   : showPrices
                     ? <small>{formatMoney(product.basePriceCents + option.extraCents)}</small>

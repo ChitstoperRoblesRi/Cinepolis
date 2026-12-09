@@ -376,6 +376,7 @@ export function createCinepolisAdapters(transport: Transport): Services {
             formaPago: M.paymentMethod(input.paymentMethod),
             nombre: `${input.customer.firstName} ${input.customer.lastName}`.trim().slice(0, 100),
             correo: input.customer.email,
+            aceptaTerminos: input.termsAccepted,
             totalEsperado: stored.quote.totalCents / 100,
             ...(input.points && (input.points.seatIds.length || input.points.foodCents > 0)
               ? { puntosAsientos: input.points.seatIds.map(Number), puntosDulceria: input.points.foodCents / 100 }
@@ -452,7 +453,6 @@ export function createCinepolisAdapters(transport: Transport): Services {
       },
       async register(input) {
         try {
-          // Género, código postal y celular van por si el backend los acepta; hoy `/auth/registro` los ignora.
           saveToken(await api.post<D.RespuestaLogin>('/auth/registro', {
             correo: input.email, codigo: input.code, usuarioCc: input.username ?? M.clubUsername(input.email),
             nombre: input.firstName, apellidos: input.lastName, fechaNacimiento: input.birthDate,
@@ -491,6 +491,12 @@ export function createCinepolisAdapters(transport: Transport): Services {
 
     club: {
       getProgram: () => Promise.resolve({ levels: CLUB_LEVELS, benefits: CLUB_BENEFITS, perks: CLUB_PERKS, levelRules: CLUB_LEVEL_RULES, faq: CLUB_FAQ }),
+      async listMemberBenefits(signal) {
+        const benefits = await api.get<D.BeneficioClub[]>('/club/beneficios', { auth: true, signal })
+        return benefits.map(item => ({
+          code: item.codigo, name: item.nombre, conditions: item.condiciones, requiresClubAccount: item.requiereCuentaClub
+        }))
+      },
       async getMembership(signal) {
         if (!readToken()) return null
         try {

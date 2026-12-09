@@ -83,8 +83,9 @@ export interface PromocionDto {
   restricciones: string | null
   fechaInicioVigencia: string
   fechaFinVigencia: string | null
-  /** Nombre del nivel del Club al que está dirigida; null si es para todos. */
+  /** Nivel del Club declarado para esta promoción. */
   nivelClub: string | null
+  requiereCuentaClub?: boolean | null
   aplicaTodos: boolean
 }
 
@@ -105,7 +106,7 @@ export interface DetallePeliculaDto {
 }
 
 export interface Opcion { opcionId: number; nombre: string; extra: number; precioVariante: number | null; imagenUrl?: string | null; disponible?: boolean; esPredeterminada?: boolean; extrasPorOpcion?: Record<string, number> | null }
-export interface Regla { reglaId: number; titulo: string; grupoTitulo: string | null; tipoModificador: string; bloquePalomitas: number | null; saboresPalomitas?: boolean; maximosPorTamano?: Record<number, number> | null; min: number; max: number; opciones: Opcion[] }
+export interface Regla { reglaId: number; titulo: string; grupoTitulo: string | null; tipoModificador: string; bloquePalomitas: number | null; saboresPalomitas?: boolean; maximosPorTamano?: Record<number, number> | null; min: number; max: number; opciones: Opcion[]; seleccionFija?: boolean }
 export interface ProductoDto {
   disponible?: boolean
   catalogoId: number | null
@@ -207,11 +208,21 @@ export interface PerfilClub {
   nombre: string
   apellidos: string
   correo: string
+  genero?: string | null
+  codigoPostal?: string | null
+  telefono?: string | null
   puntosAcumulados: number
-  puntosVencenFecha: string
+  puntosVencenFecha: string | null
   nivelId: number
   nombreNivel: string
   porcentajeAcumulacionPuntos: number
+}
+
+export interface BeneficioClub {
+  codigo: string
+  nombre: string
+  condiciones: string
+  requiereCuentaClub: boolean
 }
 
 export interface BoletoCompra {
@@ -232,6 +243,7 @@ export interface LineaDulceria extends ProductoCompra {
 }
 
 export interface PagoCompra {
+  aceptaTerminos: boolean
   nombre?: string
   correo?: string
   tarjetaClub?: string

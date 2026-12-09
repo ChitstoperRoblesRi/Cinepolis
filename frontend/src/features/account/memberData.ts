@@ -1,8 +1,6 @@
 /**
- * Datos del socio que la API todavía no guarda: favoritos, tarjetas guardadas, ajustes y los datos extra del registro
- * (género, código postal, celular). Se guardan en este navegador, separados por cuenta (correo), hasta que el backend
- * tenga endpoints para ellos. De las tarjetas solo se guardan alias, marca, últimos 4 dígitos y vencimiento:
- * nunca el número completo ni el código de seguridad.
+ * Favoritos, tarjetas y ajustes del socio, separados por correo. Los datos extra del registro sirven de respaldo
+ * para perfiles antiguos. Las tarjetas se conservan mediante alias, marca, últimos 4 dígitos y vencimiento.
  */
 import { createStore, useStore } from 'zustand'
 import { local } from '@/shared/lib/storage'

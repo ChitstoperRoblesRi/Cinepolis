@@ -100,7 +100,8 @@ export default function FoodCheckoutView() {
       const current = latestQuote.current
       if (!current) return
       const key = purchaseKey.current ??= newIdempotencyKey()
-      const purchase = await checkout.createPurchase({ quoteId: current.id, customer: data.customer, paymentMethod: data.method, points: data.points }, key)
+      const purchase = await checkout.createPurchase({ quoteId: current.id, customer: data.customer, paymentMethod: data.method,
+        points: data.points, termsAccepted: data.termsAccepted }, key)
         .catch(async (failure: unknown) => {
           const apiError = toApiError(failure)
           const found = apiError.status === 0 || apiError.status >= 500 ? await checkout.findPurchaseByKey(key).catch(() => null) : null
@@ -145,7 +146,9 @@ export default function FoodCheckoutView() {
                     : <p className="notice">Tu pedido no requiere folio. Lo recoges con el nombre y correo de la compra.</p>}
                   <BaseSelect value={pickup} onChange={setPickup} label="¿Cuándo lo recoges?" options={pickupOptions} />
                 </div>
-                <PaymentForm ref={form} initialEmail={email}
+                <PaymentForm key={email ?? 'guest'} ref={form} initialEmail={email}
+                  member={email ? club.data : null} memberRequired={Boolean(email)} busy={busy}
+                  retryProfile={club.isError && !club.isFetching ? () => void club.refetch() : undefined}
                   points={club.data && quote ? { balanceCents: club.data.pointsBalanceCents, quote } : null} />
                 {error && <p className="notice notice-error" role="alert">{error}</p>}
               </>
@@ -165,7 +168,7 @@ export default function FoodCheckoutView() {
             {!quote && !quoteError && <p className="muted">{needsTicketCode && !grant ? 'Valida tu folio para ver el total.' : ready ? 'Calculando total…' : ''}</p>}
             {quoteError && <p className="notice notice-error" role="alert">{errorMessage(quoteError)}</p>}
             {quote && <p className={styles.total}><span>Total</span><strong>{formatMoney(quote.totalCents)}</strong></p>}
-            <button type="button" className="btn btn-primary btn-block" disabled={!quote || busy} onClick={() => void pay()}>
+            <button type="button" className="btn btn-primary btn-block" disabled={!quote || busy || Boolean(email && !club.data)} onClick={() => void pay()}>
               {busy ? 'Procesando…' : quote ? `Pagar ${formatMoney(quote.totalCents)}` : 'Pagar'}
             </button>
           </aside>

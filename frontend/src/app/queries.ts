@@ -25,6 +25,7 @@ export const keys = {
   promotions: (complexIds: string[]) => ['promotions', [...complexIds].sort().join(',')] as const,
   clubProgram: () => ['club-program'] as const,
   club: (email: string | null) => ['club', email] as const,
+  clubBenefits: (email: string | null) => ['club-benefits', email] as const,
   home: () => ['home'] as const,
   page: (slug: string) => ['page', slug] as const,
   faq: () => ['faq'] as const
@@ -193,6 +194,17 @@ export function useClubMembership() {
   const { club } = useServices()
   const email = useAppStore(state => state.session.email)
   return useQuery({ queryKey: keys.club(email), queryFn: ({ signal }) => club.getMembership(signal), enabled: Boolean(email), staleTime: 0 })
+}
+
+export function useClubMemberBenefits() {
+  const { club } = useServices()
+  const email = useAppStore(state => state.session.email)
+  return useQuery({
+    queryKey: keys.clubBenefits(email),
+    queryFn: ({ signal }) => club.listMemberBenefits?.(signal) ?? [],
+    enabled: Boolean(email) && typeof club.listMemberBenefits === 'function',
+    retry: false
+  })
 }
 
 export function useHome() {

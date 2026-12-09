@@ -145,7 +145,8 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
             await PeriodoClub.ActualizarAsync(db, tx, socioId.Value, token);
             club = await db.QuerySingleOrDefaultAsync<SaldoClub>(Cmd("""
                 SELECT c.numero_tarjeta, c.puntos_acumulados AS saldo, n.porcentaje_acumulacion_puntos AS porcentaje,
-                    c.puntos_vencen_fecha >= CURRENT_DATE AS vigente
+                    c.puntos_vencen_fecha >= CURRENT_DATE AS vigente,
+                    left(concat_ws(' ', trim(c.nombre), trim(c.apellidos)), 100) AS nombre, c.correo
                 FROM public.cuenta_club c JOIN public.nivel_club n USING (nivel_id)
                 WHERE c.socio_id = @SocioId FOR UPDATE OF c
                 """, new { socioId })) ?? throw new ConflictoCompra("La cuenta Club ya no existe.");
@@ -216,8 +217,8 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         int ventaId = await db.QuerySingleAsync<int>(Cmd("""
             INSERT INTO public.venta (importe_total, cargo_servicio, cargo_extra_total, forma_pago, tipo_venta, socio_id, nombre_comprador, correo_comprador, complejo_id, fecha_venta)
             VALUES (@Total, @Cargo, @CargoExtra, @FormaPago, @Canal, @SocioId, @Nombre, @Correo, @ComplejoId,
-                CURRENT_TIMESTAMP AT TIME ZONE COALESCE(@ZonaHoraria, current_setting('TimeZone'))) RETURNING venta_id
-            """, new { ZonaHoraria = ids.Length == 0 ? "America/Mexico_City" : null, orden.ComplejoId, total, cargo, orden.CargoExtra,
+                statement_timestamp() AT TIME ZONE COALESCE(@ZonaHoraria, current_setting('TimeZone'))) RETURNING venta_id
+            """, new { ZonaHoraria = ids.Length == 0 ? PeriodoClub.ZonaHoraria : null, orden.ComplejoId, total, cargo, orden.CargoExtra,
                 FormaPago = formaPago, pago.Nombre, pago.Correo, Canal = "Online", socioId }));
         await db.ExecuteAsync(Cmd("""
             INSERT INTO public.detalle_venta_boleto (venta_id, asiento_id, tipo_boleto_id, precio_unitario, cargo_extra, concepto_extra)
@@ -277,7 +278,7 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
                 """, new { ventaId, socioId, Puntos = puntos,
                     Movimiento = movimiento }));
             if (movimiento == "acumulacion" && puntos > 0 && (orden.PromocionId is null || orden.PromocionSumaVisita))
-                await RegistrarVisitaOrdinariaAsync(ventaId, socioId!.Value);
+                await PeriodoClub.ActualizarAsync(db, tx, socioId!.Value, token);
         }
         await db.ExecuteAsync(Cmd("""
             INSERT INTO public.folio (codigo, tipo_folio, tipo_uso, venta_id, socio_id)
@@ -286,28 +287,5 @@ internal sealed class TransaccionOrden(DbConnection db, DbTransaction tx, Dulcer
         var ticket = await OrdenRepository.Consultar(db, tx, folio, socioId, token) ?? throw new InvalidOperationException("Falta el ticket de la venta.");
         return ticket;
     }
-
-    // ClubAsync mantiene bloqueada la cuenta hasta el commit. Dos compras del mismo
-    // socio no pueden observar simultáneamente que ambas son su primera visita del día.
-    private Task RegistrarVisitaOrdinariaAsync(int ventaId, int socioId) => db.ExecuteAsync(Cmd($"""
-        WITH compra AS (
-            SELECT fecha_venta::date AS dia,
-                   concat(extract(year FROM fecha_venta), '-', CASE WHEN extract(month FROM fecha_venta) <= 6 THEN 1 ELSE 2 END) AS semestre
-            FROM public.venta WHERE venta_id = @VentaId
-        )
-        UPDATE public.cuenta_club c SET
-            visitas_semestre_actual = CASE WHEN c.semestre_actual = compra.semestre
-                THEN c.visitas_semestre_actual + 1 ELSE 1 END,
-            semestre_actual = compra.semestre
-        FROM compra
-        WHERE c.socio_id = @SocioId AND NOT EXISTS (
-            SELECT 1 FROM public.venta v
-            JOIN public.detalle_puntos dp ON dp.venta_id = v.venta_id
-            WHERE v.socio_id = c.socio_id AND v.venta_id <> @VentaId
-              AND v.fecha_venta >= compra.dia AND v.fecha_venta < compra.dia + 1
-              AND dp.tipo_movimiento = @Acumulacion AND dp.cantidad_puntos > 0
-              AND {PeriodoClub.VentaConVisita}
-        )
-        """, new { ventaId, socioId, Acumulacion = "acumulacion", CampoVisita = "promocionSumaVisita", ValorVisita = "true" }));
 
 }

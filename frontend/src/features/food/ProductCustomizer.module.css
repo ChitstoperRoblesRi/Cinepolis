@@ -27,6 +27,10 @@
 /* Ícono de la opción (sabor, ingrediente…), como en cinepolis.com. */
 .icon { flex: none; width: 32px; height: 32px; object-fit: contain; }
 .option small { color: var(--muted); font-size: 12px; }
+.fixed-option { margin-top: 10px; cursor: default; }
+.fixed-option .icon { width: 48px; height: 48px; }
+.fixed-option small { display: block; margin-top: 2px; }
+.fixed-option input { flex: none; }
 
 /* Opciones con ícono: tarjetas verticales que aprovechan el ancho de la ventana. */
 .cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 118px), 1fr)); gap: 10px; }

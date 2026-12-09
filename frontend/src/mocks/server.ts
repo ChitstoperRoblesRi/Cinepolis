@@ -197,9 +197,10 @@ function perfil(socio: Socio): D.PerfilClub {
   const abonos = propias.reduce((total, ticket) => total + M.cents(ticket.puntosAcreditados), 0)
   const canjes = propias.reduce((total, ticket) => total + M.cents(ticket.puntosCanjeados ??
     (M.isPointsPayment(ticket.orden.formaPago) ? ticket.orden.importeTotal : 0)), 0)
-  // Una visita es un día con función comprada en el semestre en curso.
+  // Se cuenta el día de la compra elegible, también en pedidos de alimentos.
   const actual = semestre(horaLocal())
-  const visitas = new Set(propias.flatMap(ticket => ticket.boletos.map(boleto => boleto.horario.slice(0, 10))).filter(fecha => semestre(fecha) === actual)).size
+  const visitas = new Set(propias.filter(ticket => ticket.orden.estado === 'pagada' && M.cents(ticket.puntosAcreditados) > 0)
+    .map(ticket => ticket.orden.fechaVenta.slice(0, 10)).filter(fecha => semestre(fecha) === actual)).size
   const indice = CLUB_LEVELS.findLastIndex(nivel => visitas >= nivel.minVisits)
   const nivel = CLUB_LEVELS[indice]!
   const siguiente = CLUB_LEVELS[indice + 1]
@@ -291,6 +292,8 @@ function vincular(body: Record<string, unknown>): Reply {
 /* Compra */
 
 function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
+  if (body.pago?.aceptaTerminos !== true)
+    return problem(400, 'Acepta los términos para continuar.', { AceptaTerminos: ['Acepta los términos para continuar.'] })
   const boletos: D.BoletoTicket[] = []
   let cargo = 0
   let extra = 0

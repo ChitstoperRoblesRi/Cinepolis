@@ -5,6 +5,7 @@ namespace Cinepolis.Infrastructure;
 
 internal static class PeriodoClub
 {
+    internal const string ZonaHoraria = "America/Mexico_City";
     // La elegibilidad de una promoción queda fijada al comprar. Las ventas antiguas
     // sin marca conservan su comportamiento original.
     internal const string VentaConVisita = """
@@ -14,42 +15,41 @@ internal static class PeriodoClub
         """;
     public static async Task ActualizarAsync(DbConnection db, DbTransaction tx, int socioId, CancellationToken token)
     {
-        var args = new { socioId, Movimiento = "acumulacion", CampoVisita = "promocionSumaVisita", ValorVisita = "true" };
+        var args = new { socioId, Movimiento = "acumulacion", CampoVisita = "promocionSumaVisita", ValorVisita = "true",
+            Zona = ZonaHoraria, EstadoVenta = "pagada" };
         await db.ExecuteAsync(new CommandDefinition(
             "SELECT c.socio_id FROM public.cuenta_club c WHERE socio_id=@SocioId FOR UPDATE OF c", args, tx, cancellationToken: token));
         const string sql = $"""
-            WITH inicio AS (
-                SELECT make_date(extract(year FROM CURRENT_DATE)::int,
-                    CASE WHEN extract(month FROM CURRENT_DATE)<=6 THEN 1 ELSE 7 END,1) AS fecha
+            WITH reloj AS (
+                SELECT statement_timestamp() AT TIME ZONE @Zona AS ahora
             ), periodos AS (
-                SELECT fecha,concat(extract(year FROM fecha),'-',CASE WHEN extract(month FROM fecha)=1 THEN 1 ELSE 2 END) AS actual,
-                    concat(extract(year FROM fecha - interval '6 months'),'-',CASE WHEN extract(month FROM fecha)=1 THEN 2 ELSE 1 END) AS previo
-                FROM inicio
+                SELECT ahora, make_date(extract(year FROM ahora)::int,
+                    CASE WHEN extract(month FROM ahora)<=6 THEN 1 ELSE 7 END,1) AS fecha
+                FROM reloj
             ), visitas AS (
                 SELECT v.fecha_venta::date AS dia,min(v.fecha_venta) AS primera
                 FROM public.venta v JOIN public.detalle_puntos dp USING(venta_id) CROSS JOIN periodos p
-                WHERE v.socio_id=@SocioId AND dp.tipo_movimiento=@Movimiento AND dp.cantidad_puntos>0
-                  AND v.fecha_venta >= p.fecha - interval '6 months'
+                WHERE v.socio_id=@SocioId AND v.estado=@EstadoVenta AND dp.tipo_movimiento=@Movimiento AND dp.cantidad_puntos>0
+                  AND v.fecha_venta >= p.fecha - interval '6 months' AND v.fecha_venta < p.ahora::date + 1
                   AND {VentaConVisita}
                 GROUP BY v.fecha_venta::date
             ), avance AS (
-                SELECT c.socio_id,p.actual,
-                    CASE WHEN c.semestre_actual=p.actual THEN c.visitas_semestre_actual ELSE 0 END AS cantidad,
-                    greatest(
-                        CASE WHEN c.semestre_actual=p.actual THEN n.visitas_min_semestre ELSE 0 END,
-                        CASE WHEN c.semestre_actual IN (p.actual,p.previo) THEN c.visitas_semestre_actual -
-                            (SELECT count(*) FROM visitas WHERE primera > LOCALTIMESTAMP - interval '24 hours'
-                             AND (dia >= p.fecha)=(c.semestre_actual=p.actual)) ELSE 0 END,
-                        (SELECT count(*) FROM visitas WHERE dia < p.fecha AND primera <= LOCALTIMESTAMP - interval '24 hours')
-                    ) AS umbral
-                FROM public.cuenta_club c JOIN public.nivel_club n USING(nivel_id) CROSS JOIN periodos p
-                WHERE c.socio_id=@SocioId
+                SELECT concat(extract(year FROM p.fecha),'-',CASE WHEN extract(month FROM p.fecha)=1 THEN 1 ELSE 2 END) AS semestre,
+                    count(v.dia) FILTER (WHERE v.dia >= p.fecha)::int AS cantidad,
+                    greatest(count(v.dia) FILTER (WHERE v.dia >= p.fecha AND p.ahora - v.primera >= interval '24 hours'),
+                             count(v.dia) FILTER (WHERE v.dia < p.fecha AND p.ahora - v.primera >= interval '24 hours')) AS umbral
+                FROM periodos p LEFT JOIN visitas v ON true
+                GROUP BY p.fecha
             )
-            UPDATE public.cuenta_club c SET semestre_actual=a.actual,visitas_semestre_actual=a.cantidad,nivel_id=n.nivel_id
-            FROM avance a CROSS JOIN LATERAL (SELECT nivel_id FROM public.nivel_club
+            UPDATE public.cuenta_club c SET semestre_actual=a.semestre,visitas_semestre_actual=a.cantidad,nivel_id=nivel.nivel_id
+            FROM avance a CROSS JOIN LATERAL (SELECT nivel_id,visitas_min_semestre FROM public.nivel_club
                 WHERE visitas_min_semestre <= a.umbral ORDER BY visitas_min_semestre DESC,nivel_id LIMIT 1) n
-            WHERE c.socio_id=a.socio_id AND (c.semestre_actual,c.visitas_semestre_actual,c.nivel_id)
-                IS DISTINCT FROM (a.actual,a.cantidad,n.nivel_id)
+            JOIN public.cuenta_club socio ON socio.socio_id=@SocioId
+            JOIN public.nivel_club nivel_actual ON nivel_actual.nivel_id=socio.nivel_id
+            CROSS JOIN LATERAL (SELECT CASE WHEN socio.semestre_actual=a.semestre AND
+                nivel_actual.visitas_min_semestre > n.visitas_min_semestre THEN nivel_actual.nivel_id ELSE n.nivel_id END AS nivel_id) nivel
+            WHERE c.socio_id=socio.socio_id AND (c.semestre_actual,c.visitas_semestre_actual,c.nivel_id)
+                IS DISTINCT FROM (a.semestre,a.cantidad,nivel.nivel_id)
             """;
         await db.ExecuteAsync(new CommandDefinition(sql,args,tx,cancellationToken:token));
     }
