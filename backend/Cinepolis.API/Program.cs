@@ -71,6 +71,13 @@ builder.Services.AddScoped<DulceriaRepository>();
 builder.Services.AddScoped<IDulceriaCatalogoRepository>(sp => sp.GetRequiredService<DulceriaRepository>());
 builder.Services.AddScoped<ConsultarUbicaciones>();
 builder.Services.AddScoped<ConsultarCartelera>();
+builder.Services.AddScoped<ConsultarTrailer>();
+builder.Services.AddHttpClient("trailers").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+var ffmpegLocal = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg");
+builder.Services.AddSingleton<ITrailerCompatible>(sp => new TrailerCompatible(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("trailers"),
+    builder.Configuration["Trailers:FfmpegPath"] ?? (File.Exists(ffmpegLocal) ? ffmpegLocal : "ffmpeg"),
+    sp.GetRequiredService<ILogger<TrailerCompatible>>()));
 builder.Services.AddScoped<IContenidoRepository, ContenidoRepository>();
 builder.Services.AddScoped<ConsultarContenido>();
 builder.Services.AddScoped<ConsultarDulceria>();
@@ -101,6 +108,7 @@ internal sealed class ErroresAplicacionHandler(IProblemDetailsService problemDet
         {
             ConflictoCompra => StatusCodes.Status409Conflict,
             CorreoOtpNoDisponible => StatusCodes.Status503ServiceUnavailable,
+            TrailerCompatibleNoDisponible => StatusCodes.Status503ServiceUnavailable,
             _ => (int?)null
         };
         if (estado is not int statusCode) return false;

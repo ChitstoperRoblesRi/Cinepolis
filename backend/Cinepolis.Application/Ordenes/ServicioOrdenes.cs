@@ -86,39 +86,41 @@ public sealed class ServicioOrdenes(IOrdenRepository ordenes, IGeneradorQr qr, I
             throw new ConflictoCompra("Inicia sesión con la cuenta titular de la tarjeta Club.");
         if (canje && (club is null || !club.Vigente || club.Saldo < orden.Total))
             throw new ConflictoCompra("El saldo vigente de Club no cubre el total de la compra.");
-        var parcial = canje ? 0m : PuntosParciales(compra.Pago, orden, club);
+        if (!canje && orden.Tarjeta is { } validada && compra.Pago.TarjetaPagoUltimos4 is string ultimos4 && ultimos4 != validada.Ultimos4)
+            throw new ConflictoCompra("Para conservar la promoción, elige la Mastercard validada.");
+        var (parcial, servicioCubierto) = canje ? (0m, 0m) : PuntosParciales(compra.Pago, orden, club);
 
         // Se abonan puntos por lo pagado con dinero (boletos, lentes y alimentos; el cargo por servicio no abona).
         decimal? puntos = club is null ? null : canje ? orden.Total :
-            decimal.Round(Math.Max(0m, orden.Subtotal + orden.CargoExtra - orden.Descuento - parcial) * club.Porcentaje / 100, 2, MidpointRounding.AwayFromZero);
+            decimal.Round(Math.Max(0m, orden.Subtotal + orden.CargoExtra - orden.Descuento - parcial + servicioCubierto)
+                * club.Porcentaje / 100, 2, MidpointRounding.AwayFromZero);
         var pago = club is null ? compra.Pago : compra.Pago with { Nombre = club.Nombre, Correo = club.Correo };
         var ticket = await tx.GuardarAsync(orden, pago, socioId, puntos, canje ? "canje" : "acumulacion", parcial);
         return builder.Emitir(ticket);
     }
 
     /// <summary>
-    /// Puntos con que el socio paga parte de la compra: boletos completos, cada uno por separado (precio más lentes), y
-    /// la parte que elija del importe de los alimentos. El cargo por servicio no se paga con puntos. Las promociones se aplican
-    /// antes: un boleto paga su precio con descuento y uno gratis por promoción no se paga con puntos.
+    /// Puntos aplicados al precio descontado, servicio y lentes de los boletos elegidos y al importe indicado de alimentos.
+    /// Se devuelve el servicio cubierto para excluirlo de la base de acumulación.
     /// </summary>
-    internal static decimal PuntosParciales(PagoCompra pago, OrdenCotizada orden, SaldoClub? club)
+    internal static (decimal Total, decimal Servicio) PuntosParciales(PagoCompra pago, OrdenCotizada orden, SaldoClub? club)
     {
         var asientos = (pago.PuntosAsientos ?? []).Distinct().ToArray();
         var dulceria = pago.PuntosDulceria ?? 0m;
-        if (asientos.Length == 0 && dulceria == 0m) return 0m;
+        if (asientos.Length == 0 && dulceria == 0m) return (0m, 0m);
         if (club is null) throw new ConflictoCompra("Inicia sesión con tu cuenta Club para pagar con puntos.");
         var boletos = orden.Boletos.ToDictionary(b => b.AsientoId);
         if (asientos.Any(id => !boletos.ContainsKey(id)))
             throw new ConflictoCompra("Solo puedes pagar con puntos los boletos de esta compra.");
-        if (asientos.Any(id => orden.DescuentoAsientos.GetValueOrDefault(id) >= boletos[id].Precio && boletos[id].Precio > 0))
-            throw new ConflictoCompra("Un boleto gratis por promoción no se paga con puntos.");
         var importeAlimentos = orden.Productos.Sum(p => p.Cantidad * p.Precio) - orden.DescuentoDulceria;
         if (dulceria < 0m || dulceria > importeAlimentos || dulceria != decimal.Round(dulceria, 2))
             throw new ConflictoCompra("Los puntos para alimentos no pueden superar su importe.");
-        var total = asientos.Sum(id => boletos[id].Precio - orden.DescuentoAsientos.GetValueOrDefault(id) + boletos[id].Lentes) + dulceria;
+        var servicio = asientos.Sum(id => boletos[id].Cargo);
+        var total = asientos.Sum(id => Math.Max(0m, boletos[id].Precio - orden.DescuentoAsientos.GetValueOrDefault(id)) + boletos[id].Lentes)
+            + servicio + dulceria;
         if (!club.Vigente || club.Saldo < total)
             throw new ConflictoCompra("El saldo vigente de Club no cubre los puntos elegidos.");
-        return total;
+        return (total, servicio);
     }
 
     /// <summary>Lista los folios del titular.</summary>

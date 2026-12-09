@@ -241,7 +241,9 @@ internal sealed partial class TransaccionOrden(DbConnection db, DbTransaction tx
                 CAST(@CampoVisita AS text),CAST(@PromocionSumaVisita AS boolean))
                 || CASE WHEN CAST(@HuellaTarjeta AS text) IS NULL THEN '{}'::jsonb
                     ELSE jsonb_build_object(CAST(@CampoTarjeta AS text), CAST(@UltimosTarjeta AS text),
-                        CAST(@CampoHuellaTarjeta AS text), CAST(@HuellaTarjeta AS text)) END)
+                        CAST(@CampoHuellaTarjeta AS text), CAST(@HuellaTarjeta AS text)) END
+                || CASE WHEN CAST(@UltimosPago AS text) IS NULL THEN '{}'::jsonb
+                    ELSE jsonb_build_object(CAST(@CampoTarjetaPago AS text), CAST(@UltimosPago AS text)) END)
             """;
         var principal = new { ventaId, Monto = canjeParcial > 0 ? Math.Max(dinero, 0m) : total,
             Proveedor = formaPago == "Puntos" ? "Club" : "Simulacion",
@@ -249,10 +251,11 @@ internal sealed partial class TransaccionOrden(DbConnection db, DbTransaction tx
             CampoVisita = "promocionSumaVisita", orden.PromocionSumaVisita,
             // La tarjeta de una promoción Mastercard: su terminación y su huella (para el cupo por tarjeta), nunca el número.
             HuellaTarjeta = orden.Tarjeta?.Huella, UltimosTarjeta = orden.Tarjeta?.Ultimos4,
-            CampoTarjeta = CampoUltimosTarjeta, CampoHuellaTarjeta };
+            CampoTarjeta = CampoUltimosTarjeta, CampoHuellaTarjeta,
+            CampoTarjetaPago = "tarjetaPagoUltimos4", UltimosPago = formaPago == "Tarjeta" ? pago.TarjetaPagoUltimos4 : null };
         if (canjeParcial > 0 && dinero > 0)
             await db.ExecuteAsync(Cmd(InsertarPago, principal with { Monto = canjeParcial, Proveedor = "Club", Clave = (string?)null, Huella = (string?)null,
-                HuellaTarjeta = (string?)null, UltimosTarjeta = (string?)null }));
+                HuellaTarjeta = (string?)null, UltimosTarjeta = (string?)null, UltimosPago = (string?)null }));
         await db.ExecuteAsync(Cmd(InsertarPago, canjeParcial > 0 && dinero <= 0 ? principal with { Monto = total } : principal));
         if (orden.PromocionId is int promocionId)
             await db.ExecuteAsync(Cmd("""

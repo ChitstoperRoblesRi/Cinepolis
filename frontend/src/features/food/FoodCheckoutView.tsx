@@ -114,7 +114,7 @@ export default function FoodCheckoutView() {
       if (!current) return
       const key = purchaseKey.current ??= newIdempotencyKey()
       const purchase = await checkout.createPurchase({ quoteId: current.id, customer: data.customer, paymentMethod: data.method,
-        points: data.points, termsAccepted: data.termsAccepted }, key)
+        points: data.points, termsAccepted: data.termsAccepted, ...(data.cardLast4 ? { cardLast4: data.cardLast4 } : {}) }, key)
         .catch(async (failure: unknown) => {
           const apiError = toApiError(failure)
           const found = apiError.status === 0 || apiError.status >= 500 ? await checkout.findPurchaseByKey(key).catch(() => null) : null
@@ -176,6 +176,7 @@ export default function FoodCheckoutView() {
                 )}
                 <PaymentForm key={email ?? 'guest'} ref={form} initialEmail={email}
                   member={email ? club.data : null} memberRequired={Boolean(email)} busy={busy}
+                  promotionCardLast4={quote?.promotions.some(promo => promo.status === 'applied' && promo.requiresCard) ? quote.cardLast4 : null}
                   retryProfile={club.isError && !club.isFetching ? () => void club.refetch() : undefined}
                   points={club.data && quote ? { balanceCents: club.data.pointsBalanceCents, quote } : null} />
               </div>

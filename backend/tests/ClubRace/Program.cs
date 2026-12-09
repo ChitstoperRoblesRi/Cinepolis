@@ -148,6 +148,50 @@ await unit.EjecutarAsync(tx=>tx.ClubAsync(1),ct);
 Check(await admin.ExecuteScalarAsync<bool>("select nivel_id=3 and visitas_semestre_actual=0 from cuenta_club where socio_id=1"),
     "Conservación del nivel ganado en el semestre anterior");
 Console.WriteLine("PASS niveles: umbrales de 12 y 24, espera de 24 horas y conservación semestral.");
+await admin.ExecuteAsync("""
+    insert into cuenta_club(socio_id,nivel_id,numero_tarjeta,puntos_acumulados,puntos_vencen_fecha)
+    values (3,1,'QA-FUNCION',500,current_date+30);
+    insert into funcion(funcion_id,sala_id,formato_id,pelicula_id,activa,es_preventa,fecha_funcion,hora_inicio)
+    values (3,1,1,1,true,false,(statement_timestamp() at time zone 'America/Mexico_City')::date+1,'23:59:59');
+    insert into asiento values (30,3,'vendido','A','A',1,'30'),(31,3,'vendido','A','A',2,'31');
+    with anticipada as (
+        insert into venta(socio_id,fecha_venta)
+        select 3,(statement_timestamp() at time zone 'America/Mexico_City')::date-i from generate_series(1,2) i
+        returning venta_id
+    ), boleto as (
+        insert into detalle_venta_boleto(venta_id,asiento_id,tipo_boleto_id,precio_unitario)
+        select venta_id,29 + row_number() over (order by venta_id),1,100 from anticipada
+    ) insert into detalle_puntos select venta_id,3,1,'acumulacion' from anticipada;
+    """);
+await unit.EjecutarAsync(tx => tx.ClubAsync(3), ct);
+Check(await admin.ExecuteScalarAsync<int>("select visitas_semestre_actual from cuenta_club where socio_id=3") == 0,
+    "Una compra anticipada no debe sumar visita antes del día de la función");
+await admin.ExecuteAsync("""
+    update funcion set fecha_funcion=(statement_timestamp() at time zone 'America/Mexico_City')::date where funcion_id=3
+    """);
+await unit.EjecutarAsync(tx => tx.ClubAsync(3), ct);
+Check(await admin.ExecuteScalarAsync<int>("select visitas_semestre_actual from cuenta_club where socio_id=3") == 1,
+    "Dos compras en fechas distintas para la misma fecha de función deben sumar una visita");
+Console.WriteLine("PASS visitas Club: una sola visita el día de la función, aunque se haya comprado en dos días distintos.");
+await admin.ExecuteAsync("""
+    update complejo set cargo_lentes_3d=10 where complejo_id=1;
+    update formato_sala set nombre_formato='3D' where formato_id=1;
+    insert into asiento values (32,1,'reservado','A','C',1,'32'),(33,1,'reservado','A','C',2,'33');
+    insert into carrito values (32,'activo',null,'sala:puntos',localtimestamp+interval '15 minutes'),
+        (33,'activo',null,'sala:puntos',localtimestamp+interval '15 minutes');
+    insert into detalle_carrito values (32,'boleto',32),(33,'boleto',33);
+    """);
+var mixta = await service.ComprarAsync(new Checkout(1,"qa",[new(32,1),new(33,1)],[],
+    new PagoCompra("Tarjeta", TotalEsperado:230, PuntosAsientos:[32], AceptaTerminos:true, TarjetaPagoUltimos4:"1234")),
+    () => "puntos", 3, ct, Guid.NewGuid());
+Check(mixta.Ticket.PuntosCanjeados == 115m && mixta.Ticket.PuntosAcreditados == 5.5m && mixta.Ticket.Orden.ImporteTotal == 230m,
+    "El canje parcial debe cubrir boleto, servicio y lentes; excluye servicio del abono");
+Check(await admin.ExecuteScalarAsync<bool>("""
+    select (select count(*) from pago where proveedor='Simulacion' and monto=115 and respuesta_proveedor->>'tarjetaPagoUltimos4'='1234' and venta_id=f.venta_id)=1
+      and (select count(*) from pago where proveedor='Club' and monto=115 and not (respuesta_proveedor ? 'tarjetaPagoUltimos4') and venta_id=f.venta_id)=1
+    from folio f where f.codigo=@Folio
+    """, new { mixta.Folio }), "El pago mixto debe guardar la terminación solo en el pago con tarjeta");
+Console.WriteLine("PASS pago mixto: boleto de $100, servicio de $5 y lentes de $10 cubiertos con puntos.");
 var opciones = await unit.EjecutarAsync(tx => tx.ConsultarVipAsync(origen, 1, 1), ct);
 Check(opciones.Habilitada && opciones.Butacas.Select(b => b.AsientoId).SequenceEqual(new[]{1,2}), "Consulta de butacas VIP");
 var ajenas = await unit.EjecutarAsync(tx => tx.ConsultarVipAsync(origen, 1, 2), ct);

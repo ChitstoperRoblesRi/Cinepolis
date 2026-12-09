@@ -851,6 +851,10 @@ dotnet run --project backend/Cinepolis.API --launch-profile Development --no-bui
 
 Los dos scripts de [backend/sql](backend/sql) corrigen datos existentes. La instalación usa el esquema ya aprovisionado y el arranque de la API es independiente de esos scripts.
 
+### Reproducción de tráileres HEVC
+
+Para ofrecer la versión H.264 cuando el navegador no admite un tráiler del catálogo, la API necesita [FFmpeg con libx264](https://ffmpeg.org/download.html). Deja `ffmpeg` en el `PATH` del proceso o define `Trailers__FfmpegPath` con la ruta del ejecutable. En Windows también puedes colocar `ffmpeg.exe` en `backend/Cinepolis.API/bin/tools/` antes de compilar. La API genera la versión compatible a petición y reutiliza el resultado en memoria.
+
 ### Terminal 2 · Gateway
 
 ```powershell

@@ -302,6 +302,7 @@ export interface LineaDulceria extends ProductoCompra {
 
 export interface PagoCompra {
   aceptaTerminos: boolean
+  tarjetaPagoUltimos4?: string
   nombre?: string
   correo?: string
   tarjetaClub?: string

@@ -338,10 +338,11 @@ export function createCinepolisAdapters(transport: Transport): Services {
             const seat = room.asientos.find(item => String(item.asientoId) === ticket.seatId)
             if (!fare || !seat) throw new ApiError({ status: 409, code: 'SCREENING_CLOSED' })
             const unit = M.cents(fare.precio)
-            serviceFee += M.cents(fare.cargo)
+            const service = M.cents(fare.cargo)
+            serviceFee += service
             tickets.push({ asientoId: seat.asientoId, tipoBoletoId: fare.tipoBoletoId })
             lines.push({ kind: 'ticket', description: fare.nombre, detail: `Asiento ${M.seatLabel(seat)}`, quantity: 1, unitCents: unit, totalCents: unit,
-              seatId: ticket.seatId, extraCents: extraFee.extraFeeCents })
+              seatId: ticket.seatId, extraCents: extraFee.extraFeeCents, serviceFeeCents: service })
           }
         }
         const items: D.ProductoCompra[] = []
@@ -413,6 +414,7 @@ export function createCinepolisAdapters(transport: Transport): Services {
             nombre: `${input.customer.firstName} ${input.customer.lastName}`.trim().slice(0, 100),
             correo: input.customer.email,
             aceptaTerminos: input.termsAccepted,
+            ...(input.cardLast4 ? { tarjetaPagoUltimos4: input.cardLast4 } : {}),
             totalEsperado: stored.quote.totalCents / 100,
             ...(input.points && (input.points.seatIds.length || input.points.foodCents > 0)
               ? { puntosAsientos: input.points.seatIds.map(Number), puntosDulceria: input.points.foodCents / 100 }

@@ -2,7 +2,7 @@
  * Secciones de la página del socio. La API devuelve el perfil, nivel, puntos, visitas y compras.
  * `memberData` guarda favoritos, tarjetas, ajustes y los datos de registro para perfiles antiguos.
  */
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { CreditCard, Heart, History, MapPin, Plus, Popcorn, Ticket, Trash2 } from 'lucide-react'
 import QrCode from '@/shared/ui/QrCode'
@@ -13,12 +13,12 @@ import { appStore, useAppStore } from '@/app/stores/app'
 import { confirmAction, toast } from '@/shared/feedback'
 import { formatDate, formatDateTime } from '@/shared/lib/datetime'
 import { formatPoints } from '@/shared/lib/money'
-import { newIdempotencyKey } from '@/shared/lib/ids'
 import { cx } from '@/shared/lib/cx'
 import type { ClubMembership } from '@/domain/models'
 import PurchaseList, { isActivePurchase } from './PurchaseList'
 import { levelTone, visitProgress } from './clubLevels'
-import { cardBrand, clearMemberData, updateMemberData, useMemberData } from './memberData'
+import { clearMemberData, updateMemberData, useMemberData, type SavedCard } from './memberData'
+import CardEntryForm from './CardEntryForm'
 import styles from './MemberSections.module.css'
 
 function useMember(): { member: ClubMembership; email: string } {
@@ -235,20 +235,8 @@ export function PaymentSection() {
   const { cards } = useMemberData(email)
   const [tab, setTab] = useState<'tarjetas' | 'pase'>('tarjetas')
   const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState({ alias: '', number: '', expires: '' })
-  const [error, setError] = useState('')
-
-  function save(event: FormEvent) {
-    event.preventDefault()
-    const digits = form.number.replace(/\D/g, '')
-    if (!/^\d{13,19}$/.test(digits)) { setError('Escribe el número de la tarjeta (13 a 19 dígitos).'); return }
-    const match = form.expires.match(/^(\d{2})\s*\/\s*(\d{2})$/)
-    if (!match || Number(match[1]) < 1 || Number(match[1]) > 12) { setError('Escribe el vencimiento como MM/AA.'); return }
-    // Solo se guardan alias, marca, últimos 4 dígitos y vencimiento; el número completo se descarta aquí.
-    const card = { id: newIdempotencyKey(), alias: form.alias.trim() || cardBrand(digits), brand: cardBrand(digits), last4: digits.slice(-4), expires: `${match[1]}/${match[2]}` }
+  function save(card: SavedCard) {
     updateMemberData(email, current => ({ cards: [...current.cards, card] }))
-    setForm({ alias: '', number: '', expires: '' })
-    setError('')
     setAdding(false)
     toast('Tarjeta guardada.')
   }
@@ -276,19 +264,7 @@ export function PaymentSection() {
             )}
             {!cards.length && !adding && <Empty icon={<CreditCard size={30} />} text="No tienes tarjetas guardadas." />}
             {adding
-              ? (
-                <form className={styles.form} noValidate onSubmit={save}>
-                  <label className="field"><span>Alias (opcional)</span><input className="input" value={form.alias} maxLength={40} onChange={event => setForm({ ...form, alias: event.target.value })} placeholder="Mi tarjeta" /></label>
-                  <label className="field"><span>Número de tarjeta</span><input className="input" value={form.number} inputMode="numeric" autoComplete="cc-number" maxLength={23} onChange={event => setForm({ ...form, number: event.target.value })} /></label>
-                  <label className="field"><span>Vencimiento (MM/AA)</span><input className="input" value={form.expires} inputMode="numeric" autoComplete="cc-exp" maxLength={7} placeholder="MM/AA" onChange={event => setForm({ ...form, expires: event.target.value })} /></label>
-                  {error && <p className="field-error" role="alert">{error}</p>}
-                  <p className={`muted ${styles.small}`}>Solo guardamos el alias, la marca, los últimos 4 dígitos y el vencimiento en este dispositivo. Nunca el número completo ni el código de seguridad.</p>
-                  <div className={styles.actions}>
-                    <button type="submit" className="btn btn-primary">Guardar tarjeta</button>
-                    <button type="button" className="btn btn-ghost" onClick={() => { setAdding(false); setError('') }}>Cancelar</button>
-                  </div>
-                </form>
-              )
+              ? <CardEntryForm saveLocally onConfirm={save} onCancel={() => setAdding(false)} />
               : <button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}><Plus size={18} /> Agregar tarjeta</button>}
           </>
         )

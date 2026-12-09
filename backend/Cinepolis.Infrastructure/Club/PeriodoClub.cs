@@ -27,12 +27,18 @@ internal static class PeriodoClub
                     CASE WHEN extract(month FROM ahora)<=6 THEN 1 ELSE 7 END,1) AS fecha
                 FROM reloj
             ), visitas AS (
-                SELECT v.fecha_venta::date AS dia,min(v.fecha_venta) AS primera
+                SELECT fecha.instante::date AS dia,min(fecha.instante) AS primera
                 FROM public.venta v JOIN public.detalle_puntos dp USING(venta_id) CROSS JOIN periodos p
+                LEFT JOIN LATERAL (
+                    SELECT min(f.fecha_funcion + f.hora_inicio) AS inicio
+                    FROM public.detalle_venta_boleto b JOIN public.asiento a USING(asiento_id)
+                    JOIN public.funcion f USING(funcion_id) WHERE b.venta_id=v.venta_id
+                ) funcion ON true
+                CROSS JOIN LATERAL (SELECT coalesce(funcion.inicio,v.fecha_venta) AS instante) fecha
                 WHERE v.socio_id=@SocioId AND v.estado=@EstadoVenta AND dp.tipo_movimiento=@Movimiento AND dp.cantidad_puntos>0
-                  AND v.fecha_venta >= p.fecha - interval '6 months' AND v.fecha_venta < p.ahora::date + 1
+                  AND fecha.instante >= p.fecha - interval '6 months' AND fecha.instante < p.ahora::date + 1
                   AND {VentaConVisita}
-                GROUP BY v.fecha_venta::date
+                GROUP BY fecha.instante::date
             ), avance AS (
                 SELECT concat(extract(year FROM p.fecha),'-',CASE WHEN extract(month FROM p.fecha)=1 THEN 1 ELSE 2 END) AS semestre,
                     count(v.dia) FILTER (WHERE v.dia >= p.fecha)::int AS cantidad,

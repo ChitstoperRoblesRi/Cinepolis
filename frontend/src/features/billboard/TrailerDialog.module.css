@@ -2,3 +2,5 @@
 .fallback { padding: 40px 20px; display: grid; justify-items: center; gap: 8px; text-align: center; }
 .fallback svg { color: var(--blue); }
 .fallback p:first-of-type { font-weight: 600; }
+.link { padding-block: 12px 4px; text-align: center; }
+.link a, .fallback a { color: var(--blue); text-decoration: underline; }

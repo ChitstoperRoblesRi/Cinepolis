@@ -206,7 +206,7 @@ export default function CheckoutView() {
     if (state.step === 'food') return goTo('payment')
     const data = paymentForm.current?.submit()
     if (!data) return
-    const purchaseId = await pay(data.customer, data.method, data.points, data.termsAccepted)
+    const purchaseId = await pay(data.customer, data.method, data.points, data.termsAccepted, data.cardLast4)
     if (purchaseId) leaveTo(`/compras/${purchaseId}?nueva=1`, true)
   }
 
@@ -401,6 +401,7 @@ export default function CheckoutView() {
                           {promotionsPanel}
                           <PaymentForm key={email ?? 'guest'} ref={paymentForm} initialEmail={email}
                             member={email ? club.data : null} memberRequired={Boolean(email)} busy={state.busy}
+                            promotionCardLast4={state.quote?.promotions.some(promo => promo.status === 'applied' && promo.requiresCard) ? state.quote.cardLast4 : null}
                             retryProfile={club.isError && !club.isFetching ? () => void club.refetch() : undefined}
                             points={club.data && state.quote ? { balanceCents: club.data.pointsBalanceCents, quote: state.quote } : null} />
                         </div>

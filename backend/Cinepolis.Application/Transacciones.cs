@@ -56,13 +56,14 @@ public sealed record ProductoCompra([Range(1, int.MaxValue)] int ProductoId, [Ra
 /// <summary>
 /// Forma de pago, datos del titular e importe esperado. <c>FormaPago = "Puntos"</c> paga toda la compra con puntos.
 /// Con otra forma de pago, el socio puede pagar con puntos parte de la compra:
-/// <paramref name="PuntosAsientos"/>, boletos completos (cada uno por separado, con su cargo por lentes), y
-/// <paramref name="PuntosDulceria"/>, cualquier parte del importe de los alimentos. El cargo por servicio se paga con dinero.
+/// <paramref name="PuntosAsientos"/>, boletos completos con cargos de servicio y lentes, y
+/// <paramref name="PuntosDulceria"/>, cualquier parte del importe de los alimentos.
 /// </summary>
 public sealed record PagoCompra([Required, RegularExpression("Tarjeta|PayPal|ClickToPay|Aplazo|Puntos")] string FormaPago, [MaxLength(100)] string? Nombre = null, [EmailAddress, MaxLength(150)] string? Correo = null,
     [MaxLength(20)] string? TarjetaClub = null, decimal? TotalEsperado = null,
     [MaxLength(ValidadorCheckout.MaxAsientos)] int[]? PuntosAsientos = null, [Range(0, 99999999.99)] decimal? PuntosDulceria = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AceptaTerminos = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AceptaTerminos = false,
+    [RegularExpression("^[0-9]{4}$")] [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TarjetaPagoUltimos4 = null);
 /// <summary>Reservas, artículos y pago que deben confirmarse en una sola venta.</summary>
 public sealed record Checkout([Range(1, int.MaxValue)] int? FuncionId, [MaxLength(2048)] string? TokenReserva,
     [Required, MaxLength(ValidadorCheckout.MaxAsientos)] BoletoCompra[] Asientos,

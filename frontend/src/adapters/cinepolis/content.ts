@@ -106,7 +106,7 @@ export const CLUB_PERKS: ClubProgram['perks'] = [
 ]
 
 export const CLUB_LEVEL_RULES = [
-  'La primera compra del día que acumule puntos cuenta como una visita. También puede ser una compra de dulcería participante.',
+  'Puedes sumar una visita por día. Los boletos que acumulan puntos cuentan en la fecha de la función y las compras de solo dulcería participante cuentan en la fecha de compra.',
   'El nivel se actualiza dentro de las 24 horas siguientes a cumplir las visitas. Se mantiene lo que resta del semestre y durante el siguiente.',
   'Los semestres van de enero a junio y de julio a diciembre.',
   'Al empezar un semestre nuevo, necesitas volver a sumar las visitas para mantener o subir de nivel.'
@@ -116,7 +116,7 @@ export const CLUB_FAQ: FaqItem[] = [
   { question: '¿Cómo obtengo mi Club Cinépolis digital?', answer: 'Toca el ícono de usuario, elige «Crea tu cuenta» y escribe tu correo. Te enviamos un código de 6 dígitos; después eliges tarjeta digital y completas tus datos.' },
   { question: 'Si me digitalizo, ¿pierdo mi nivel, puntos o visitas?', answer: 'No. Al vincular tu tarjeta física conservas tu nivel, tus puntos y tus visitas del semestre.' },
   { question: '¿Puedo seguir usando mi tarjeta física?', answer: 'Sí. La tarjeta física y la digital son la misma cuenta.' },
-  { question: '¿Puedo usar mi Club en cuanto me registro?', answer: 'Sí. Inicia sesión para acumular puntos en compras participantes. La primera del día que acumule puntos cuenta como una visita.' },
+  { question: '¿Puedo usar mi Club en cuanto me registro?', answer: 'Sí. Inicia sesión para acumular puntos en compras participantes. Los boletos cuentan como visita el día de la función y la dulcería comprada por separado cuenta el día de la compra.' },
   { question: 'Perdí mi tarjeta, ¿cómo recupero mi Club?', answer: 'Inicia sesión con el correo de tu cuenta: tu tarjeta digital y su código QR están en Mi cuenta.' }
 ]
 

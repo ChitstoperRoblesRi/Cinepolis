@@ -309,6 +309,7 @@ export interface QuoteLine {
   /** Boletos: asiento (para pagar ese boleto con puntos) y su cargo adicional (lentes 3D). */
   seatId?: Id
   extraCents?: Cents
+  serviceFeeCents?: Cents
   /** Descuento de promociones de este boleto (un boleto gratis por promoción lo tiene completo). */
   discountCents?: Cents
 }
@@ -336,8 +337,7 @@ export interface Quote {
 }
 
 /**
- * Puntos del Club para pagar parte de la compra: boletos completos (cada uno con su cargo adicional) y una parte de
- * los alimentos. El cargo por servicio se paga con dinero.
+ * Puntos del Club para pagar parte de la compra: boletos con sus cargos y una parte de los alimentos.
  */
 export interface PointsUse {
   seatIds: Id[]

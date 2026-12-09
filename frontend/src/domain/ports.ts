@@ -70,7 +70,7 @@ export interface CheckoutPort {
   createQuote(request: QuoteRequest): Promise<Quote>
   /** Valida una tarjeta Mastercard para sus promociones (todos sus dígitos). Devuelve una credencial y la terminación. */
   validatePromotionCard(number: string): Promise<{ token: string; last4: string }>
-  createPurchase(input: { quoteId: Id; customer: Customer; paymentMethod: string; termsAccepted: boolean; points?: PointsUse | null }, idempotencyKey: string): Promise<Purchase>
+  createPurchase(input: { quoteId: Id; customer: Customer; paymentMethod: string; termsAccepted: boolean; points?: PointsUse | null; cardLast4?: string }, idempotencyKey: string): Promise<Purchase>
   getPurchase(id: Id, signal?: AbortSignal): Promise<Purchase>
   findPurchaseByKey(idempotencyKey: string): Promise<Purchase | null>
   listMyPurchases(signal?: AbortSignal): Promise<Purchase[]>

@@ -11,6 +11,7 @@
 .method input { margin-top: 4px; accent-color: var(--blue); }
 .method span { display: grid; }
 .method small { color: var(--muted); }
+.card-picker { margin-block: 14px; }
 .terms-block { display: grid; gap: 6px; }
 .terms input[aria-invalid='true'] { outline: 2px solid var(--danger); outline-offset: 1px; }
 .secure { margin-top: 12px; display: flex; align-items: center; gap: 6px; color: var(--success); font-size: 13px; }

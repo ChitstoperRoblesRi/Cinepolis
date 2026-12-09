@@ -105,7 +105,7 @@ export default function MovieView() {
               {projections.length > 0 && <div><dt>Proyección</dt><dd className={styles.tags}>{projections.map(format => <span key={format.code}>{format.name}</span>)}</dd></div>}
               {languages.length > 0 && <div><dt>Idiomas</dt><dd className={styles.tags}>{languages.map(language => <span key={language.code}>{language.name}</span>)}</dd></div>}
             </dl>
-            <TrailerDialog title={data.title} url={data.trailerUrl} open={trailerOpen} onClose={() => setTrailerOpen(false)} />
+            <TrailerDialog movieId={data.id} title={data.title} url={data.trailerUrl} open={trailerOpen} onClose={() => setTrailerOpen(false)} />
           </div>
         </div>
       </section>

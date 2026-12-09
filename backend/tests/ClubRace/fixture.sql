@@ -50,3 +50,8 @@ insert into carrito select i,'activo',null,'sala:'||((i+1)/2),localtimestamp+int
 insert into detalle_carrito select i,'boleto',i from generate_series(1,6)i;
 insert into venta(socio_id,fecha_venta) select 1,localtimestamp from generate_series(1,3);
 insert into detalle_venta_promocion select venta_id,1,1 from venta;
+alter table promocion add column activo boolean not null default true,
+    add column nombre_promocion text not null default 'Promoción QA';
+alter table venta add column descuento_total numeric not null default 0;
+alter table detalle_venta_promocion add column monto_descuento numeric not null default 0,
+    add column detalle_venta_promocion_id serial primary key;

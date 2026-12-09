@@ -1,22 +1,17 @@
-/**
- * Datos del comprador y método de pago. Nunca se piden datos de tarjeta aquí:
- * con la pasarela real, el pago ocurre en la página o el marco del proveedor.
- * Con sesión de socio se pueden usar puntos del Club: boletos completos, cada uno por separado (con su cargo por lentes),
- * y la parte que se quiera de los alimentos. El cargo por servicio y lo demás se pagan con tarjeta; si los puntos cubren
- * todo, la compra se paga solo con puntos.
- */
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { Link } from 'react-router'
 import { ShieldCheck } from 'lucide-react'
 import type { Customer, PointsUse, Quote } from '@/domain/models'
 import { useConfig } from '@/app/services'
+import CardEntryForm from '@/features/account/CardEntryForm'
+import { useMemberData, type SavedCard } from '@/features/account/memberData'
 import { cx } from '@/shared/lib/cx'
 import { formatMoney, formatPoints } from '@/shared/lib/money'
 import styles from './PaymentForm.module.css'
 
 export interface PaymentFormHandle {
   /** Marca todo como tocado, lleva al primer campo con error y devuelve los datos si son válidos. */
-  submit(): { customer: Customer; method: string; points: PointsUse | null; termsAccepted: true } | null
+  submit(): { customer: Customer; method: string; points: PointsUse | null; termsAccepted: true; cardLast4?: string } | null
 }
 
 /** La API del equipo aún no integra un proveedor: al pagar, la venta se registra sin cobro. */
@@ -28,15 +23,29 @@ const HINTS = {
 /** Saldo del socio y la cotización vigente (boletos, alimentos, cargos y total). */
 export interface PointsInfo { balanceCents: number; quote: Quote }
 
-interface PointsTicket { seatId: string; label: string; cents: number }
+interface PointsTicket { id: string; seatIds: string[]; label: string; cents: number }
 
 /** Lo que se puede pagar con puntos según la cotización. */
 export function pointsOptions(quote: Quote): { tickets: PointsTicket[]; foodCents: number } {
-  // Primero las promociones: cada boleto vale su precio con descuento y uno gratis por promoción no se paga con puntos.
-  const tickets = quote.lines.flatMap(line => {
-    const discount = line.discountCents ?? 0
-    if (line.kind !== 'ticket' || !line.seatId || (line.totalCents > 0 && discount >= line.totalCents)) return []
-    return [{ seatId: line.seatId, label: `${line.description} · ${line.detail}`, cents: line.totalCents - discount + (line.extraCents ?? 0) }]
+  const available = new Map(quote.lines.flatMap(line => {
+    if (line.kind !== 'ticket' || !line.seatId) return []
+    const cents = Math.max(0, line.totalCents - (line.discountCents ?? 0)) + (line.extraCents ?? 0) + (line.serviceFeeCents ?? 0)
+    return [[line.seatId, { cents, description: line.description, detail: line.detail }] as const]
+  }))
+  const tickets: PointsTicket[] = []
+  for (const promo of quote.promotions) {
+    if (promo.status !== 'applied' || promo.seatsPerUse < 1) continue
+    for (let offset = 0; offset < promo.seatIds.length; offset += promo.seatsPerUse) {
+      const seatIds = promo.seatIds.slice(offset, offset + promo.seatsPerUse)
+      const group = seatIds.flatMap(id => available.get(id) ?? [])
+      if (group.length !== promo.seatsPerUse) continue
+      const cents = group.reduce((sum, line) => sum + line.cents, 0)
+      if (cents > 0) tickets.push({ id: `${promo.id}:${seatIds.join(',')}`, seatIds, label: `${promo.title} · ${group.map(line => line.detail).join(' y ')}`, cents })
+      seatIds.forEach(id => available.delete(id))
+    }
+  }
+  available.forEach((line, id) => {
+    if (line.cents > 0) tickets.push({ id, seatIds: [id], label: `${line.description} · ${line.detail}`, cents: line.cents })
   })
   const foodCents = Math.max(0, quote.lines.filter(line => line.kind === 'product').reduce((sum, line) => sum + line.totalCents, 0) - quote.foodDiscountCents)
   return { tickets, foodCents }
@@ -52,10 +61,11 @@ interface Props {
   busy?: boolean
   /** Saldo del socio y cotización; sin sesión de Club no se ofrece pagar con puntos. */
   points?: PointsInfo | null
+  promotionCardLast4?: string | null
   ref?: Ref<PaymentFormHandle>
 }
 
-export default function PaymentForm({ initialEmail, member = null, memberRequired = false, retryProfile, busy = false, points = null, ref }: Props) {
+export default function PaymentForm({ initialEmail, member = null, memberRequired = false, retryProfile, busy = false, points = null, promotionCardLast4 = null, ref }: Props) {
   const config = useConfig()
   const uid = useId()
   const root = useRef<HTMLDivElement>(null)
@@ -63,22 +73,33 @@ export default function PaymentForm({ initialEmail, member = null, memberRequire
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState(initialEmail ?? '')
-  const [pointSeats, setPointSeats] = useState<string[]>([])
+  const [pointTicketIds, setPointTicketIds] = useState<string[]>([])
   const [foodPoints, setFoodPoints] = useState(0)
+  const [cardChoice, setCardChoice] = useState<string | null>(null)
+  const [enteredCard, setEnteredCard] = useState<SavedCard | null>(null)
+  const [paymentChecked, setPaymentChecked] = useState(false)
+  const { cards } = useMemberData(member?.email ?? null)
+  const defaultCard = promotionCardLast4 ? 'validated' : cards[0]?.id ?? 'simulation'
+  const choice = cardChoice !== null && (cardChoice === 'new' || (cardChoice === 'entered' && enteredCard) || cards.some(card => card.id === cardChoice))
+    ? cardChoice : defaultCard
+  const cardLast4 = cards.find(card => card.id === choice)?.last4
+    ?? (choice === 'validated' ? promotionCardLast4 : choice === 'entered' ? enteredCard?.last4 : undefined)
   const options = points ? pointsOptions(points.quote) : { tickets: [], foodCents: 0 }
   const balance = points?.balanceCents ?? 0
   // Solo cuentan los boletos que siguen en la compra; los alimentos, hasta su importe y el saldo.
-  const chosenTickets = options.tickets.filter(ticket => pointSeats.includes(ticket.seatId))
+  const chosenTickets = options.tickets.filter(ticket => pointTicketIds.includes(ticket.id))
   const ticketPoints = chosenTickets.reduce((sum, ticket) => sum + ticket.cents, 0)
   const maxFood = Math.max(0, Math.min(options.foodCents, Math.floor((balance - ticketPoints) / 100) * 100))
   const foodUsed = Math.min(foodPoints, maxFood)
   const pointsUsed = ticketPoints + foodUsed
   const total = points?.quote.totalCents ?? 0
   const moneyLeft = Math.max(0, total - pointsUsed)
-  const allWithPoints = points !== null && pointsUsed > 0 && moneyLeft === 0
+  const allWithPoints = points !== null && pointsUsed > 0 && pointsUsed <= balance && moneyLeft === 0
   const method = allWithPoints ? 'points' : 'card'
-  const pointsUse: PointsUse | null = pointsUsed > 0 && !allWithPoints ? { seatIds: chosenTickets.map(ticket => ticket.seatId), foodCents: foodUsed } : null
-  const toggleSeat = (seatId: string) => setPointSeats(current => current.includes(seatId) ? current.filter(id => id !== seatId) : [...current, seatId])
+  const pointsUse: PointsUse | null = pointsUsed > 0 && !allWithPoints ? { seatIds: chosenTickets.flatMap(ticket => ticket.seatIds), foodCents: foodUsed } : null
+  const toggleTicket = (key: string) => setPointTicketIds(current => current.includes(key) ? current.filter(id => id !== key) : [...current, key])
+  const cardProblem = allWithPoints ? '' : choice === 'new' ? 'Confirma los datos con «Usar tarjeta» para continuar.'
+    : promotionCardLast4 && cardLast4 !== promotionCardLast4 ? 'Selecciona la Mastercard validada para esta promoción o valida la tarjeta en Promociones.' : ''
   const [accepted, setAccepted] = useState(false)
   const [touched, setTouched] = useState<Touched>({ firstName: false, lastName: false, email: false, accepted: false })
   const [focusError, setFocusError] = useState(0)
@@ -104,13 +125,14 @@ export default function PaymentForm({ initialEmail, member = null, memberRequire
       if (!config.features.onlinePayments || profilePending || busy) return null
       const checked = terms.current?.checked === true
       setAccepted(checked)
+      setPaymentChecked(true)
       setTouched({ firstName: true, lastName: true, email: true, accepted: true })
-      if (!checked || errors.firstName || errors.lastName || errors.email) {
+      if (!checked || errors.firstName || errors.lastName || errors.email || cardProblem || pointsUsed > balance) {
         setFocusError(count => count + 1)
         return null
       }
       return { customer: { firstName: customer.firstName.trim(), lastName: customer.lastName.trim(), email: customer.email.trim() },
-        method, points: pointsUse, termsAccepted: true }
+        method, points: pointsUse, termsAccepted: true, ...(method === 'card' && cardLast4 ? { cardLast4 } : {}) }
     }
   }))
 
@@ -155,16 +177,15 @@ export default function PaymentForm({ initialEmail, member = null, memberRequire
           <legend>Puntos del Club</legend>
           <p className={styles.pointsHelp}>
             Tienes <strong>{formatPoints(balance)}</strong> puntos (1 punto = $1).
-            {options.tickets.length > 0 && ' Cada boleto se paga completo con puntos, por separado.'}
+            {options.tickets.length > 0 && ' Puedes pagar boletos y promociones con sus cargos de servicio y extras, como los lentes 3D.'}
             {options.foodCents > 0 && ' En alimentos puedes usar los puntos que quieras.'}
-            {points.quote.serviceFeeCents > 0 && ' El cargo por servicio se paga con tarjeta.'}
           </p>
           {options.tickets.map(ticket => {
-            const checked = pointSeats.includes(ticket.seatId)
+            const checked = pointTicketIds.includes(ticket.id)
             const short = !checked && ticketPoints + ticket.cents > balance
             return (
-              <label key={ticket.seatId} className={cx(styles.method, checked && styles.checked, short && styles.off)}>
-                <input type="checkbox" checked={checked} disabled={short} onChange={() => toggleSeat(ticket.seatId)} />
+              <label key={ticket.id} className={cx(styles.method, checked && styles.checked, short && styles.off)}>
+                <input type="checkbox" checked={checked} disabled={short || busy} onChange={() => toggleTicket(ticket.id)} />
                 <span>
                   <strong>Pagar con puntos: {ticket.label}</strong>
                   <small>{formatPoints(ticket.cents)} puntos{short ? ' · No te alcanzan los puntos' : ''}</small>
@@ -189,6 +210,7 @@ export default function PaymentForm({ initialEmail, member = null, memberRequire
           <p className={styles.split} role="status">
             Con puntos: <strong>{formatPoints(pointsUsed)}</strong> · {allWithPoints ? 'Toda la compra se paga con puntos.' : <>Con tarjeta: <strong>{formatMoney(moneyLeft)}</strong></>}
           </p>
+          {pointsUsed > balance && <p className="field-error" role="alert">El importe seleccionado supera tu saldo. Ajusta los boletos o promociones que pagarás con puntos.</p>}
         </fieldset>
       )}
       {!allWithPoints && (
@@ -198,7 +220,20 @@ export default function PaymentForm({ initialEmail, member = null, memberRequire
             <input type="radio" name={`${uid}-metodo`} value={method} checked readOnly />
             <span><strong>Tarjeta de crédito o débito</strong><small>{HINTS[config.apiMode]}</small></span>
           </label>
-          <p className={styles.secure}><ShieldCheck size={16} aria-hidden="true" /> Este sitio no recibe ni guarda datos de tarjeta.</p>
+          <label className={`field ${styles.cardPicker}`}>
+            <span>Tarjeta para el pago</span>
+            <select className="input" value={choice} disabled={busy} aria-invalid={paymentChecked && Boolean(cardProblem)}
+              aria-describedby={paymentChecked && cardProblem ? `${uid}-tarjeta-error` : undefined} onChange={event => setCardChoice(event.target.value)}>
+              {promotionCardLast4 && <option value="validated">Mastercard de la promoción · •••• {promotionCardLast4}</option>}
+              {cards.map(card => <option key={card.id} value={card.id}>{card.alias} · {card.brand} •••• {card.last4}</option>)}
+              {!promotionCardLast4 && !cards.length && <option value="simulation">Tarjeta de simulación</option>}
+              {enteredCard && <option value="entered">{enteredCard.brand} •••• {enteredCard.last4} · Esta compra</option>}
+              <option value="new">Ingresar una tarjeta nueva</option>
+            </select>
+          </label>
+          {choice === 'new' && <CardEntryForm disabled={busy} onConfirm={card => { setEnteredCard(card); setCardChoice('entered') }} onCancel={() => setCardChoice(null)} />}
+          {paymentChecked && cardProblem && <p id={`${uid}-tarjeta-error`} className="field-error" role="alert">{cardProblem}</p>}
+          <p className={styles.secure}><ShieldCheck size={16} aria-hidden="true" /> Usa datos de prueba. Solo se envían los últimos 4 dígitos.</p>
         </fieldset>
       )}
       <div className={styles.termsBlock}>

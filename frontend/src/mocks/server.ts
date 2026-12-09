@@ -341,10 +341,11 @@ function perfil(socio: Socio): D.PerfilClub {
   const abonos = propias.reduce((total, ticket) => total + M.cents(ticket.puntosAcreditados), 0)
   const canjes = propias.reduce((total, ticket) => total + M.cents(ticket.puntosCanjeados ??
     (M.isPointsPayment(ticket.orden.formaPago) ? ticket.orden.importeTotal : 0)), 0)
-  // Se cuenta el día de la compra elegible, también en pedidos de alimentos.
-  const actual = semestre(horaLocal())
+  const hoy = horaLocal().slice(0, 10)
+  const actual = semestre(hoy)
   const visitas = new Set(propias.filter(ticket => ticket.orden.estado === 'pagada' && M.cents(ticket.puntosAcreditados) > 0)
-    .map(ticket => ticket.orden.fechaVenta.slice(0, 10)).filter(fecha => semestre(fecha) === actual)).size
+    .map(ticket => (ticket.boletos[0]?.horario ?? ticket.orden.fechaVenta).slice(0, 10))
+    .filter(fecha => fecha <= hoy && semestre(fecha) === actual)).size
   const indice = CLUB_LEVELS.findLastIndex(nivel => visitas >= nivel.minVisits)
   const nivel = CLUB_LEVELS[indice]!
   const siguiente = CLUB_LEVELS[indice + 1]
@@ -439,6 +440,7 @@ function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
   if (body.pago?.aceptaTerminos !== true)
     return problem(400, 'Acepta los términos para continuar.', { AceptaTerminos: ['Acepta los términos para continuar.'] })
   const boletos: D.BoletoTicket[] = []
+  const servicioPorAsiento = new Map<number, number>()
   let cargo = 0
   let extra = 0
   if (body.funcionId != null) {
@@ -454,7 +456,9 @@ function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
       const asiento = sala.asientos.find(item => item.asientoId === boleto.asientoId)!
       const tarifa = M.fareFor(sala, boleto.asientoId, String(boleto.tipoBoletoId))
       if (!tarifa) return problem(409, 'La función o tarifa ya no está disponible.')
-      cargo += M.cents(tarifa.cargo)
+      const servicio = M.cents(tarifa.cargo)
+      cargo += servicio
+      servicioPorAsiento.set(asiento.asientoId, servicio)
       extra += M.cents(sala.cargoExtra ?? 0)
       boletos.push({
         nombreComercial: nombreComplejo(f.sala.complejoId), titulo: f.pelicula.titulo, horario: `${f.fecha} ${f.horaInicio.slice(0, 5)}`,
@@ -499,28 +503,31 @@ function checkout(body: D.Checkout, socio: Socio | undefined): Reply {
   const total = subtotalBoletos + subtotalDulceria + cargo + extra - descuento
   if (body.pago.totalEsperado !== undefined && M.cents(body.pago.totalEsperado) !== total)
     return problem(409, 'El precio cambió. Revisa las tarifas y la dulcería antes de confirmar.')
-  // Como `ServicioOrdenes`: pagar con puntos cubre el total. Con otra forma de pago, los puntos pueden pagar boletos
-  // completos (cada uno con sus lentes) y una parte de los alimentos; se abona un porcentaje de lo pagado con dinero.
+  // El canje parcial cubre boletos con sus cargos y el importe elegido de alimentos.
   const club = socio ? perfil(socio) : null
   const canje = M.isPointsPayment(body.pago.formaPago)
+  const tarjetaPago = body.pago.tarjetaPagoUltimos4
+  if (tarjetaPago && !/^\d{4}$/.test(tarjetaPago)) return problem(400, 'Escribe los últimos cuatro dígitos de la tarjeta.')
+  if (!canje && tarjeta && tarjetaPago && tarjetaPago !== tarjeta.ultimos4) return problem(409, 'Usa la tarjeta Mastercard que validaste para esta promoción.')
   if (canje && (!club || club.puntosAcumulados * 100 < total)) return problem(409, 'El saldo vigente de Club no cubre el total de la compra.')
   const asientosConPuntos = [...new Set(body.pago.puntosAsientos ?? [])]
   const dulceriaConPuntos = M.cents(body.pago.puntosDulceria ?? 0)
   let parcial = 0
+  let servicioCubierto = 0
   if (!canje && (asientosConPuntos.length || dulceriaConPuntos)) {
     if (!club) return problem(409, 'Inicia sesión con tu cuenta Club para pagar con puntos.')
     if (asientosConPuntos.some(id => !boletos.some(boleto => boleto.asientoId === id)))
       return problem(409, 'Solo puedes pagar con puntos los boletos de esta compra.')
     const porAsiento = promocion?.descuentoAsientos ?? new Map<number, number>()
-    if (boletos.some(b => asientosConPuntos.includes(b.asientoId) && M.cents(b.precioUnitario) > 0 && (porAsiento.get(b.asientoId) ?? 0) >= M.cents(b.precioUnitario)))
-      return problem(409, 'Un boleto gratis por promoción no se paga con puntos.')
     if (dulceriaConPuntos < 0 || dulceriaConPuntos > subtotalDulceria - (promocion?.descuentoDulceria ?? 0))
       return problem(409, 'Los puntos para alimentos no pueden superar su importe.')
+    servicioCubierto = asientosConPuntos.reduce((sum, id) => sum + (servicioPorAsiento.get(id) ?? 0), 0)
     parcial = boletos.filter(boleto => asientosConPuntos.includes(boleto.asientoId))
-      .reduce((sum, boleto) => sum + M.cents(boleto.precioUnitario) - (porAsiento.get(boleto.asientoId) ?? 0) + M.cents(boleto.cargoExtra ?? 0), 0) + dulceriaConPuntos
+      .reduce((sum, boleto) => sum + Math.max(0, M.cents(boleto.precioUnitario) - (porAsiento.get(boleto.asientoId) ?? 0)) + M.cents(boleto.cargoExtra ?? 0), 0)
+      + servicioCubierto + dulceriaConPuntos
     if (club.puntosAcumulados * 100 < parcial) return problem(409, 'El saldo vigente de Club no cubre los puntos elegidos.')
   }
-  const abono = club && !canje ? Math.round(Math.max(0, subtotalBoletos + subtotalDulceria + extra - descuento - parcial) * club.porcentajeAcumulacionPuntos / 100) : 0
+  const abono = club && !canje ? Math.round(Math.max(0, subtotalBoletos + subtotalDulceria + extra - descuento - parcial + servicioCubierto) * club.porcentajeAcumulacionPuntos / 100) : 0
   const formaPago = canje || (parcial > 0 && parcial >= total) ? 'Puntos' : body.pago.formaPago
 
   const folio = `WEB-${hex(20)}`

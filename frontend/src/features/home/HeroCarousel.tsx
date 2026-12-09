@@ -172,7 +172,7 @@ export default function HeroCarousel({ movies, banners = [] }: { movies: Movie[]
         )}
       </section>
       {buying && movie && <QuickBuy key={movie.id} movie={movie} onClose={() => setBuying(false)} />}
-      {movie && <TrailerDialog title={movie.title} url={movie.trailerUrl} open={trailer} onClose={() => setTrailer(false)} />}
+      {movie && <TrailerDialog movieId={movie.id} title={movie.title} url={movie.trailerUrl} open={trailer} onClose={() => setTrailer(false)} />}
     </>
   )
 }

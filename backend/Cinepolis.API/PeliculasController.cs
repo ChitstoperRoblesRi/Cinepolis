@@ -21,4 +21,14 @@ public sealed class PeliculasController(ConsultarCartelera servicio, ConsultarCo
         var pelicula = await servicio.DetalleAsync(id, token);
         return pelicula is null ? Problem(statusCode: 404, title: "Película no encontrada.") : Ok(pelicula);
     }
+
+    /// <summary>Devuelve una versión MP4 compatible con H.264, con soporte de rangos.</summary>
+    [HttpGet("{id:int}/trailer-compatible")]
+    [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any)]
+    public async Task<IActionResult> Trailer(int id, [FromServices] ConsultarTrailer servicioTrailer, CancellationToken token)
+    {
+        var video = await servicioTrailer.ObtenerAsync(id, token);
+        return video is null ? Problem(statusCode: 404, title: "No hay un tráiler compatible para esta película.")
+            : File(video, "video/mp4", enableRangeProcessing: true);
+    }
 }

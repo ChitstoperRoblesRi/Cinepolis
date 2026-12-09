@@ -389,7 +389,7 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
   }
 
   /** Paga con una clave de idempotencia por intento. Si se pierde la respuesta, se consulta por esa clave. */
-  async function pay(customer: Customer, paymentMethod: string, points: PointsUse | null, termsAccepted: boolean): Promise<string | null> {
+  async function pay(customer: Customer, paymentMethod: string, points: PointsUse | null, termsAccepted: boolean, cardLast4?: string): Promise<string | null> {
     if (get().busy || !termsAccepted) return null
     set({ busy: true, error: null })
     try {
@@ -404,7 +404,7 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
       persist()
       try {
         // Lo guardado se conserva: si el pago se rechaza, «Intentar de nuevo» recupera el apartado.
-        const purchase = await checkout.createPurchase({ quoteId: quote.id, customer, paymentMethod, points, termsAccepted }, purchaseKey)
+        const purchase = await checkout.createPurchase({ quoteId: quote.id, customer, paymentMethod, points, termsAccepted, ...(cardLast4 ? { cardLast4 } : {}) }, purchaseKey)
         const purchaseId = completePurchase(purchase)
         if (purchase.payment.kind === 'redirect') window.location.assign(purchase.payment.url)
         return purchaseId

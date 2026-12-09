@@ -99,7 +99,7 @@ function SynopsisBody({ slug, onClose }: { slug: string; onClose: () => void }) 
           </section>
         )}
       </div>
-      <TrailerDialog title={data.title} url={data.trailerUrl} open={trailer} onClose={() => setTrailer(false)} />
+      <TrailerDialog movieId={data.id} title={data.title} url={data.trailerUrl} open={trailer} onClose={() => setTrailer(false)} />
     </div>
   )
 }
