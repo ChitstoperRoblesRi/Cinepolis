@@ -113,7 +113,8 @@ export default function FoodCheckoutView() {
       const current = latestQuote.current
       if (!current) return
       const key = purchaseKey.current ??= newIdempotencyKey()
-      const purchase = await checkout.createPurchase({ quoteId: current.id, customer: data.customer, paymentMethod: data.method, points: data.points }, key)
+      const purchase = await checkout.createPurchase({ quoteId: current.id, customer: data.customer, paymentMethod: data.method,
+        points: data.points, termsAccepted: data.termsAccepted }, key)
         .catch(async (failure: unknown) => {
           const apiError = toApiError(failure)
           const found = apiError.status === 0 || apiError.status >= 500 ? await checkout.findPurchaseByKey(key).catch(() => null) : null
@@ -138,7 +139,7 @@ export default function FoodCheckoutView() {
   const totalCents = quote?.totalCents ?? estimateCents
   const payLabel = busy ? 'Procesando…' : `Pagar ${formatMoney(totalCents)}`
   const payButton = (className: string) => (
-    <button type="button" className={className} disabled={!quote || quoting || busy} onClick={() => void pay()}>{payLabel}</button>
+    <button type="button" className={className} disabled={!quote || quoting || busy || Boolean(email && !club.data)} onClick={() => void pay()}>{payLabel}</button>
   )
 
   return (
@@ -173,7 +174,9 @@ export default function FoodCheckoutView() {
                 {needsTicketCode && complexId && (
                   <TicketCodeInput complexId={complexId} initial={pendingCode} grant={grant} onValidated={setGrant} />
                 )}
-                <PaymentForm ref={form} initialEmail={email}
+                <PaymentForm key={email ?? 'guest'} ref={form} initialEmail={email}
+                  member={email ? club.data : null} memberRequired={Boolean(email)} busy={busy}
+                  retryProfile={club.isError && !club.isFetching ? () => void club.refetch() : undefined}
                   points={club.data && quote ? { balanceCents: club.data.pointsBalanceCents, quote } : null} />
               </div>
             </section>

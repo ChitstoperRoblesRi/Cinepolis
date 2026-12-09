@@ -13,11 +13,15 @@ public sealed record ProximoEstrenoDto(int PeliculaId, string Titulo, string Cla
 
 /// <summary>
 /// Promoción vigente (tabla promocion), dada de alta en gestión. <c>NivelClub</c> es el nombre del nivel del Club al que
-/// está dirigida (null si es para todos); <c>AplicaTodos</c>, si aplica en todos los cines.
+/// está dirigida si la promoción declara un nivel; <c>AplicaTodos</c> indica alcance por complejo.
 /// </summary>
 public sealed record PromocionDto(int PromocionId, string NombrePromocion, string TipoPromocion, string? Descripcion,
     string? Restricciones, DateOnly FechaInicioVigencia, DateOnly? FechaFinVigencia, string? NivelClub, bool AplicaTodos,
-    bool AplicaEnLinea = true, bool RequiereFolio = false);
+    bool AplicaEnLinea = true, bool RequiereFolio = false)
+{
+    /// <summary>Restringida a Club si se conoce; null cuando el catálogo no especifica si requiere cuenta.</summary>
+    public bool? RequiereCuentaClub { get; init; }
+}
 
 /// <summary>Lectura de contenido editorial y del catálogo de películas por estrenarse.</summary>
 public interface IContenidoRepository
@@ -33,15 +37,23 @@ public interface IContenidoRepository
 }
 
 /// <summary>Consulta banners y próximos estrenos.</summary>
-public sealed class ConsultarContenido(IContenidoRepository repository)
+public sealed class ConsultarContenido(IContenidoRepository repository, CanjeClub canjes)
 {
     /// <summary>Banners vigentes; sin complejos, solo los que aplican a todos.</summary>
     public Task<IReadOnlyList<BannerDto>> BannersAsync(IReadOnlyList<int> complejos, CancellationToken token) =>
         repository.BannersAsync(complejos.Distinct().ToArray(), token);
 
     /// <summary>Promociones vigentes; sin complejos, solo las que aplican a todos.</summary>
-    public Task<IReadOnlyList<PromocionDto>> PromocionesAsync(IReadOnlyList<int> complejos, CancellationToken token) =>
-        repository.PromocionesAsync(complejos.Distinct().ToArray(), token);
+    public async Task<IReadOnlyList<PromocionDto>> PromocionesAsync(IReadOnlyList<int> complejos, CancellationToken token)
+    {
+        var promociones = await repository.PromocionesAsync(complejos.Distinct().ToArray(), token);
+        return promociones.Select(promocion =>
+        {
+            var exclusiva = !string.IsNullOrWhiteSpace(promocion.NivelClub) ||
+                promocion.TipoPromocion == "beneficio_nivel" || canjes.EsPromocionConfigurada(promocion.PromocionId);
+            return exclusiva ? promocion with { RequiereCuentaClub = true } : promocion;
+        }).ToArray();
+    }
 
     /// <summary>
     /// Próximos estrenos de todo el catálogo, sin repetir títulos (la base tiene algunas películas cargadas dos veces):

@@ -5,12 +5,19 @@ using Dapper;
 using Npgsql;
 using Microsoft.AspNetCore.DataProtection;
 
+if (args is ["--solo-club"] or ["--solo-club", "--smtp-local"])
+{
+    await PruebasAccesoClub.EjecutarAsync(conSmtpLocal: args.Length == 2);
+    await PruebasPromocionesClub.EjecutarAsync();
+    return;
+}
+
 PruebasDulceria.Ejecutar();
 PruebasPromociones.Ejecutar();
 if (args is ["--solo-dulceria"]) return;
 if (args is ["--catalogo-lectura", var config, var complejo])
 {
-    await PruebaCatalogoLectura.Verificar(config, int.Parse(complejo));
+    await PruebaCatalogoLectura.Verificar(config, complejo == "todos" ? null : int.Parse(complejo));
     return;
 }
 
@@ -30,7 +37,7 @@ Check(await admin.ExecuteScalarAsync<bool>("select extract(isodow from current_d
 await admin.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,"fixture.sql"), ct));
 var qr = new GeneradorQr(new EphemeralDataProtectionProvider(),
     new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), new EntornoDesarrollo());
-var unit = new DapperUnitOfWork(factory, new DulceriaRepository(factory,null!,null!));
+var unit = new DapperUnitOfWork(factory, new DulceriaRepository(factory, null!));
 var service = new ServicioOrdenes(new OrdenRepository(factory),qr,new SinRed(),unit,
     new OrdenCompraBuilder(null!,qr,null!),new PoliticaPago(true),new CanjeClub(1,[new(1,1,100)]));
 async Task<bool> Comprar(int par)
@@ -38,7 +45,7 @@ async Task<bool> Comprar(int par)
     try
     {
         var compra = new Checkout(1,"qa",[new(par*2-1,1),new(par*2,1)],[],
-            new PagoCompra("Tarjeta", TotalEsperado:110),BeneficioClub:"martes");
+            new PagoCompra("Tarjeta", Nombre:"Nombre enviado", Correo:"externo@example.test", TotalEsperado:110, AceptaTerminos:true),BeneficioClub:"martes");
         var clave = Guid.NewGuid();
         var ticket = await service.ComprarAsync(compra,()=>par.ToString(),1,ct,clave);
         var repetido = await service.ComprarAsync(compra,()=>throw new Exception("Se reabrió la reserva"),1,ct,clave);
@@ -78,6 +85,8 @@ Check(await observer.ExecuteScalarAsync<bool>("""
       and (select count(*) from asiento where asiento_id in (@A,@B) and estado='reservado')=2
       and (select count(*) from carrito where carrito_id in (@A,@B) and estado='activo')=2
     """,new { A=perdedor*2-1,B=perdedor*2 }),"Persistencia o rollback incorrectos");
+Check(await observer.ExecuteScalarAsync<int>("select count(*) from venta where nombre_comprador='Socio QA' and correo_comprador='qa@example.test'")==2,
+    "La compra debe guardar los datos del socio autenticado.");
 Console.WriteLine("PASS canje individual: 100 + 0 + 10 = 110; concurrencia: dos bloqueados, un éxito, un rechazo; cinco canjes, rollback verificado.");
 var origen = await admin.QuerySingleAsync<string>("select f.codigo from folio f join detalle_venta_boleto b using(venta_id) where b.asiento_id=1");
 await admin.ExecuteAsync("update complejo set tipo_complejo='VIP'; insert into producto_dulceria values(1,'QA')");
@@ -106,20 +115,37 @@ Check(await admin.ExecuteScalarAsync<int>("select visitas_semestre_actual from c
 await Task.WhenAll(VentaClub("Tarjeta","acumulacion"),VentaClub("Tarjeta","acumulacion"));
 Check(await admin.ExecuteScalarAsync<int>("select visitas_semestre_actual from cuenta_club where socio_id=1")==1,"Reinicio semestral o deduplicación diaria incorrectos");
 Console.WriteLine("PASS Club: canje con puntos excluido, primera visita del semestre y concurrencia del mismo día.");
-foreach (var (visitas,nivel) in new[]{(12,1),(13,2),(24,2),(25,3)})
+await admin.ExecuteAsync("""
+    update venta v set fecha_venta=fecha_venta-interval '1 day'
+    from detalle_puntos dp where dp.venta_id=v.venta_id and dp.tipo_movimiento='acumulacion'
+      and not exists(select 1 from detalle_venta_promocion promo where promo.venta_id=v.venta_id)
+    """);
+await VentaClub("Tarjeta","acumulacion");
+Check(await admin.ExecuteScalarAsync<int>("select visitas_semestre_actual from cuenta_club where socio_id=1")==2,
+    "Una compra de otro día debe sumar una visita.");
+Console.WriteLine("PASS Club: tres compras ordinarias en dos días suman dos visitas.");
+foreach (var (visitas,nivel) in new[]{(11,1),(12,2),(23,2),(24,3)})
 {
-    await admin.ExecuteAsync("update cuenta_club set visitas_semestre_actual=@Visitas where socio_id=1",new { visitas });
+    await admin.ExecuteAsync("""
+        with historicas as (
+            insert into venta(socio_id,fecha_venta)
+            select 1, (statement_timestamp() AT TIME ZONE 'America/Mexico_City')::date-i
+            from generate_series(1,@Visitas) i
+            returning venta_id
+        )
+        insert into detalle_puntos select venta_id,1,1,'acumulacion' from historicas
+        """,new { visitas });
     await unit.EjecutarAsync(tx=>tx.ClubAsync(1),ct);
     Check(await admin.ExecuteScalarAsync<int>("select nivel_id from cuenta_club where socio_id=1")==nivel,
         "La última visita del día debe madurar durante 24 horas");
 }
 await admin.ExecuteAsync("""
-    update cuenta_club set semestre_actual=concat(extract(year from current_date - interval '6 months'),'-',
-        case when extract(month from current_date)<=6 then 2 else 1 end), visitas_semestre_actual=12
-    where socio_id=1
+    update venta v set fecha_venta=fecha_venta-interval '6 months' where v.socio_id=1
+        and not exists(select 1 from detalle_venta_promocion promo where promo.venta_id=v.venta_id);
+    update cuenta_club set semestre_actual='2000-1',visitas_semestre_actual=12,nivel_id=1 where socio_id=1
     """);
 await unit.EjecutarAsync(tx=>tx.ClubAsync(1),ct);
-Check(await admin.ExecuteScalarAsync<bool>("select nivel_id=2 and visitas_semestre_actual=0 from cuenta_club where socio_id=1"),
+Check(await admin.ExecuteScalarAsync<bool>("select nivel_id=3 and visitas_semestre_actual=0 from cuenta_club where socio_id=1"),
     "Conservación del nivel ganado en el semestre anterior");
 Console.WriteLine("PASS niveles: umbrales de 12 y 24, espera de 24 horas y conservación semestral.");
 var opciones = await unit.EjecutarAsync(tx => tx.ConsultarVipAsync(origen, 1, 1), ct);

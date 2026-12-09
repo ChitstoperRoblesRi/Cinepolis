@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Diagnostics;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<ConflictosHandler>();
+builder.Services.AddExceptionHandler<ErroresAplicacionHandler>();
 builder.Services.AddSingleton<TokensClub>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -16,11 +16,8 @@ builder.Services.AddAuthorization();
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<CredencialReserva>();
 builder.Services.AddSingleton<CredencialTarjeta>();
-// Sin SMTP en Development el código OTP se escribe en el log; en otros entornos SMTP es obligatorio.
-if (builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))
-    builder.Services.AddSingleton<ICorreoOtp, CorreoOtpDesarrollo>();
-else
-    builder.Services.AddSingleton<ICorreoOtp, CorreoOtp>();
+builder.Services.AddOptions<ConfiguracionCorreoClub>().BindConfiguration("Smtp");
+builder.Services.AddSingleton<ICorreoOtp, CorreoOtp>();
 builder.Services.AddScoped<IAccesoClubRepository, ClubRepository>();
 builder.Services.AddScoped<IClubQueryRepository, ClubRepository>();
 builder.Services.AddSingleton<IReadOnlyList<VarianteRefill>>(builder.Configuration.GetSection("Club:Refills").Get<VarianteRefill[]>() ?? []);
@@ -29,9 +26,7 @@ builder.Services.AddScoped<AccesoClub>();
 builder.Services.AddScoped<ConsultarClub>();
 builder.Services.AddScoped<IOrdenRepository, OrdenRepository>();
 builder.Services.AddScoped<IUnitOfWork, DapperUnitOfWork>();
-builder.Services.AddSingleton<EstrategiaPrecioProductoBase>();
-builder.Services.AddSingleton<IPrecioDulceriaStrategy>(sp => sp.GetRequiredService<EstrategiaPrecioProductoBase>());
-builder.Services.AddSingleton<IPrecioDulceriaStrategy, EstrategiaSaboresPalomitasMaxExtra>();
+builder.Services.AddSingleton<IPrecioDulceriaStrategy, EstrategiaPrecioProductoBase>();
 builder.Services.AddSingleton<IPrecioDulceriaStrategy, EstrategiaPrecioCombo>();
 builder.Services.AddSingleton<CalculadoraPrecioDulceriaContext>();
 builder.Services.AddSingleton<ICotizadorDulceria>(sp => sp.GetRequiredService<CalculadoraPrecioDulceriaContext>());
@@ -69,12 +64,6 @@ builder.Services.AddScoped<IComplejoQueryRepository, UbicacionesRepository>();
 builder.Services.AddScoped<CarteleraRepository>();
 builder.Services.AddScoped<IPeliculaQueryRepository>(sp => sp.GetRequiredService<CarteleraRepository>());
 builder.Services.AddScoped<IFuncionesCarteleraRepository>(sp => sp.GetRequiredService<CarteleraRepository>());
-builder.Services.AddSingleton<INormalizadorCatalogoHandler, NormalizadorCapacidadesHandler>();
-builder.Services.AddSingleton<INormalizadorCatalogoHandler, NormalizadorTamanosEstandarHandler>();
-builder.Services.AddSingleton<INormalizadorCatalogoHandler, NormalizadorCombosHandler>();
-builder.Services.AddSingleton<INormalizadorCatalogoHandler, NormalizadorEtiquetasPasoHandler>();
-builder.Services.AddSingleton<INormalizadorCatalogoHandler, NormalizadorLimitesSaboresHandler>();
-builder.Services.AddSingleton<NormalizadorCatalogo>();
 builder.Services.AddSingleton(new DisponibilidadDulceriaWeb(
     builder.Configuration.GetSection("Dulceria:ExclusionesWeb").Get<ExclusionesDulceriaWeb[]>() ?? [],
     builder.Configuration.GetSection("Dulceria:SurtidosWeb").Get<SurtidoDulceriaWeb[]>() ?? []));
@@ -104,14 +93,19 @@ app.MapControllers();
 app.MapHealthChecks("/api/v1/health");
 app.Run();
 
-internal sealed class ConflictosHandler(IProblemDetailsService problemDetails) : IExceptionHandler
+internal sealed class ErroresAplicacionHandler(IProblemDetailsService problemDetails) : IExceptionHandler
 {
-    /// <summary>Convierte conflictos de compra en respuestas HTTP de conflicto.</summary>
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception error, CancellationToken token)
     {
-        if (error is not ConflictoCompra) return false;
-        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        var estado = error switch
+        {
+            ConflictoCompra => StatusCodes.Status409Conflict,
+            CorreoOtpNoDisponible => StatusCodes.Status503ServiceUnavailable,
+            _ => (int?)null
+        };
+        if (estado is not int statusCode) return false;
+        context.Response.StatusCode = statusCode;
         return await problemDetails.TryWriteAsync(new() { HttpContext = context,
-            ProblemDetails = new() { Status = 409, Title = error.Message } });
+            ProblemDetails = new() { Status = statusCode, Title = error.Message } });
     }
 }

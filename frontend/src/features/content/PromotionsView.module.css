@@ -32,7 +32,6 @@
 .valid svg { flex: none; color: var(--deep); }
 .action { align-self: stretch; }
 .box-office { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--line-strong); border-radius: 5px; color: var(--deep); font: 600 14px var(--font-title); }
-/* Promoción del Club: a qué nivel está dirigida. */
 .club { display: flex; align-items: center; gap: 6px; color: var(--deep); font: 600 13px var(--font-title); }
 /* Tarjeta abierta con el ancla (#promo-{id}): se resalta un momento. */
 .promo { scroll-margin-top: calc(var(--header-height, 72px) + var(--bar-height, 0px) + 16px); }

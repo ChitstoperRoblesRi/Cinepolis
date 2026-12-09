@@ -4,16 +4,16 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { ConfigContext } from '@/app/services'
 import type { AppConfig } from '@/app/config'
-import type { Quote } from '@/domain/models'
+import type { Customer, Quote } from '@/domain/models'
 import PaymentForm, { type PaymentFormHandle, type PointsInfo } from './PaymentForm'
 
-function renderForm(apiMode: AppConfig['apiMode'], points: PointsInfo | null = null) {
+function renderForm(apiMode: AppConfig['apiMode'], points: PointsInfo | null = null, member?: Customer) {
   const config = { apiMode, features: { realtimeSeats: true, onlinePayments: true, accounts: true } } as AppConfig
   const ref = createRef<PaymentFormHandle>()
   const ui = render(
     <ConfigContext value={config}>
       <MemoryRouter>
-        <PaymentForm ref={ref} initialEmail="ana@example.com" points={points} />
+        <PaymentForm ref={ref} initialEmail="ana@example.com" points={points} member={member} />
       </MemoryRouter>
     </ConfigContext>
   )
@@ -62,11 +62,24 @@ describe('formulario de pago', () => {
     const { container } = renderForm('mock')
     expect(container.textContent).toContain('Todos los campos son obligatorios')
     expect(container.querySelectorAll('input[required]')).toHaveLength(4)
-    const errors = () => [...container.querySelectorAll('.field-error')].map(item => item.textContent).filter(Boolean)
+    const errors = () => [...container.querySelectorAll('small[id$="nombre-error"]')].map(item => item.textContent).filter(Boolean)
     expect(errors()).toEqual([])
 
     fireEvent.blur(container.querySelector('input[autocomplete="given-name"]')!)
     expect(errors()).toEqual(['Escribe tu nombre.'])
+  })
+
+  it('carga los datos del socio como solo lectura y exige la casilla en cada intento', () => {
+    const member = { firstName: 'Ana', lastName: 'López Pérez', email: 'club@example.com' }
+    const { ref } = renderForm('cinepolis', null, member)
+    expect(screen.getAllByRole<HTMLInputElement>('textbox').map(input => [input.value, input.readOnly]))
+      .toEqual([['Ana', true], ['López Pérez', true], ['club@example.com', true]])
+    const checkbox = screen.getByRole<HTMLInputElement>('checkbox', { name: /Acepto/ })
+    expect(ref.current!.submit()).toBeNull()
+    fireEvent.click(checkbox)
+    expect(ref.current!.submit()).toMatchObject({ customer: member, termsAccepted: true })
+    fireEvent.click(checkbox)
+    expect(ref.current!.submit()).toBeNull()
   })
 
   it('con puntos paga boletos completos por separado y una parte de los alimentos; lo demás, con tarjeta', () => {

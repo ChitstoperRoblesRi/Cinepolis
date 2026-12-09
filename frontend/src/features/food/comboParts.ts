@@ -10,7 +10,7 @@ export interface ComboPart {
   /** Nombre del producto dentro del combo («Palomitas 1», «Refresco 2»). */
   name: string
   rules: ModifierRule[]
-  /** Sin nada que elegir (cada regla tiene a lo más una opción disponible): se muestra como «Incluido». */
+  /** Sin alternativas ni opciones agotadas que consultar: se muestra como «Incluido». */
   fixed: boolean
 }
 
@@ -30,7 +30,7 @@ export function comboParts(product: Product): ComboPart[] {
       parts.push(entry)
     }
     entry.rules.push(rule)
-    if (rule.options.filter(option => option.available).length > 1) entry.fixed = false
+    if (rule.options.length > 1 || rule.options.some(option => !option.available)) entry.fixed = false
   }
   return parts
 }

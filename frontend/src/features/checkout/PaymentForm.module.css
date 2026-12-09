@@ -3,7 +3,8 @@
 .required { color: var(--danger); font-weight: 600; }
 .group { min-width: 0; margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); }
 .group legend { padding: 0 6px; font: 600 15px var(--font-title); }
-.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; }
+.name-error { min-block-size: 1.4em; color: var(--danger); font-size: 13px; line-height: 1.4; }
 .wide { grid-column: 1 / -1; }
 .method { margin-top: 10px; padding: 12px; display: flex; gap: 12px; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 5px; cursor: pointer; }
 .method.checked { border-color: var(--blue); background: var(--accent-soft); }
@@ -14,7 +15,8 @@
 .terms input[aria-invalid='true'] { outline: 2px solid var(--danger); outline-offset: 1px; }
 .secure { margin-top: 12px; display: flex; align-items: center; gap: 6px; color: var(--success); font-size: 13px; }
 .terms { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
-.terms input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--blue); }
+.terms input { flex: none; margin-top: 3px; width: 18px; height: 18px; accent-color: var(--blue); }
+.terms label { cursor: pointer; }
 @media (max-width: 560px) { .fields { grid-template-columns: minmax(0, 1fr); } }
 /* Puntos del Club: boletos completos (casillas) y una parte de los alimentos (cantidad). */
 .points-help { color: var(--muted); font-size: 14px; }

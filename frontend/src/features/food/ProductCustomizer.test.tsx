@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, within } from '@testing-library/react'
 import { toProduct } from '@/adapters/cinepolis/mappers'
 import ProductCustomizer from './ProductCustomizer'
 
@@ -59,6 +59,46 @@ it('prioriza las opciones predeterminadas de un combo para llevar y mantiene su 
   fireEvent.click(ui.getByRole('button', { name: /Agregar 1 combo/ }))
   expect(add).toHaveBeenCalledWith(expect.objectContaining({
     choices: [{ ruleId: '1', optionIds: ['11'] }, { ruleId: '2', optionIds: ['20'] }]
+  }))
+})
+
+it('conserva el Jumbo incluido y solo suma el recargo real de la bebida del Combo Magnum', () => {
+  const option = (opcionId: number, nombre: string, extra = 0, esPredeterminada = false) =>
+    ({ opcionId, nombre, extra, esPredeterminada, precioVariante: null })
+  const product = toProduct({
+    productoId: 10, categoriaId: 1, catalogoId: 6, nombreProducto: 'Combo Magnum®', estructura: 'combo',
+    precio: 270, descripcion: '', imagenUrl: null, reglas: [
+      { reglaId: 1, tipoModificador: 'size', titulo: 'Tamaño', grupoTitulo: 'Refresco', bloquePalomitas: null,
+        min: 1, max: 1, seleccionFija: true, opciones: [option(10, 'Jumbo', 0, true)] },
+      { reglaId: 2, tipoModificador: 'flavor', titulo: 'Sabor', grupoTitulo: 'Refresco', bloquePalomitas: null,
+        min: 1, max: 1, opciones: [option(20, 'Coca-Cola®', 0, true), option(21, 'Fuze Tea® Sin Azúcar', 5)] },
+      { reglaId: 3, tipoModificador: 'flavor', titulo: 'Sabor', grupoTitulo: 'Magnum®', bloquePalomitas: null,
+        min: 1, max: 1, opciones: [option(30, 'Classic', 0, true), option(31, 'Almendras')] }
+    ]
+  }, { categoriaId: 1, nombreCategoria: 'Combos', productos: [], combos: [] })
+  const add = vi.fn()
+  const ui = render(<ProductCustomizer product={product} onClose={vi.fn()} onAdd={add}
+    initial={{ quantity: 1, choices: { '1': ['99'], '2': ['20'], '3': ['30'] } }} />)
+
+  expect(ui.getByText('Jumbo · Coca-Cola®')).toBeTruthy()
+  fireEvent.click(ui.getByRole('button', { name: 'Editar Magnum®' }))
+  fireEvent.click(ui.getByRole('radio', { name: 'Almendras' }))
+  fireEvent.click(ui.getByRole('button', { name: 'Guardar' }))
+  expect(ui.getByRole('button', { name: /Guardar cambios.*\$270/ })).toBeTruthy()
+
+  fireEvent.click(ui.getByRole('button', { name: 'Editar Refresco' }))
+  const size = ui.getByRole('group', { name: 'SELECCIONA EL TAMAÑO Incluido' })
+  const jumbo = within(size).getByRole<HTMLInputElement>('radio', { name: 'Jumbo 1.2 L' })
+  expect(jumbo.checked).toBe(true)
+  expect(jumbo.disabled).toBe(true)
+  expect(size.querySelector('img')?.getAttribute('src')).toContain('refresco_jumbo_icon.png')
+  expect(ui.getAllByRole('radio')).toHaveLength(3)
+  fireEvent.click(ui.getByRole('radio', { name: /Fuze Tea.*\+\$5/ }))
+  fireEvent.click(ui.getByRole('button', { name: 'Guardar' }))
+  fireEvent.click(ui.getByRole('button', { name: /Guardar cambios.*\$275/ }))
+  expect(add).toHaveBeenCalledWith(expect.objectContaining({
+    estimateCents: 27500,
+    choices: [{ ruleId: '1', optionIds: ['10'] }, { ruleId: '2', optionIds: ['21'] }, { ruleId: '3', optionIds: ['31'] }]
   }))
 })
 

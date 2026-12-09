@@ -22,7 +22,7 @@ async function compra(id,formaPago='Puntos',cantidad=1,clave=randomUUID()) {
   const res = await fetch(base+'/ordenes/checkout',{
     method:'POST', headers:{...sesion(id),'Content-Type':'application/json','Idempotency-Key':clave},
     body:JSON.stringify({complejoId:1,asientos:[],productos:[{productoId:1,cantidad}],
-      pago:{formaPago,totalEsperado:50*cantidad}})
+      pago:{formaPago,totalEsperado:50*cantidad,aceptaTerminos:true}})
   });
   return {status:res.status, body:await res.json()};
 }

@@ -1,23 +1,7 @@
+using System.Text.RegularExpressions;
 using Cinepolis.Domain;
 
 namespace Cinepolis.Application;
-
-/// <summary>Publica el rango efectivo de cada bloque usando los identificadores de tamaño del catálogo.</summary>
-public sealed class NormalizadorLimitesSaboresHandler : INormalizadorCatalogoHandler
-{
-    public ProductoDto Normalizar(ProductoDto producto, DatosCatalogo datos)
-    {
-        ReglaDto Limites(ReglaDto regla)
-        {
-            if (!regla.SaboresPalomitas) return regla;
-            var tamanos = producto.Reglas.Where(r => r.BloquePalomitas == regla.BloquePalomitas && r.TipoModificador == "size")
-                .SelectMany(r => r.Opciones).ToDictionary(o => o.OpcionId,
-                    o => o.Nombre.Trim().Equals("Para llevar", StringComparison.OrdinalIgnoreCase) ? 4 : 2);
-            return regla with { Min = 1, Max = tamanos.Values.DefaultIfEmpty(Math.Min(regla.Max, 2)).Max(), MaximosPorTamano = tamanos };
-        }
-        return producto with { Reglas = producto.Reglas.Select(Limites).ToArray() };
-    }
-}
 
 public interface IValidadorSeleccionDulceria
 {
@@ -26,20 +10,29 @@ public interface IValidadorSeleccionDulceria
 
 public sealed class ValidadorSeleccionDulceria : IValidadorSeleccionDulceria
 {
+    private static readonly Regex Hielo = new(@"\bhielos?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     public OpcionDto[] Validar(ProductoDto producto, int[] seleccion)
     {
         var ids = seleccion.ToHashSet();
+        if (ids.Count != seleccion.Length)
+            throw new ConflictoCompra("Revisa las opciones de " + producto.NombreProducto + ".");
+        ids.UnionWith(producto.Reglas.Where(r => r.SeleccionFija).SelectMany(r => r.Opciones)
+            .Where(o => o.Disponible && o.EsPredeterminada).Select(o => o.OpcionId));
         var opciones = producto.Reglas.SelectMany(r => r.Opciones).Where(o => ids.Contains(o.OpcionId)).ToArray();
         bool FueraDeRango(ReglaDto regla)
         {
             var maximo = regla.MaximosPorTamano?.Where(t => ids.Contains(t.Key)).Select(t => t.Value)
                 .DefaultIfEmpty(regla.Max).Min() ?? regla.Max;
             var cantidad = regla.Opciones.Count(o => ids.Contains(o.OpcionId));
-            return cantidad < regla.Min || cantidad > maximo;
+            // El cliente del proyecto siempre ofrece el hielo como opcional.
+            var hieloOpcional = Hielo.IsMatch($"{regla.Titulo} {regla.GrupoTitulo}") ||
+                (regla.Opciones.Length > 0 && regla.Opciones.All(o => Hielo.IsMatch(o.Nombre)));
+            return cantidad < (hieloOpcional ? 0 : regla.Min) || cantidad > maximo;
         }
         if (!producto.Disponible || opciones.Any(o => !o.Disponible))
             throw new ConflictoCompra("Producto no disponible con las opciones elegidas en este complejo.");
-        if (opciones.Length != seleccion.Length || producto.Reglas.Any(FueraDeRango))
+        if (opciones.Length != ids.Count || producto.Reglas.Any(FueraDeRango))
             throw new ConflictoCompra("Revisa las opciones de " + producto.NombreProducto + ".");
         return opciones;
     }

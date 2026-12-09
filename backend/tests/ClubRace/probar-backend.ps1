@@ -47,6 +47,9 @@ function Run-Http([string]$suite) {
             psql -X -q @pg -d $db -v ON_ERROR_STOP=1 -f "$PSScriptRoot/verificar-club.sql"
             Check 'persistencia Club'
         }
+    } catch {
+        Get-Content -LiteralPath "$work/$suite.out", "$work/$suite.err" -Tail 35
+        throw
     } finally {
         if (!$svc.HasExited) { $svc.Kill(); $svc.WaitForExit() }
         $svc.Dispose()

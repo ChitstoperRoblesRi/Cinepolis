@@ -1,6 +1,7 @@
 -- Only for a fresh, disposable club_race_test database.
 create table complejo(complejo_id int primary key,nombre_comercial text,tipo_complejo text default 'Tradicional');
 create table pelicula(pelicula_id int primary key,titulo text);
+create table formato_sala(formato_id int primary key,nombre_formato text);
 create table sala(sala_id int primary key,complejo_id int,tipo_sala text,nombre_sala text);
 create table funcion(funcion_id int primary key,sala_id int,formato_id int,pelicula_id int,activa bool,es_preventa bool,fecha_funcion date,hora_inicio time);
 create table tipo_boleto(tipo_boleto_id int primary key,nombre text,precio_fijo numeric,es_promocional bool);
@@ -24,10 +25,14 @@ create table folio(codigo text unique,tipo_folio text,tipo_uso text,venta_id int
 create table pago(venta_id int references venta, proveedor text, monto numeric, estado text, idempotency_key text unique, respuesta_proveedor jsonb, referencia_proveedor text);
 create table entrega_vip(venta_id int primary key references venta, folio_origen text references folio(codigo),funcion_id int references funcion,asiento_id int references asiento);
 alter table venta add column estado text default 'pagada';
+alter table venta add column cargo_extra_total numeric not null default 0;
 alter table detalle_venta_boleto add column estado text default 'activo';
+alter table detalle_venta_boleto add column cargo_extra numeric not null default 0, add column concepto_extra text;
+alter table complejo add column cargo_lentes_3d numeric default 0;
 alter table funcion add column hora_termino time default '00:59:00';
 insert into complejo values(1,'Prueba');
 insert into pelicula values(1,'Prueba');
+insert into formato_sala values(1,'2D');
 insert into sala values(1,1,'Tradicional','Sala 1');
 insert into funcion values(1,1,1,1,true,false,current_date,'23:59:59');
 insert into tipo_boleto values(1,'Adulto',null,false);
@@ -36,6 +41,8 @@ insert into nivel_club values(1,5);
 alter table nivel_club add column visitas_min_semestre int default 0;
 insert into nivel_club values(2,10,12),(3,10,24);
 insert into cuenta_club values(1,1,'QA',0,current_date+30);
+alter table cuenta_club add column nombre text not null default 'Socio', add column apellidos text not null default 'QA',
+    add column correo text not null default 'qa@example.test';
 alter table cuenta_club add column semestre_actual text default '2000-1', add column visitas_semestre_actual int default 9;
 insert into promocion values(1,'2x1',current_date,current_date,null,true);
 insert into asiento select i,1,'reservado','A','A',i,i::text from generate_series(1,6)i;

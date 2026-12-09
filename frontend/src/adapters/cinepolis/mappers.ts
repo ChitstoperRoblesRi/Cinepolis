@@ -162,9 +162,10 @@ const promotionTag = (type: string) => {
 /**
  * Promoción de la base, para la página de promociones. `appliesOnline` es falso en las de taquilla; las que sí aplican
  * en línea se eligen al pagar (las evalúa `POST /ordenes/promociones`). Una API anterior no envía el dato: se toma como
- * solo informativa.
+ * solo informativa. `requiresClubAccount`: exclusiva de socios (por nivel o porque el catálogo lo indica).
  */
 export function toPromotion(dto: D.PromocionDto): Promotion {
+  const clubLevel = dto.nivelClub?.trim() || null
   return {
     id: String(dto.promocionId),
     title: dto.nombrePromocion.trim(),
@@ -174,8 +175,9 @@ export function toPromotion(dto: D.PromocionDto): Promotion {
     validFrom: dto.fechaInicioVigencia,
     validTo: dto.fechaFinVigencia,
     appliesOnline: dto.aplicaEnLinea ?? false,
-    clubLevel: dto.nivelClub?.trim() || null,
+    clubLevel,
     requiresCode: dto.requiereFolio ?? false,
+    requiresClubAccount: dto.requiereCuentaClub ?? (clubLevel ? true : null),
     eligibility: null
   }
 }
@@ -444,6 +446,7 @@ function modifierTitle(rule: D.Regla, productName: string): string {
   else if (title.includes('preparacion')) action = 'SELECCIONA LA PREPARACIÓN'
   else if (title === 'tipo de hot dog') action = 'SELECCIONA EL TIPO DE HOT DOG'
   else if (title.includes('topping')) action = 'SELECCIONA TUS TOPPINGS'
+  else if (rule.tipoModificador === 'size' && /\bsabor\b/.test(title)) action = 'SELECCIONA EL SABOR'
   else if (rule.tipoModificador === 'size' || /\btamano\b/.test(title)) action = 'SELECCIONA EL TAMAÑO'
   else if (rule.tipoModificador === 'flavor' || rule.tipoModificador === 'popcorn') action = 'SELECCIONA EL SABOR'
   else if (rule.tipoModificador === 'extra') action = 'SELECCIONA TUS EXTRAS'
@@ -479,17 +482,24 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
       // `NormalizadorLimitesSaboresHandler`: el máximo de sabores depende del tamaño elegido.
       ...(rule.maximosPorTamano ? { maxByOption: Object.fromEntries(Object.entries(rule.maximosPorTamano)) } : {}),
       chargeHighest: popcornFlavors(rule),
-      options: rule.opciones.map(option => ({
-        id: String(option.opcionId),
-        name: option.nombre,
-        // Una variante reemplaza el precio de portada; se muestra como diferencia.
-        extraCents: option.precioVariante != null ? cents(option.precioVariante) - base : cents(option.extra),
-        ...(option.extrasPorOpcion ? { extraCentsByOption: Object.fromEntries(
-          Object.entries(option.extrasPorOpcion).map(([id, amount]) => [id, cents(amount)])) } : {}),
-        isDefault: option.esPredeterminada === true,
-        available: option.disponible !== false,
-        imageUrl: option.imagenUrl ?? null
-      }))
+      fixedSelection: rule.seleccionFija === true,
+      options: rule.opciones.map(option => {
+        const includedJumbo = rule.seleccionFija && rule.tipoModificador === 'size' && normalizeText(option.nombre.trim()) === 'jumbo'
+        const catalogImage = option.imagenUrl || null
+        return {
+          id: String(option.opcionId),
+          name: option.nombre,
+          // Una variante reemplaza el precio de portada; se muestra como diferencia.
+          extraCents: option.precioVariante != null ? cents(option.precioVariante) - base : cents(option.extra),
+          ...(option.extrasPorOpcion ? { extraCentsByOption: Object.fromEntries(
+            Object.entries(option.extrasPorOpcion).map(([id, amount]) => [id, cents(amount)])) } : {}),
+          isDefault: option.esPredeterminada === true,
+          available: option.disponible !== false,
+          imageUrl: includedJumbo && (!catalogImage || /\/generic\.png$/i.test(catalogImage))
+            ? 'https://foods-static-content.cinepolis.com/redesign/MX/ingredients/refresco_jumbo_icon.png' : catalogImage,
+          ...(includedJumbo ? { capacityLabel: '1.2 L' } : {})
+        }
+      })
     }))
   }
 }
@@ -599,6 +609,9 @@ export function toClubMembership(profile: D.PerfilClub, purchases: Purchase[]): 
     email: profile.correo,
     firstName: profile.nombre,
     lastName: profile.apellidos,
+    gender: profile.genero,
+    postalCode: profile.codigoPostal,
+    phone: profile.telefono,
     levelName: profile.nombreNivel,
     pointsPercent: profile.porcentajeAcumulacionPuntos,
     visits: profile.visitasSemestreActual,

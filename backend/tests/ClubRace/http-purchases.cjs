@@ -4,7 +4,7 @@ const base = 'http://127.0.0.1:55490';
 async function buy(asientos, tokenReserva, total) {
   const response = await fetch(base+'/api/v1/ordenes/checkout', {
     method:'POST', headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
-    body:JSON.stringify({complejoId:1,funcionId:asientos.length?1:null,tokenReserva,asientos,productos:[{productoId:1,cantidad:1}],pago:{formaPago:'Tarjeta',totalEsperado:total}})
+    body:JSON.stringify({complejoId:1,funcionId:asientos.length?1:null,tokenReserva,asientos,productos:[{productoId:1,cantidad:1}],pago:{formaPago:'Tarjeta',totalEsperado:total,aceptaTerminos:true}})
   });
   const body = await response.text();
   assert.equal(response.status,200,body.slice(0,1600));
@@ -30,7 +30,10 @@ async function buy(asientos, tokenReserva, total) {
   assert.equal(available.habilitada,true);
   assert.deepEqual(available.butacas.map(b=>b.asientoId),[21]);
   const destino={folioOrigen:origen.folioOrigen,funcionId:2,asientoId:21};
-  const pedido={complejoId:2,asientos:[],productos:[{productoId:1,cantidad:1}],pago:{formaPago:'Tarjeta',totalEsperado:65}};
+  const pedido={complejoId:2,asientos:[],productos:[{productoId:1,cantidad:1}],pago:{formaPago:'Tarjeta',totalEsperado:65,aceptaTerminos:true}};
+  const rechazo = await post('ordenes/checkout',{...pedido,pago:{...pedido.pago,aceptaTerminos:false}});
+  assert.equal(rechazo.status,400);
+  assert.ok((await rechazo.json()).errors.AceptaTerminos);
   assert.equal((await post('ordenes/checkout',{...pedido,entregaVip:{...destino,asientoId:7}})).status,409);
   const vip=await post('ordenes/checkout',{...pedido,entregaVip:destino});
   const vipBody=await vip.text();
@@ -49,7 +52,7 @@ async function buy(asientos, tokenReserva, total) {
   assert.ok(products.some(p=>p.productoId===1));
   assert.ok(!products.some(p=>p.productoId===2));
   const excluded = await fetch(base+'/api/v1/ordenes/checkout',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({complejoId:1,asientos:[],productos:[{productoId:2,cantidad:1}],pago:{formaPago:'Tarjeta',totalEsperado:50}})});
+    body:JSON.stringify({complejoId:1,asientos:[],productos:[{productoId:2,cantidad:1}],pago:{formaPago:'Tarjeta',totalEsperado:50,aceptaTerminos:true}})});
   assert.equal(excluded.status,409);
   console.log('PASS HTTP producto excluido en catálogo y checkout');
   await buy([],null,50);

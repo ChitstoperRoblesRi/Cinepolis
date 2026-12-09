@@ -39,13 +39,13 @@ const NO_FAVORITES = new Set<string>()
 
 /**
  * `hidePrice`: sin cine elegido no se muestra precio, porque cambia según el cine (menú de todos los cines).
- * `favoriteIds`: los favoritos del socio van primero, antes que cualquier otro orden.
+ * `favoriteIds`: los favoritos del socio van primero entre productos con la misma disponibilidad.
  */
 export default function ProductGrid({ products, onChoose, hidePrice = false, complexId = null, favoriteIds = NO_FAVORITES }: {
   products: Product[]; onChoose: (product: Product) => void; hidePrice?: boolean; complexId?: string | null; favoriteIds?: Set<string>
 }) {
-  const sorted = [...products].sort((a, b) => Number(favoriteIds.has(b.id)) - Number(favoriteIds.has(a.id)) ||
-    Number(b.available) - Number(a.available) ||
+  const sorted = [...products].sort((a, b) => Number(b.available) - Number(a.available) ||
+    Number(favoriteIds.has(b.id)) - Number(favoriteIds.has(a.id)) ||
     sharingRank(a, complexId) - sharingRank(b, complexId))
   return (
     <ul className={styles.grid} role="list">
@@ -54,8 +54,10 @@ export default function ProductGrid({ products, onChoose, hidePrice = false, com
         return (
         <li key={product.id} className={cx(styles.product, !product.available && styles.off)}>
           <ProductArt product={product} />
-          <FavoriteButton kind="product" className={styles.favorite} size={17}
-            item={{ id: product.id, name: product.name, complexId, imageUrl: product.imageUrl ?? null, categoryCode: product.category.code }} />
+          {product.available && (
+            <FavoriteButton kind="product" className={styles.favorite} size={17}
+              item={{ id: product.id, name: product.name, complexId, imageUrl: product.imageUrl ?? null, categoryCode: product.category.code }} />
+          )}
           <div className={styles.copy}>
             <h3>{product.name.replace(/\blllevar\b/gi, 'Llevar')}</h3>
             <p>{product.description}</p>

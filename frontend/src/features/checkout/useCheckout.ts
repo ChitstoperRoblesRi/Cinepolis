@@ -10,14 +10,14 @@ import { useEffect, useRef, useState } from 'react'
 import { createStore, useStore, type StoreApi } from 'zustand'
 import { useServices } from '@/app/services'
 import type { CheckoutPort } from '@/domain/ports'
-import type { Customer, Hold, PointsUse, PromotionPick, Quote, QuoteRequest } from '@/domain/models'
+import type { Customer, Hold, PointsUse, PromotionPick, Purchase, Quote, QuoteRequest } from '@/domain/models'
 import type { CartLine } from '@/app/stores/cart'
 import { ApiError, toApiError } from '@/shared/lib/errors'
 import { errorMessage } from '@/shared/lib/messages'
 import { newIdempotencyKey } from '@/shared/lib/ids'
 import { serverNow } from '@/shared/lib/clock'
 import { session } from '@/shared/lib/storage'
-import { keepItemsInCart } from './activeOrder'
+import { clearActiveOrder, keepItemsInCart } from './activeOrder'
 
 export type Step = 'seats' | 'tickets' | 'food' | 'payment'
 export const STEPS: { id: Step; label: string }[] = [
@@ -149,6 +149,17 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
     session.remove(storageKey)
   }
 
+  function completePurchase(purchase: Purchase): string {
+    if (purchase.status !== 'payment-pending' && purchase.status !== 'payment-failed') {
+      // Al volver a mostrar el encabezado, el carrito ya debe reflejar la venta confirmada.
+      quoteRun++
+      set({ hold: null, selected: [], quote: null, quoting: false, purchaseKey: null })
+      forget()
+      clearActiveOrder(screeningId)
+    }
+    return purchase.id
+  }
+
   /**
    * Recupera la compra en curso. Devuelve el id de compra si ya se había pagado.
    * `startStep` abre un paso concreto (el carrito manda a los asientos para editarlos).
@@ -158,10 +169,7 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
     try {
       if (saved?.purchaseKey) {
         const purchase = await checkout.findPurchaseByKey(saved.purchaseKey)
-        if (purchase && purchase.status !== 'payment-failed') {
-          forget()
-          return purchase.id
-        }
+        if (purchase && purchase.status !== 'payment-failed') return completePurchase(purchase)
       }
       if (saved?.holdId) {
         const hold = await checkout.getHold(saved.holdId)
@@ -381,8 +389,8 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
   }
 
   /** Paga con una clave de idempotencia por intento. Si se pierde la respuesta, se consulta por esa clave. */
-  async function pay(customer: Customer, paymentMethod: string, points: PointsUse | null = null): Promise<string | null> {
-    if (get().busy) return null
+  async function pay(customer: Customer, paymentMethod: string, points: PointsUse | null, termsAccepted: boolean): Promise<string | null> {
+    if (get().busy || !termsAccepted) return null
     set({ busy: true, error: null })
     try {
       const current = get().quote
@@ -396,14 +404,15 @@ export function createCheckout(checkout: CheckoutPort, screeningId: string, getC
       persist()
       try {
         // Lo guardado se conserva: si el pago se rechaza, «Intentar de nuevo» recupera el apartado.
-        const purchase = await checkout.createPurchase({ quoteId: quote.id, customer, paymentMethod, points }, purchaseKey)
+        const purchase = await checkout.createPurchase({ quoteId: quote.id, customer, paymentMethod, points, termsAccepted }, purchaseKey)
+        const purchaseId = completePurchase(purchase)
         if (purchase.payment.kind === 'redirect') window.location.assign(purchase.payment.url)
-        return purchase.id
+        return purchaseId
       } catch (error) {
         const apiError = toApiError(error)
         if (apiError.code === 'NETWORK' || apiError.code === 'TIMEOUT' || apiError.status >= 500) {
           const found = await checkout.findPurchaseByKey(purchaseKey).catch(() => null)
-          if (found) return found.id
+          if (found) return completePurchase(found)
         }
         throw apiError
       }

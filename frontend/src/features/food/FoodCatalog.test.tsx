@@ -11,7 +11,7 @@ vi.mock('@/app/queries', () => ({
 }))
 afterEach(cleanup)
 
-it('muestra agotados en Clásicos y conserva el filtro de tarjetas agotadas para Combos', () => {
+it('muestra productos y opciones agotados en Clásicos y Combos', () => {
   const individual: Product = {
     id: '1', name: 'Palomitas', category: { code: '2', name: 'Clásicos' }, structure: 'combo',
     description: '', basePriceCents: 10000, available: true, requiresTicketCode: false,
@@ -20,20 +20,27 @@ it('muestra agotados en Clásicos y conserva el filtro de tarjetas agotadas para
         ({ id: String(i), name, available: i === 0, isDefault: false, extraCents: 0 })) }]
   }
   const comboCategory = { code: '3', name: 'Combos' }
-  products.splice(0, products.length, individual, { ...individual, id: '2', name: 'Combo Cuates', category: comboCategory },
+  products.splice(0, products.length, individual,
     { ...individual, id: '3', name: 'Combo Nachos', available: false, category: comboCategory },
+    { ...individual, id: '2', name: 'Combo Cuates', category: comboCategory },
     { ...individual, id: '4', name: 'Refresco', available: false })
   const ui = render(<FoodCatalog complexId="6" category="todas" onCategory={vi.fn()} onAdd={vi.fn()} />)
-  expect(ui.queryByText('Combo Nachos')).toBeNull()
+  const comboAgotado = ui.getByRole('button', { name: 'Combo Nachos agotado' })
+  expect(comboAgotado.hasAttribute('disabled')).toBe(true)
+  expect(comboAgotado.closest('li')?.textContent).not.toContain('$')
+  expect(ui.queryByRole('button', { name: 'Guardar Combo Nachos en favoritos' })).toBeNull()
+  const combos = ui.getByRole('region', { name: 'Combos' })
+  expect([...combos.querySelectorAll('h3')].map(title => title.textContent)).toEqual(['Combo Cuates', 'Combo Nachos'])
   expect(ui.getByRole('button', { name: 'Refresco agotado' }).hasAttribute('disabled')).toBe(true)
-  expect(ui.getByRole('button', { name: /Todo\s+3/ })).toBeTruthy()
+  expect(ui.getByRole('button', { name: /Todo\s+4/ })).toBeTruthy()
   fireEvent.click(ui.getByRole('button', { name: 'Agregar Palomitas' }))
   expect((ui.getByRole('radio', { name: /Caramelo.*Agotado/ }) as HTMLInputElement).disabled).toBe(true)
   expect(ui.getByRole('radio', { name: 'Mantequilla' })).toBeTruthy()
   fireEvent.click(ui.getByRole('button', { name: 'Cerrar' }))
   fireEvent.click(ui.getByRole('button', { name: 'Agregar Combo Cuates' }))
-  // Con una sola opción disponible no hay nada que elegir: el combo la muestra como incluida.
-  expect(ui.getByText('Incluido')).toBeTruthy()
+  // Una sola opción disponible no debe impedir consultar las alternativas agotadas.
+  fireEvent.click(ui.getByRole('button', { name: 'Editar Combo Cuates' }))
+  expect(ui.getByRole('radio', { name: /Caramelo.*Agotado/ }).hasAttribute('disabled')).toBe(true)
 })
 
 it('sin cine elegido no muestra precios: cambian según el cine', () => {
@@ -73,7 +80,7 @@ it('ordena Para Compartir como Acaya y muestra el precio base de los maxicombos'
 it('muestra agotados y precios por variante en los helados configurables', () => {
   const category = { code: '7', name: 'Helados' }
   const magnum: Product = {
-    id: '20', name: 'Magnum®', category, structure: 'combo', description: '',
+    id: '20', name: 'Magnum®', category, structure: 'simple', description: '',
     basePriceCents: 6700, available: true, requiresTicketCode: false,
     rules: [{
       id: 'sabor', title: 'Magnum®: SELECCIONA EL SABOR', kind: 'flavor', min: 1, max: 1, allowSplit: false,

@@ -25,7 +25,7 @@ const TUTORIAL = {
     { title: 'Toca el ícono de usuario', text: 'Arriba a la derecha, junto al carrito, y elige «Crea tu cuenta».' },
     { title: 'Confirma tu correo', text: 'Te enviamos un código de 6 dígitos. Escríbelo para continuar.' },
     { title: 'Elige tu tarjeta', text: 'Obtén tu tarjeta digital con tus datos o vincula la física que ya tienes.' },
-    { title: 'Compra con tu sesión', text: 'Cada compra suma puntos y cada día con función cuenta como una visita.' }
+    { title: 'Compra con tu sesión', text: 'Acumula puntos en compras participantes. La primera del día que sume puntos cuenta como una visita.' }
   ],
   socio: [
     { title: 'Toca el ícono de usuario', text: 'Y elige «Vincular cuenta» si tienes una tarjeta física.' },

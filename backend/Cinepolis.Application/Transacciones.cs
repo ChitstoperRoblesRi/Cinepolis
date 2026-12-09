@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace Cinepolis.Application;
 
@@ -11,12 +12,16 @@ public sealed record Login([Required, EmailAddress, MaxLength(150)] string Corre
 public sealed record Registro([Required, EmailAddress, MaxLength(150)] string Correo,
     [Required, RegularExpression("[0-9]{6}")] string Codigo, [Required, MaxLength(100)] string UsuarioCc,
     [Required, MaxLength(100)] string Nombre, [Required, MaxLength(150)] string Apellidos,
-    [Required] DateOnly? FechaNacimiento);
+    [Required] DateOnly? FechaNacimiento,
+    [RegularExpression("Hombre|Mujer|Prefiero no responder")] string? Genero = null,
+    [RegularExpression("[0-9]{5}")] string? CodigoPostal = null,
+    [RegularExpression("[0-9]{10}")] string? Telefono = null);
 /// <summary>Datos del socio, nivel, saldo y progreso de visitas.</summary>
 public sealed record PerfilClub(int SocioId, string UsuarioCc, string NumeroTarjeta, string Nombre,
-    string Apellidos, string Correo, int PuntosAcumulados, DateOnly PuntosVencenFecha, int NivelId,
+    string Apellidos, string Correo, int PuntosAcumulados, DateOnly? PuntosVencenFecha, int NivelId,
     string NombreNivel, decimal PorcentajeAcumulacionPuntos, int VisitasSemestreActual, string? SiguienteNivel, int? MetaVisitas,
-    [property: System.Text.Json.Serialization.JsonIgnore] int MesNacimiento = 0);
+    [property: System.Text.Json.Serialization.JsonIgnore] int MesNacimiento = 0,
+    string? Genero = null, string? CodigoPostal = null, string? Telefono = null);
 /// <summary>Resumen de una compra del historial del socio.</summary>
 public sealed record CompraClub(string Folio, string Titulo, string Complejo, DateTime Horario, decimal Total, string Estado, bool Activa);
 /// <summary>Resultado de comprobar un código sin usarlo: si es válido y si el correo ya tiene cuenta Club.</summary>
@@ -26,8 +31,10 @@ public interface IAccesoClubRepository
 {
     /// <summary>Comprueba el código vigente sin marcarlo como usado; un código incorrecto cuenta como intento.</summary>
     Task<CodigoVerificado> VerificarCodigoAsync(Login login, CancellationToken token);
-    /// <summary>Registra un código si ha transcurrido el intervalo de reenvío.</summary>
-    Task<bool> CrearCodigoAsync(string correo, string codigo, CancellationToken token);
+    /// <summary>Registra un código y devuelve su identificador. Un resultado nulo indica que debe esperar para reenviar.</summary>
+    Task<int?> CrearCodigoAsync(string correo, string codigo, CancellationToken token);
+    /// <summary>Invalida solo el código que no se pudo enviar para permitir un nuevo intento.</summary>
+    Task AnularCodigoAsync(int otpId, CancellationToken token);
     /// <summary>Valida el código y devuelve la identidad del socio.</summary>
     Task<int?> AutenticarAsync(Login login, Registro? registro, CancellationToken token);
 }
@@ -54,7 +61,8 @@ public sealed record ProductoCompra([Range(1, int.MaxValue)] int ProductoId, [Ra
 /// </summary>
 public sealed record PagoCompra([Required, RegularExpression("Tarjeta|PayPal|ClickToPay|Aplazo|Puntos")] string FormaPago, [MaxLength(100)] string? Nombre = null, [EmailAddress, MaxLength(150)] string? Correo = null,
     [MaxLength(20)] string? TarjetaClub = null, decimal? TotalEsperado = null,
-    [MaxLength(ValidadorCheckout.MaxAsientos)] int[]? PuntosAsientos = null, [Range(0, 99999999.99)] decimal? PuntosDulceria = null);
+    [MaxLength(ValidadorCheckout.MaxAsientos)] int[]? PuntosAsientos = null, [Range(0, 99999999.99)] decimal? PuntosDulceria = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AceptaTerminos = false);
 /// <summary>Reservas, artículos y pago que deben confirmarse en una sola venta.</summary>
 public sealed record Checkout([Range(1, int.MaxValue)] int? FuncionId, [MaxLength(2048)] string? TokenReserva,
     [Required, MaxLength(ValidadorCheckout.MaxAsientos)] BoletoCompra[] Asientos,

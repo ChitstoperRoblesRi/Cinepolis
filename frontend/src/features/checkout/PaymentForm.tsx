@@ -16,7 +16,7 @@ import styles from './PaymentForm.module.css'
 
 export interface PaymentFormHandle {
   /** Marca todo como tocado, lleva al primer campo con error y devuelve los datos si son válidos. */
-  submit(): { customer: Customer; method: string; points: PointsUse | null } | null
+  submit(): { customer: Customer; method: string; points: PointsUse | null; termsAccepted: true } | null
 }
 
 /** La API del equipo aún no integra un proveedor: al pagar, la venta se registra sin cobro. */
@@ -46,15 +46,20 @@ type Touched = Record<'firstName' | 'lastName' | 'email' | 'accepted', boolean>
 
 interface Props {
   initialEmail: string | null
+  member?: Customer | null
+  memberRequired?: boolean
+  retryProfile?: () => void
+  busy?: boolean
   /** Saldo del socio y cotización; sin sesión de Club no se ofrece pagar con puntos. */
   points?: PointsInfo | null
   ref?: Ref<PaymentFormHandle>
 }
 
-export default function PaymentForm({ initialEmail, points = null, ref }: Props) {
+export default function PaymentForm({ initialEmail, member = null, memberRequired = false, retryProfile, busy = false, points = null, ref }: Props) {
   const config = useConfig()
   const uid = useId()
   const root = useRef<HTMLDivElement>(null)
+  const terms = useRef<HTMLInputElement>(null)
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState(initialEmail ?? '')
@@ -78,14 +83,16 @@ export default function PaymentForm({ initialEmail, points = null, ref }: Props)
   const [touched, setTouched] = useState<Touched>({ firstName: false, lastName: false, email: false, accepted: false })
   const [focusError, setFocusError] = useState(0)
   const touch = (key: keyof Touched) => setTouched(current => current[key] ? current : { ...current, [key]: true })
+  const profilePending = memberRequired && !member
+  const readOnly = Boolean(memberRequired || member || busy)
+  const customer = member ?? { firstName, lastName, email }
 
   const errors = {
-    firstName: firstName.trim().length < 2 ? 'Escribe tu nombre.' : '',
-    lastName: lastName.trim().length < 2 ? 'Escribe tu apellido.' : '',
-    email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? '' : 'Escribe un correo válido.',
+    firstName: !member && customer.firstName.trim().length < 2 ? 'Escribe tu nombre.' : '',
+    lastName: !member && customer.lastName.trim().length < 2 ? 'Escribe tu apellido.' : '',
+    email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email.trim()) && customer.email.trim().length <= 150 ? '' : 'Escribe un correo válido.',
     accepted: accepted ? '' : 'Acepta los términos para continuar.'
   }
-  const valid = Object.values(errors).every(value => !value)
 
   // El foco va al primer campo con error después de que se pintan los errores.
   useEffect(() => {
@@ -94,13 +101,16 @@ export default function PaymentForm({ initialEmail, points = null, ref }: Props)
 
   useImperativeHandle(ref, () => ({
     submit() {
-      if (!config.features.onlinePayments) return null
+      if (!config.features.onlinePayments || profilePending || busy) return null
+      const checked = terms.current?.checked === true
+      setAccepted(checked)
       setTouched({ firstName: true, lastName: true, email: true, accepted: true })
-      if (!valid) {
+      if (!checked || errors.firstName || errors.lastName || errors.email) {
         setFocusError(count => count + 1)
         return null
       }
-      return { customer: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() }, method, points: pointsUse }
+      return { customer: { firstName: customer.firstName.trim(), lastName: customer.lastName.trim(), email: customer.email.trim() },
+        method, points: pointsUse, termsAccepted: true }
     }
   }))
 
@@ -114,22 +124,25 @@ export default function PaymentForm({ initialEmail, points = null, ref }: Props)
       <p className={styles.requiredNote}>Todos los campos son obligatorios <span className={styles.required} aria-hidden="true">*</span></p>
       <fieldset className={styles.group}>
         <legend>Tus datos</legend>
+        {profilePending && (retryProfile
+          ? <div className="notice notice-error" role="alert">No pudimos cargar tu perfil Club. <button type="button" className="btn btn-secondary btn-small" onClick={retryProfile}>Reintentar</button></div>
+          : <p className="muted" role="status">Cargando tus datos de Club…</p>)}
         <div className={styles.fields}>
           <div className="field">
             <label htmlFor={`${uid}-nombre`}>Nombre <span className={styles.required} aria-hidden="true">*</span></label>
-            <input id={`${uid}-nombre`} value={firstName} onChange={event => setFirstName(event.target.value)} className="input" autoComplete="given-name" required
+            <input id={`${uid}-nombre`} value={customer.firstName} readOnly={readOnly} onChange={event => setFirstName(event.target.value)} className="input" autoComplete="given-name" required
               aria-invalid={touched.firstName && !!errors.firstName} aria-describedby={`${uid}-nombre-error`} onBlur={() => touch('firstName')} />
-            <small id={`${uid}-nombre-error`} className="field-error">{touched.firstName ? errors.firstName : ''}</small>
+            <small id={`${uid}-nombre-error`} className={styles.nameError}>{touched.firstName ? errors.firstName : ''}</small>
           </div>
           <div className="field">
             <label htmlFor={`${uid}-apellido`}>Apellido <span className={styles.required} aria-hidden="true">*</span></label>
-            <input id={`${uid}-apellido`} value={lastName} onChange={event => setLastName(event.target.value)} className="input" autoComplete="family-name" required
+            <input id={`${uid}-apellido`} value={customer.lastName} readOnly={readOnly} onChange={event => setLastName(event.target.value)} className="input" autoComplete="family-name" required
               aria-invalid={touched.lastName && !!errors.lastName} aria-describedby={`${uid}-apellido-error`} onBlur={() => touch('lastName')} />
-            <small id={`${uid}-apellido-error`} className="field-error">{touched.lastName ? errors.lastName : ''}</small>
+            <small id={`${uid}-apellido-error`} className={styles.nameError}>{touched.lastName ? errors.lastName : ''}</small>
           </div>
           <div className={`field ${styles.wide}`}>
             <label htmlFor={`${uid}-correo`}>Correo electrónico <span className={styles.required} aria-hidden="true">*</span></label>
-            <input id={`${uid}-correo`} value={email} onChange={event => setEmail(event.target.value)} className="input" type="email" autoComplete="email" inputMode="email" required
+            <input id={`${uid}-correo`} value={customer.email} readOnly={readOnly} onChange={event => setEmail(event.target.value)} className="input" type="email" autoComplete="email" inputMode="email" required
               aria-invalid={touched.email && !!errors.email} aria-describedby={`${uid}-correo-ayuda`} onBlur={() => touch('email')} />
             {touched.email && errors.email
               ? <small id={`${uid}-correo-ayuda`} className="field-error">{errors.email}</small>
@@ -189,11 +202,12 @@ export default function PaymentForm({ initialEmail, points = null, ref }: Props)
         </fieldset>
       )}
       <div className={styles.termsBlock}>
-        <label className={styles.terms}>
-          <input type="checkbox" required checked={accepted} aria-invalid={touched.accepted && !!errors.accepted}
-            aria-describedby={`${uid}-terminos-error`} onChange={event => { setAccepted(event.target.checked); touch('accepted') }} onBlur={() => touch('accepted')} />
-          <span>Acepto los <Link to="/legal/terminos" target="_blank">términos de uso</Link> y el <Link to="/legal/privacidad" target="_blank">aviso de privacidad</Link>. <span className={styles.required} aria-hidden="true">*</span></span>
-        </label>
+        <div className={styles.terms}>
+          <input id={`${uid}-terminos`} ref={terms} type="checkbox" required checked={accepted} disabled={busy}
+            aria-labelledby={`${uid}-terminos-texto`} aria-invalid={touched.accepted && !!errors.accepted}
+            aria-describedby={`${uid}-terminos-error`} onChange={event => { setAccepted(event.currentTarget.checked); touch('accepted') }} onBlur={() => touch('accepted')} />
+          <span id={`${uid}-terminos-texto`}><label htmlFor={`${uid}-terminos`}>Acepto los </label><Link to="/legal/terminos" target="_blank">términos de uso</Link> y el <Link to="/legal/privacidad" target="_blank">aviso de privacidad</Link>. <span className={styles.required} aria-hidden="true">*</span></span>
+        </div>
         <small id={`${uid}-terminos-error`} className="field-error">{touched.accepted ? errors.accepted : ''}</small>
       </div>
     </div>

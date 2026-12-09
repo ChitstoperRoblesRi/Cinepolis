@@ -206,7 +206,7 @@ export default function CheckoutView() {
     if (state.step === 'food') return goTo('payment')
     const data = paymentForm.current?.submit()
     if (!data) return
-    const purchaseId = await pay(data.customer, data.method, data.points)
+    const purchaseId = await pay(data.customer, data.method, data.points, data.termsAccepted)
     if (purchaseId) leaveTo(`/compras/${purchaseId}?nueva=1`, true)
   }
 
@@ -227,7 +227,8 @@ export default function CheckoutView() {
       : state.step === 'food'
         ? state.items.length ? 'Continuar al pago' : 'Omitir alimentos'
         : state.quote ? `Pagar ${formatMoney(state.quote.totalCents)}` : 'Pagar'
-  const nextDisabled = state.busy || (state.step === 'seats' ? !state.selected.length : !state.quote || state.quoting || Boolean(state.quoteError))
+  const nextDisabled = state.busy || (state.step === 'payment' && Boolean(email && !club.data)) ||
+    (state.step === 'seats' ? !state.selected.length : !state.quote || state.quoting || Boolean(state.quoteError))
 
   /** Salir no libera los asientos: quedan en el carrito mientras dura el apartado, como en el sitio oficial. */
   function leave() {
@@ -398,7 +399,9 @@ export default function CheckoutView() {
                         <div className={styles.panel}>
                           <h1>Revisa y paga</h1>
                           {promotionsPanel}
-                          <PaymentForm ref={paymentForm} initialEmail={email}
+                          <PaymentForm key={email ?? 'guest'} ref={paymentForm} initialEmail={email}
+                            member={email ? club.data : null} memberRequired={Boolean(email)} busy={state.busy}
+                            retryProfile={club.isError && !club.isFetching ? () => void club.refetch() : undefined}
                             points={club.data && state.quote ? { balanceCents: club.data.pointsBalanceCents, quote: state.quote } : null} />
                         </div>
                       )}

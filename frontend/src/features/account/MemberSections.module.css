@@ -24,6 +24,10 @@
 .card-number { font: 600 14px ui-monospace, Consolas, monospace; letter-spacing: .06em; }
 .stats { padding: 20px; display: grid; gap: 18px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface); }
 .stats > button { justify-self: start; }
+.benefits { display: grid; gap: 10px; }
+.benefits ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.benefits li { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface); }
+.benefits h4 { margin-bottom: 4px; }
 .big { color: var(--blue); font: 800 44px/1 var(--font-display); }
 .big small { font: 600 16px var(--font-title); }
 .bar { height: 10px; margin: 8px 0 6px; overflow: hidden; border-radius: var(--radius-pill); background: var(--line); }

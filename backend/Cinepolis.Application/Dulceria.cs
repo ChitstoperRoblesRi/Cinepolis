@@ -1,4 +1,5 @@
 using Cinepolis.Domain;
+using System.Text.Json.Serialization;
 
 namespace Cinepolis.Application;
 
@@ -6,7 +7,8 @@ namespace Cinepolis.Application;
 public sealed record CategoriaDto(int CategoriaId, string NombreCategoria);
 /// <summary>Opción seleccionable, ajuste de precio del catálogo e ícono (modificador_opcion.imagen_url).</summary>
 public sealed record OpcionDto(int OpcionId, string Nombre, decimal Extra, decimal? PrecioVariante, string? ImagenUrl = null,
-    bool Disponible = true, bool EsPredeterminada = false, IReadOnlyDictionary<int, decimal>? ExtrasPorOpcion = null)
+    bool Disponible = true, bool EsPredeterminada = false, IReadOnlyDictionary<int, decimal>? ExtrasPorOpcion = null,
+    [property: JsonIgnore] string? CodigoCatalogo = null)
 {
     public decimal ExtraAplicable(IReadOnlySet<int> seleccion)
     {
@@ -19,13 +21,15 @@ public sealed record OpcionDto(int OpcionId, string Nombre, decimal Extra, decim
 /// <summary>Límites de selección y opciones de un componente.</summary>
 public sealed record ReglaDto(int ReglaId, string Titulo, int Min, int Max, OpcionDto[] Opciones,
     string? GrupoTitulo, string TipoModificador, int? BloquePalomitas = null,
-    IReadOnlyDictionary<int, int>? MaximosPorTamano = null)
+    IReadOnlyDictionary<int, int>? MaximosPorTamano = null, bool SeleccionFija = false,
+    [property: JsonIgnore] int OrdenGrupo = 0, [property: JsonIgnore] bool BebidaConCerveza = false)
 {
     public bool SaboresPalomitas => BloquePalomitas.HasValue && TipoModificador == "flavor";
 }
 /// <summary>Presentación de dulcería y reglas aplicables en su catálogo.</summary>
 public sealed record ProductoDto(int ProductoId, int CategoriaId, string NombreProducto, string Estructura,
-    string? Descripcion, string? ImagenUrl, int? CatalogoId, decimal? Precio, ReglaDto[] Reglas, bool Disponible = true);
+    string? Descripcion, string? ImagenUrl, int? CatalogoId, decimal? Precio, ReglaDto[] Reglas, bool Disponible = true,
+    [property: JsonIgnore] string? CodigoCatalogo = null);
 /// <summary>Productos y combos agrupados por categoría.</summary>
 public sealed record CategoriaDulceriaDto(int CategoriaId, string NombreCategoria,
     IReadOnlyList<ProductoDto> Productos, IReadOnlyList<ProductoDto> Combos);
@@ -50,7 +54,7 @@ public sealed class ConsultarDulceria(IDulceriaCatalogoRepository repository)
             {
                 var cabecera = g.MinBy(c => c.CategoriaId)!;
                 var items = g.SelectMany(c => porCategoria[c.CategoriaId])
-                    .OrderBy(p => p.NombreProducto).ThenBy(p => p.ProductoId)
+                    .OrderBy(p => p.ProductoId)
                     .Select(p => p with { CategoriaId = cabecera.CategoriaId })
                     .ToLookup(p => p.Estructura == ProductoDulceriaEstructura.Combo.TextoSql());
                 return new CategoriaDulceriaDto(cabecera.CategoriaId, cabecera.NombreCategoria.Trim(),

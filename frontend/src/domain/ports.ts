@@ -5,7 +5,7 @@
 import type {
   Banner, Bootstrap, Complex, ComplexFormat, FaqItem, HomeContent, Hold, Id, InfoPage, ItemSelection, Movie, MovieStage, Product, Promotion,
   Purchase, Quote, QuoteRequest, Registration, Screening, SeatEvent, SeatLayout, SeatSnapshot, Session, TicketCodeGrant, TicketPrice,
-  Customer, CardLink, ClubMembership, ClubProgram, PointsUse
+  Customer, CardLink, ClubMembership, ClubProgram, ClubMemberBenefit, PointsUse
 } from './models'
 
 export interface MovieQuery {
@@ -70,7 +70,7 @@ export interface CheckoutPort {
   createQuote(request: QuoteRequest): Promise<Quote>
   /** Valida una tarjeta Mastercard para sus promociones (todos sus dígitos). Devuelve una credencial y la terminación. */
   validatePromotionCard(number: string): Promise<{ token: string; last4: string }>
-  createPurchase(input: { quoteId: Id; customer: Customer; paymentMethod: string; points?: PointsUse | null }, idempotencyKey: string): Promise<Purchase>
+  createPurchase(input: { quoteId: Id; customer: Customer; paymentMethod: string; termsAccepted: boolean; points?: PointsUse | null }, idempotencyKey: string): Promise<Purchase>
   getPurchase(id: Id, signal?: AbortSignal): Promise<Purchase>
   findPurchaseByKey(idempotencyKey: string): Promise<Purchase | null>
   listMyPurchases(signal?: AbortSignal): Promise<Purchase[]>
@@ -103,6 +103,7 @@ export interface ClubPort {
   getProgram(signal?: AbortSignal): Promise<ClubProgram>
   /** `null` si no hay sesión iniciada. */
   getMembership(signal?: AbortSignal): Promise<ClubMembership | null>
+  listMemberBenefits?(signal?: AbortSignal): Promise<ClubMemberBenefit[]>
 }
 
 export interface ContentPort {

@@ -40,7 +40,7 @@ describe('simulador con el contrato de la API del equipo', () => {
       tickets: free.map(seatId => ({ seatId, ticketTypeId: GENERAL_TICKET })),
       items: [{ productId: product.id, quantity: 1, choices: [{ ruleId: product.rules[0]!.id, optionIds: [product.rules[0]!.options[0]!.id] }, { ruleId: product.rules[1]!.id, optionIds: [product.rules[1]!.options[1]!.id] }] }]
     })
-    const purchase = await api.checkout.createPurchase({ quoteId: quote.id, customer: { firstName: 'Ana', lastName: 'López', email: 'ana@example.com' }, paymentMethod: 'card' }, 'compra-1')
+    const purchase = await api.checkout.createPurchase({ quoteId: quote.id, customer: { firstName: 'Ana', lastName: 'López', email: 'ana@example.com' }, paymentMethod: 'card', termsAccepted: true }, 'compra-1')
     expect(purchase.totals.totalCents).toBe(quote.totalCents)
     expect(purchase.tickets).toHaveLength(2)
     expect(events.slice(2)).toEqual(['sold', 'sold'])
@@ -73,7 +73,7 @@ describe('simulador con el contrato de la API del equipo', () => {
     })
     expect(quote).toMatchObject({ extraFeeCents: 1000, extraFeeLabel: 'Lentes 3D' })
     expect(quote.totalCents).toBe(quote.subtotalCents + quote.serviceFeeCents + 1000)
-    const purchase = await api.checkout.createPurchase({ quoteId: quote.id, customer: { firstName: 'Ana', lastName: 'López', email: 'ana@example.com' }, paymentMethod: 'card' }, 'compra-3d')
+    const purchase = await api.checkout.createPurchase({ quoteId: quote.id, customer: { firstName: 'Ana', lastName: 'López', email: 'ana@example.com' }, paymentMethod: 'card', termsAccepted: true }, 'compra-3d')
     expect(purchase.totals).toMatchObject({ extraFeeCents: 1000, totalCents: quote.totalCents })
     expect(purchase.tickets[0]).toMatchObject({ extraCents: 500, extraLabel: 'Lentes 3D' })
   })
@@ -150,18 +150,18 @@ describe('simulador con el contrato de la API del equipo', () => {
 
     // Sin saldo: la API responde 409 y la interfaz lo muestra como puntos insuficientes.
     const single = await order(1)
-    expect(await fail(api.checkout.createPurchase({ quoteId: single.id, customer, paymentMethod: 'points' }, 'p-1'))).toMatchObject({ code: 'INSUFFICIENT_POINTS' })
+    expect(await fail(api.checkout.createPurchase({ quoteId: single.id, customer, paymentMethod: 'points', termsAccepted: true }, 'p-1'))).toMatchObject({ code: 'INSUFFICIENT_POINTS' })
 
     // Una compra grande abona el 5 % del subtotal del nivel Fan.
     const big = await order(40)
-    const earned = await api.checkout.createPurchase({ quoteId: big.id, customer, paymentMethod: 'card' }, 'p-2')
+    const earned = await api.checkout.createPurchase({ quoteId: big.id, customer, paymentMethod: 'card', termsAccepted: true }, 'p-2')
     expect(earned).toMatchObject({ paidWithPoints: false, pointsEarnedCents: Math.round(big.subtotalCents * 5 / 100) })
     const afterEarn = (await api.club.getMembership())!
     expect(afterEarn.pointsBalanceCents).toBe(Math.floor(earned.pointsEarnedCents / 100) * 100)
     expect(afterEarn.movements).toEqual([expect.objectContaining({ purchaseId: earned.id, pointsCents: earned.pointsEarnedCents })])
 
     // Con saldo suficiente se paga el total con puntos; esa compra no abona.
-    const paid = await api.checkout.createPurchase({ quoteId: (await order(1)).id, customer, paymentMethod: 'points' }, 'p-3')
+    const paid = await api.checkout.createPurchase({ quoteId: (await order(1)).id, customer, paymentMethod: 'points', termsAccepted: true }, 'p-3')
     expect(paid).toMatchObject({ paidWithPoints: true, pointsEarnedCents: 0 })
     const afterSpend = (await api.club.getMembership())!
     expect(afterSpend.pointsBalanceCents).toBe(Math.floor((earned.pointsEarnedCents - paid.totals.totalCents) / 100) * 100)
@@ -171,18 +171,18 @@ describe('simulador con el contrato de la API del equipo', () => {
     const balance = afterSpend.pointsBalanceCents
     const mixed = await order(2)
     const part = Math.min(balance, mixed.subtotalCents - 100)
-    const split = await api.checkout.createPurchase({ quoteId: mixed.id, customer, paymentMethod: 'card', points: { seatIds: [], foodCents: part } }, 'p-5')
+    const split = await api.checkout.createPurchase({ quoteId: mixed.id, customer, paymentMethod: 'card', termsAccepted: true, points: { seatIds: [], foodCents: part } }, 'p-5')
     expect(split).toMatchObject({ paidWithPoints: false, pointsRedeemedCents: part, pointsEarnedCents: Math.round((mixed.subtotalCents - part) * 5 / 100) })
     expect((await api.club.getMembership())!.pointsBalanceCents).toBe(Math.floor((earned.pointsEarnedCents - paid.totals.totalCents - part + split.pointsEarnedCents) / 100) * 100)
     // No se pueden usar más puntos que el importe de los alimentos.
     const tooMuch = await order(1)
-    expect(await fail(api.checkout.createPurchase({ quoteId: tooMuch.id, customer, paymentMethod: 'card', points: { seatIds: [], foodCents: tooMuch.subtotalCents + 100 } }, 'p-6')))
+    expect(await fail(api.checkout.createPurchase({ quoteId: tooMuch.id, customer, paymentMethod: 'card', termsAccepted: true, points: { seatIds: [], foodCents: tooMuch.subtotalCents + 100 } }, 'p-6')))
       .toMatchObject({ status: 409 })
 
     // Sin sesión no hay membresía ni pago con puntos.
     await api.account.signOut()
     expect(await api.club.getMembership()).toBeNull()
-    expect(await fail(api.checkout.createPurchase({ quoteId: (await order(1)).id, customer, paymentMethod: 'points' }, 'p-4'))).toMatchObject({ code: 'INSUFFICIENT_POINTS' })
+    expect(await fail(api.checkout.createPurchase({ quoteId: (await order(1)).id, customer, paymentMethod: 'points', termsAccepted: true }, 'p-4'))).toMatchObject({ code: 'INSUFFICIENT_POINTS' })
   })
 
   it('con sesión, el historial solo muestra las compras de la cuenta; sin sesión, las de invitado de este navegador', async () => {
@@ -191,7 +191,7 @@ describe('simulador con el contrato de la API del equipo', () => {
     const buy = async (key: string) => {
       const quote = await api.checkout.createQuote({ complexId: '1', holdId: null, ticketCodeGrant: null, pickup: null, tickets: [],
         items: [{ productId: product.id, quantity: 1, choices: [] }] })
-      return api.checkout.createPurchase({ quoteId: quote.id, customer: { firstName: 'Iv', lastName: 'Invitado', email: 'iv@example.com' }, paymentMethod: 'card' }, key)
+      return api.checkout.createPurchase({ quoteId: quote.id, customer: { firstName: 'Iv', lastName: 'Invitado', email: 'iv@example.com' }, paymentMethod: 'card', termsAccepted: true }, key)
     }
     const guest = await buy('h-1')
     const { devCode } = await api.account.requestCode('historial@example.com')
@@ -245,7 +245,7 @@ describe('simulador con el contrato de la API del equipo', () => {
     // No acumulable: el cupón de folio queda bloqueado mientras el 2x1 esté elegido.
     expect(quote.promotionsConflict).toBe(true)
 
-    const purchase = await api.checkout.createPurchase({ quoteId: quote.id, customer: { firstName: 'Ana', lastName: 'López', email: 'ana@example.com' }, paymentMethod: 'card' }, 'compra-2x1')
+    const purchase = await api.checkout.createPurchase({ quoteId: quote.id, customer: { firstName: 'Ana', lastName: 'López', email: 'ana@example.com' }, paymentMethod: 'card', termsAccepted: true }, 'compra-2x1')
     expect(purchase.totals).toMatchObject({ discountCents: price, totalCents: quote.totalCents })
     expect(purchase.promotions).toEqual([{ title: twoForOne.title, quantity: 1, discountCents: price }])
 

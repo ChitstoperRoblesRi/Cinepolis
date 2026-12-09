@@ -39,6 +39,11 @@ public sealed class OrdenesController(ServicioOrdenes ordenes, CredencialReserva
     public async Task<ActionResult<TicketDigital>> Comprar(Checkout compra, CancellationToken token)
     {
         if (Request.Headers.ContainsKey("Authorization") && Socio is null) return Unauthorized();
+        if (!compra.Pago.AceptaTerminos)
+        {
+            ModelState.AddModelError(nameof(PagoCompra.AceptaTerminos), "Acepta los términos para continuar.");
+            return ValidationProblem(ModelState);
+        }
         if (!ValidadorCheckout.LineasValidas(compra))
         {
             ModelState.AddModelError("lineas", "Revisa las líneas de compra. Para solo dulcería indica el complejo.");

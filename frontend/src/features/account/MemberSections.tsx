@@ -1,6 +1,6 @@
 /**
- * Secciones de la página del socio. Lo que viene de la API: perfil, nivel, puntos, visitas y compras. Lo que la API aún
- * no guarda (favoritos, tarjetas, ajustes y los datos extra del registro) vive en este navegador (`memberData`).
+ * Secciones de la página del socio. La API devuelve el perfil, nivel, puntos, visitas y compras.
+ * `memberData` guarda favoritos, tarjetas, ajustes y los datos de registro para perfiles antiguos.
  */
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -8,7 +8,7 @@ import { CreditCard, Heart, History, MapPin, Plus, Popcorn, Ticket, Trash2 } fro
 import QrCode from '@/shared/ui/QrCode'
 import ClubMark from '@/shared/ui/ClubMark'
 import StateView from '@/shared/ui/StateView'
-import { useClubMembership, useMyPurchases } from '@/app/queries'
+import { useClubMemberBenefits, useClubMembership, useMyPurchases } from '@/app/queries'
 import { appStore, useAppStore } from '@/app/stores/app'
 import { confirmAction, toast } from '@/shared/feedback'
 import { formatDate, formatDateTime } from '@/shared/lib/datetime'
@@ -57,7 +57,7 @@ export function PersonalSection() {
   const rows: [string, string | null][] = [
     ['Nombre', member.firstName], ['Apellido(s)', member.lastName], ['Correo electrónico', member.email || email],
     ['Usuario Club', member.username], ['Número de tarjeta', member.memberNumber.replace(/(.{4})(?=.)/g, '$1 ')],
-    ['Género', extras.gender], ['Código postal', extras.postalCode], ['Celular', extras.phone]
+    ['Género', member.gender ?? extras.gender], ['Código postal', member.postalCode ?? extras.postalCode], ['Celular', member.phone ?? extras.phone]
   ]
   return (
     <Section title="Información personal" lead="Tus datos de socio. Para corregirlos, escríbenos desde Ayuda.">
@@ -69,9 +69,6 @@ export function PersonalSection() {
           </div>
         ))}
       </dl>
-      {(extras.gender || extras.postalCode || extras.phone) && (
-        <p className={`muted ${styles.small}`}>Género, código postal y celular se guardan en este dispositivo mientras el servidor no los almacena.</p>
-      )}
     </Section>
   )
 }
@@ -80,6 +77,7 @@ export function PersonalSection() {
 
 export function ClubSection() {
   const { member } = useMember()
+  const { data: benefits } = useClubMemberBenefits()
   const [history, setHistory] = useState(false)
   const progress = visitProgress(member)
   return (
@@ -121,6 +119,19 @@ export function ClubSection() {
             )
             : <p className="muted">Aún no tienes movimientos. <Link to="/cartelera">Compra tus boletos</Link> con tu sesión iniciada para sumar puntos.</p>}
         </div>
+      )}
+      {!!benefits?.length && (
+        <section aria-labelledby="beneficios-socio" className={styles.benefits}>
+          <h3 id="beneficios-socio">Beneficios de tu cuenta</h3>
+          <ul role="list">
+            {benefits.map(benefit => (
+              <li key={benefit.code}>
+                <h4>{benefit.name}</h4>
+                <p className="muted">{benefit.conditions}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </Section>
   )

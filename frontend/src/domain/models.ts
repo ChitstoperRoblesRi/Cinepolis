@@ -165,10 +165,12 @@ export interface Promotion {
   validFrom: string
   validTo: string | null
   appliesOnline: boolean
-  /** Nivel del Club al que está dirigida (por ejemplo «Fan»); null si es para todos. */
+  /** Nivel del Club declarado para esta promoción. */
   clubLevel?: string | null
   /** Se usa con un folio (cupón) que se escribe al pagar. */
   requiresCode?: boolean
+  /** null si el catálogo omite el requisito de cuenta. */
+  requiresClubAccount?: boolean | null
   /** Funciones en las que puede aplicar. Si no llega, la interfaz no la descarta. */
   eligibility?: PromotionEligibility | null
 }
@@ -194,6 +196,8 @@ export interface ModifierOption {
   available: boolean
   /** Ícono de la opción (modificador_opcion.imagen_url); sin él solo se muestra el nombre. */
   imageUrl?: string | null
+  /** Capacidad que se muestra junto al nombre del tamaño, si se conoce. */
+  capacityLabel?: string
 }
 export interface ModifierRule {
   id: Id
@@ -207,6 +211,8 @@ export interface ModifierRule {
   maxByOption?: Record<Id, number>
   /** Cobra una sola vez la opción más cara del grupo, como los sabores de palomitas. */
   chargeHighest?: boolean
+  /** Selección incluida que se conserva en el pedido y no requiere un control. */
+  fixedSelection?: boolean
   options: ModifierOption[]
 }
 export interface Product {
@@ -463,6 +469,9 @@ export interface ClubMembership {
   email: string
   firstName: string
   lastName: string
+  gender?: string | null
+  postalCode?: string | null
+  phone?: string | null
   levelName: string
   pointsPercent: number
   /** Visitas del semestre en curso. */
@@ -475,6 +484,13 @@ export interface ClubMembership {
   pointsExpireOn: string | null
   /** Positivo: puntos ganados; negativo: puntos usados. El más reciente primero. */
   movements: { purchaseId: Id; at: Date; description: string; pointsCents: Cents }[]
+}
+
+export interface ClubMemberBenefit {
+  code: string
+  name: string
+  conditions: string
+  requiresClubAccount: boolean
 }
 
 export interface HomeContent {

@@ -27,6 +27,16 @@ const mapa: D.MapaSala = {
 }
 
 describe('adaptador de la API del equipo', () => {
+  it('conserva los requisitos de Club confirmados sin suponer que la promoción admite invitados', () => {
+    const dto: D.PromocionDto = { promocionId: 15, nombrePromocion: 'Promoción', tipoPromocion: '2x1',
+      descripcion: null, restricciones: null, fechaInicioVigencia: '2026-12-01', fechaFinVigencia: null,
+      nivelClub: null, aplicaTodos: true }
+    expect(M.toPromotion(dto).requiresClubAccount).toBeNull()
+    expect(M.toPromotion({ ...dto, requiereCuentaClub: true }).requiresClubAccount).toBe(true)
+    expect(M.toPromotion({ ...dto, nivelClub: 'Fan' })).toMatchObject({ clubLevel: 'Fan', requiresClubAccount: true })
+    expect(M.toPromotion({ ...dto, requiereCuentaClub: false }).requiresClubAccount).toBe(false)
+  })
+
   it('convierte horarios locales y cruza la medianoche', () => {
     const [screening] = M.toScreenings(5, formatos)
     expect(screening).toMatchObject({ id: '7', movieId: '5', complexId: '11', businessDate: '2030-03-10', projection: { name: '3D' }, language: { code: 'es' } })
@@ -128,6 +138,7 @@ describe('adaptador de la API del equipo', () => {
 describe('Club', () => {
   const profile: D.PerfilClub = {
     socioId: 4, usuarioCc: 'ana.club', numeroTarjeta: '1000000000000004', nombre: 'Ana', apellidos: 'López', correo: 'ana@example.com',
+    genero: 'Mujer', codigoPostal: '91000', telefono: null,
     puntosAcumulados: 37, puntosVencenFecha: '2027-12-31', nivelId: 1, nombreNivel: 'Fan', porcentajeAcumulacionPuntos: 5,
     visitasSemestreActual: 3, siguienteNivel: 'Fanático', metaVisitas: 12
   }
@@ -153,6 +164,7 @@ describe('Club', () => {
     ]
     expect(M.toClubMembership(profile, purchases)).toMatchObject({
       memberNumber: '1000000000000004', firstName: 'Ana', levelName: 'Fan', pointsPercent: 5, visits: 3,
+      gender: 'Mujer', postalCode: '91000', phone: null,
       nextLevel: { name: 'Fanático', minVisits: 12 }, pointsBalanceCents: 3700, pointsExpireOn: '2027-12-31',
       movements: [{ purchaseId: 'WEB-2', description: 'Dulcería', pointsCents: -4500 }, { purchaseId: 'WEB-1', pointsCents: 450 }]
     })

@@ -4,7 +4,8 @@ create table catalogo_complejo(catalogo_id int primary key,complejo_id int);
 create table detalle_catalogo(catalogo_id int,producto_id int,precio_actual numeric,disponibilidad boolean);
 create table modificador_regla(regla_id int,producto_id int,titulo_regla text,tipo_modificador text,min_items int,max_items int,grupo_titulo text,grupo_orden int);
 create table disponibilidad_modificador(opcion_id int,catalogo_id int,activo boolean,precio_extra numeric);
-alter table modificador_opcion add column regla_id int, add column api_id_opcion text, add column es_default boolean;
+alter table modificador_opcion add column regla_id int, add column api_id_opcion text, add column es_default boolean,
+    add column imagen_url text, add column precio_adicional numeric not null default 0;
 alter table producto_dulceria add column categoria_id int, add column estructura text, add column descripcion text, add column imagen_url text, add column api_id text;
 insert into categoria_dulceria values(1,'Clásicos');
 insert into catalogo_complejo values(1,1);
