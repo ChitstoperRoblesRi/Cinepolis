@@ -55,6 +55,34 @@ async function buy(asientos, tokenReserva, total) {
     body:JSON.stringify({complejoId:1,asientos:[],productos:[{productoId:2,cantidad:1}],pago:{formaPago:'Tarjeta',totalEsperado:50,aceptaTerminos:true}})});
   assert.equal(excluded.status,409);
   console.log('PASS HTTP producto excluido en catálogo y checkout');
+  const icee = await post('ordenes/checkout',{
+    complejoId:6,asientos:[],productos:[{productoId:90,cantidad:1,catalogoId:20,opciones:[9101,9102]}],
+    pago:{formaPago:'Tarjeta',totalEsperado:107,aceptaTerminos:true}
+  });
+  assert.equal(icee.status,200,(await icee.text()).slice(0,1500));
+  const iceeAgotado = await post('ordenes/checkout',{
+    complejoId:6,asientos:[],productos:[{productoId:90,cantidad:1,catalogoId:20,opciones:[9101,9103]}],
+    pago:{formaPago:'Tarjeta',totalEsperado:107,aceptaTerminos:true}
+  });
+  assert.equal(iceeAgotado.status,409);
+  console.log('PASS HTTP ICEE Acaya: dos sabores, mismo precio, agotado rechazado');
+  const vipMenu = await fetch(base+'/api/v1/dulceria?complejoId=2');
+  assert.equal(vipMenu.status,200);
+  const vipIcee = (await vipMenu.json()).flatMap(c=>c.combos).find(p=>p.productoId===90);
+  assert.equal(vipIcee.disponible,true);
+  assert.equal(vipIcee.precio,115);
+  assert.equal(vipIcee.reglas.length,1);
+  assert.equal(vipIcee.reglas[0].max,2);
+  assert.deepEqual(vipIcee.reglas[0].opciones.map(o=>[o.opcionId,o.disponible]), [[9121,true],[9122,true],[9123,false]]);
+  console.log('PASS HTTP ICEE VIP: regla activa, precio local y opción agotada visibles');
+  const nachos = (opciones, totalEsperado) => post('ordenes/checkout',{
+    complejoId:1,asientos:[],productos:[{productoId:91,cantidad:1,catalogoId:1,opciones}],
+    pago:{formaPago:'Tarjeta',totalEsperado,aceptaTerminos:true}
+  });
+  const chico = await nachos([9402,9452,9421,9431],359);
+  assert.equal(chico.status,200,(await chico.text()).slice(0,1500));
+  assert.equal((await nachos([9402,9412,9421,9431],359)).status,409);
+  console.log('PASS HTTP Nachos: el checkout exige el código del tamaño y cobra el extra correcto');
   await buy([],null,50);
   const hub = new HubConnectionBuilder().withUrl(base+'/hubs/sala').build();
   await hub.start();

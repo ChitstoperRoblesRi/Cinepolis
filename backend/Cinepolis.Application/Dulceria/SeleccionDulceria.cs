@@ -12,6 +12,10 @@ public sealed class ValidadorSeleccionDulceria : IValidadorSeleccionDulceria
 {
     private static readonly Regex Hielo = new(@"\bhielos?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    internal static int Minimo(ReglaDto regla) =>
+        Hielo.IsMatch($"{regla.Titulo} {regla.GrupoTitulo}") ||
+        (regla.Opciones.Length > 0 && regla.Opciones.All(o => Hielo.IsMatch(o.Nombre))) ? 0 : regla.Min;
+
     public OpcionDto[] Validar(ProductoDto producto, int[] seleccion)
     {
         var ids = seleccion.ToHashSet();
@@ -22,13 +26,11 @@ public sealed class ValidadorSeleccionDulceria : IValidadorSeleccionDulceria
         var opciones = producto.Reglas.SelectMany(r => r.Opciones).Where(o => ids.Contains(o.OpcionId)).ToArray();
         bool FueraDeRango(ReglaDto regla)
         {
+            var cantidad = regla.Opciones.Count(o => ids.Contains(o.OpcionId));
+            if (!regla.Aplica(ids)) return cantidad != 0;
             var maximo = regla.MaximosPorTamano?.Where(t => ids.Contains(t.Key)).Select(t => t.Value)
                 .DefaultIfEmpty(regla.Max).Min() ?? regla.Max;
-            var cantidad = regla.Opciones.Count(o => ids.Contains(o.OpcionId));
-            // El cliente del proyecto siempre ofrece el hielo como opcional.
-            var hieloOpcional = Hielo.IsMatch($"{regla.Titulo} {regla.GrupoTitulo}") ||
-                (regla.Opciones.Length > 0 && regla.Opciones.All(o => Hielo.IsMatch(o.Nombre)));
-            return cantidad < (hieloOpcional ? 0 : regla.Min) || cantidad > maximo;
+            return cantidad < Minimo(regla) || cantidad > maximo;
         }
         if (!producto.Disponible || opciones.Any(o => !o.Disponible))
             throw new ConflictoCompra("Producto no disponible con las opciones elegidas en este complejo.");

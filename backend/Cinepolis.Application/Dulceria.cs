@@ -22,9 +22,14 @@ public sealed record OpcionDto(int OpcionId, string Nombre, decimal Extra, decim
 public sealed record ReglaDto(int ReglaId, string Titulo, int Min, int Max, OpcionDto[] Opciones,
     string? GrupoTitulo, string TipoModificador, int? BloquePalomitas = null,
     IReadOnlyDictionary<int, int>? MaximosPorTamano = null, bool SeleccionFija = false,
-    [property: JsonIgnore] int OrdenGrupo = 0, [property: JsonIgnore] bool BebidaConCerveza = false)
+    [property: JsonIgnore] int OrdenGrupo = 0, [property: JsonIgnore] bool BebidaConCerveza = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RepartirPorcion = false,
+    [property: JsonIgnore] decimal? PorcionFija = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int[]? TamanosAplicables = null)
 {
     public bool SaboresPalomitas => BloquePalomitas.HasValue && TipoModificador == "flavor";
+
+    public bool Aplica(IReadOnlySet<int> seleccion) => TamanosAplicables is null || TamanosAplicables.Any(seleccion.Contains);
 }
 /// <summary>Presentación de dulcería y reglas aplicables en su catálogo.</summary>
 public sealed record ProductoDto(int ProductoId, int CategoriaId, string NombreProducto, string Estructura,

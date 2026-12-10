@@ -23,6 +23,39 @@ insert into funcion values(2,2,1,1,true,false,current_date,'23:59:59');
 insert into asiento values(21,2,'vendido','A','B',1,'1');
 insert into catalogo_complejo values(2,2);
 insert into detalle_catalogo values(2,1,65,true);
+insert into complejo(complejo_id,nombre_comercial) values(6,'Acaya QA');
+insert into catalogo_complejo values(20,6);
+insert into producto_dulceria values(90,'ICEE QA',1,'combo',null,null,'18972');
+insert into detalle_catalogo values(20,90,107,true);
+insert into modificador_regla values(910,90,'Selecciona el sabor','flavor',1,1,'ICEE',1);
+insert into modificador_opcion (opcion_id,nombre_opcion,regla_id,api_id_opcion,es_default) values
+    (9101,'Cereza',910,'18976',true),(9102,'Frambuesa Azul',910,'18979',false),(9103,'Mango',910,'18982',false);
+insert into disponibilidad_modificador values(9101,20,true,0),(9102,20,true,0),(9103,20,false,0);
+insert into detalle_catalogo values(2,90,115,true);
+insert into modificador_regla values
+    (911,90,'Elige primera mitad','flavor',1,1,'ICEE',1),
+    (912,90,'Elige segunda mitad','flavor',1,1,'ICEE',1);
+insert into modificador_opcion (opcion_id,nombre_opcion,regla_id,api_id_opcion,es_default) values
+    (9111,'Cereza',911,'18976',true),(9112,'Frambuesa Azul',911,'18979',false),
+    (9121,'Cereza',912,'18976',true),(9122,'Frambuesa Azul',912,'18979',false),(9123,'Mango',912,'18982',false);
+insert into disponibilidad_modificador values
+    (9111,2,false,0),(9112,2,false,0),(9121,2,true,0),(9122,2,true,0),(9123,2,false,0);
+insert into producto_dulceria values
+    (91,'Combo Nachos QA',1,'combo',null,null,'14250'),(92,'Maxicombo Nachos QA',1,'combo',null,null,'15766');
+insert into detalle_catalogo values(1,91,327,true),(1,92,502,true);
+insert into modificador_regla values
+    (940,91,'Tamaño','size',1,1,'Nachos',1),(941,91,'Sabor','flavor',1,1,'Nachos',1),
+    (942,91,'Extras','extra',0,1,'Nachos',1),(943,91,'Sabor','flavor',1,1,'Refresco',2),
+    (944,92,'Tamaño','size',1,1,'Nachos 1',1),(945,92,'Sabor','flavor',1,1,'Nachos 1',1);
+insert into modificador_opcion(opcion_id,nombre_opcion,regla_id,api_id_opcion,es_default) values
+    (9401,'Grandes',940,'14175',true),(9402,'Chicos',940,'14162',false),
+    (9411,'Clásicos',941,'14172',true),(9412,'Doritos',941,'14171',false),
+    (9421,'Extra queso',942,'14160',true),(9422,'Sin extra',942,'20877',false),
+    (9431,'Coca-Cola',943,'17327',true),(9441,'Chicos',944,'14162',true),
+    (9451,'Clásicos',945,'14155',true),(9452,'Doritos',945,'14152',false);
+insert into disponibilidad_modificador values
+    (9401,1,true,15),(9402,1,true,0),(9411,1,true,0),(9412,1,true,20),(9421,1,true,29),
+    (9422,1,true,0),(9431,1,true,0),(9441,1,true,0),(9451,1,true,0),(9452,1,true,18);
 with origen as (
     insert into venta(importe_total,cargo_servicio,forma_pago,tipo_venta,fecha_venta)
     values(100,0,'Tarjeta','Online',localtimestamp) returning venta_id

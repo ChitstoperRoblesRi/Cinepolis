@@ -5,6 +5,52 @@ import ProductCustomizer from './ProductCustomizer'
 
 afterEach(cleanup)
 
+it('cambia los sabores y los recargos de Nachos al cambiar el tamaño', () => {
+  const option = (opcionId: number, nombre: string, extra = 0, esPredeterminada = false) =>
+    ({ opcionId, nombre, extra, esPredeterminada, precioVariante: null })
+  const rule = { min: 1, max: 1, grupoTitulo: 'Nachos', bloquePalomitas: null }
+  const product = toProduct({
+    productoId: 3, categoriaId: 1, catalogoId: 23, nombreProducto: 'Combo Nachos', estructura: 'combo',
+    precio: 327, descripcion: '', imagenUrl: null, reglas: [
+      { ...rule, reglaId: 1, titulo: 'Tamaño', tipoModificador: 'size', opciones: [option(11, 'Grandes', 0, true), option(12, 'Chicos', -15)] },
+      { ...rule, reglaId: 2, titulo: 'Sabor', tipoModificador: 'flavor', tamanosAplicables: [11], opciones: [option(21, 'Clásicos', 0, true), option(22, 'Doritos® Nacho', 20)] },
+      { ...rule, reglaId: 3, titulo: 'Sabor', tipoModificador: 'flavor', tamanosAplicables: [12], opciones: [option(31, 'Clásicos', 0, true), option(32, 'Doritos® Nacho', 18)] },
+      { ...rule, reglaId: 4, titulo: 'Extras', tipoModificador: 'extra', opciones: [option(41, 'Extra queso', 29, true), option(42, 'Sin extra')] }
+    ]
+  }, { categoriaId: 1, nombreCategoria: 'Combos', productos: [], combos: [] })
+  const add = vi.fn()
+  const ui = render(<ProductCustomizer product={product} onClose={vi.fn()} onAdd={add} />)
+  fireEvent.click(ui.getByRole('button', { name: 'Editar Nachos' }))
+  fireEvent.click(ui.getByRole('radio', { name: /Doritos.*\$20/ }))
+  fireEvent.click(ui.getByRole('radio', { name: /Chicos/ }))
+  expect(ui.queryByRole('radio', { name: /Doritos.*\$20/ })).toBeNull()
+  fireEvent.click(ui.getByRole('radio', { name: /Doritos.*\$18/ }))
+  fireEvent.click(ui.getByRole('button', { name: /Guardar/ }))
+  fireEvent.click(ui.getByRole('button', { name: /Agregar 1 combo.*\$359/ }))
+  expect(add).toHaveBeenCalledWith(expect.objectContaining({ choices: [
+    { ruleId: '1', optionIds: ['12'] }, { ruleId: '2', optionIds: [] },
+    { ruleId: '3', optionIds: ['32'] }, { ruleId: '4', optionIds: ['41'] }
+  ] }))
+})
+
+it('permite dos sabores de ICEE disponibles y envía solo sus identificadores', () => {
+  const product = toProduct({
+    productoId: 6722, categoriaId: 1, catalogoId: 20, nombreProducto: 'ICEE®', estructura: 'combo',
+    precio: 107, descripcion: '', imagenUrl: null, reglas: [{
+      reglaId: 29987, titulo: 'Sabor', grupoTitulo: 'ICEE', tipoModificador: 'flavor', bloquePalomitas: null,
+      min: 1, max: 2, repartirPorcion: true, opciones: ['Cereza', 'Frambuesa Azul', 'Mango'].map((nombre, i) =>
+        ({ opcionId: i + 1, nombre, extra: 0, precioVariante: null, esPredeterminada: i === 0, disponible: i !== 2 }))
+    }]
+  }, { categoriaId: 1, nombreCategoria: 'Clásicos', productos: [], combos: [] })
+  const add = vi.fn()
+  const ui = render(<ProductCustomizer product={product} onClose={vi.fn()} onAdd={add} />)
+  expect(ui.getByText(/mitad y mitad/)).toBeTruthy()
+  expect((ui.getByRole('checkbox', { name: /Mango.*Agotado/ }) as HTMLInputElement).disabled).toBe(true)
+  fireEvent.click(ui.getByRole('checkbox', { name: 'Frambuesa Azul' }))
+  fireEvent.click(ui.getByRole('button', { name: /Agregar 1 producto.*\$107/ }))
+  expect(add).toHaveBeenCalledWith(expect.objectContaining({ choices: [{ ruleId: '29987', optionIds: ['1', '2'] }], estimateCents: 10700 }))
+})
+
 it('abre el Combo Clásico con Coca-Cola regular primero y muestra la botella aunque falte su URL', () => {
   const product = toProduct({
     productoId: 2, categoriaId: 1, catalogoId: 20, nombreProducto: 'Combo Clásico', estructura: 'combo',

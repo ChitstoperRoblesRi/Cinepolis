@@ -33,19 +33,24 @@ const PREFERRED = ['mantequilla', 'cocacola', 'hotdogindividual', 'hotdogchico',
  * el mínimo (de feature-mejoras-back). Las reglas opcionales empiezan vacías.
  */
 export function defaultChoices(product: Product): Choices {
-  return Object.fromEntries(product.rules.map(rule => {
-    if (rule.min === 0) return [rule.id, []]
-    const defaults = rule.options.filter(option => option.isDefault && option.available).map(option => option.id).slice(0, rule.max)
-    if (defaults.length >= rule.min) return [rule.id, defaults]
-    const available = rule.options.filter(option => option.available)
-    const included = available.filter(option => option.extraCents <= 0)
-    const key = (name: string) => normalizeText(name).replace(/[^a-z0-9]/g, '')
-    const preferred = PREFERRED.map(name => included.find(option => key(option.name) === name)).find(option => option !== undefined)
-    // Si las opciones sin costo no alcanzan el mínimo, se completa con las más baratas.
-    const extra = available.filter(option => option.extraCents > 0).sort((a, b) => a.extraCents - b.extraCents)
-    const ordered = [...(preferred ? [preferred] : []), ...included.filter(option => option !== preferred), ...extra]
-    return [rule.id, ordered.slice(0, Math.min(rule.min, rule.max)).map(option => option.id)]
-  }))
+  return fitChoices(product, Object.fromEntries(product.rules.map(rule => [rule.id, defaultFor(rule)])))
+}
+
+function defaultFor(rule: ModifierRule): string[] {
+  if (rule.min === 0) return []
+  const defaults = rule.options.filter(option => option.isDefault && option.available).map(option => option.id).slice(0, rule.max)
+  if (defaults.length >= rule.min) return defaults
+  const available = rule.options.filter(option => option.available)
+  const included = available.filter(option => option.extraCents <= 0)
+  const key = (name: string) => normalizeText(name).replace(/[^a-z0-9]/g, '')
+  const preferred = PREFERRED.map(name => included.find(option => key(option.name) === name)).find(option => option !== undefined)
+  const extra = available.filter(option => option.extraCents > 0).sort((a, b) => a.extraCents - b.extraCents)
+  const ordered = [...(preferred ? [preferred] : []), ...included.filter(option => option !== preferred), ...extra]
+  return ordered.slice(0, Math.min(rule.min, rule.max)).map(option => option.id)
+}
+
+export function ruleApplies(rule: ModifierRule, choices: Choices): boolean {
+  return !rule.appliesToSizes || Object.values(choices).some(ids => ids.some(id => rule.appliesToSizes?.includes(id)))
 }
 
 /** Máximo vigente de una regla: el menor entre su máximo y el que impone lo elegido en otras reglas. */
@@ -62,7 +67,8 @@ export function fitChoices(product: Product, choices: Choices): Choices {
   const current = Object.fromEntries(product.rules.map(rule => [rule.id, rule.fixedSelection
     ? rule.options.filter(option => option.available && option.isDefault).map(option => option.id)
     : (choices[rule.id] ?? []).filter(id => rule.options.some(option => option.id === id && option.available))]))
-  return Object.fromEntries(product.rules.map(rule => [rule.id, current[rule.id]!.slice(0, maxFor(product, rule, current))]))
+  return Object.fromEntries(product.rules.map(rule => [rule.id,
+    ruleApplies(rule, current) ? current[rule.id]!.slice(0, maxFor(product, rule, current)) : []]))
 }
 
 /** Cambiar de canasta restablece exclusivamente los sabores vinculados a ese tamaño por la API. */
@@ -70,6 +76,7 @@ export function changeChoices(product: Product, choices: Choices, rule: Modifier
   const next = { ...choices, [rule.id]: ids }
   if (rule.kind === 'size' && ids.length === 1 && choices[rule.id]?.[0] !== ids[0]) {
     for (const flavor of product.rules) {
+      if (ruleApplies(flavor, next) && !ruleApplies(flavor, choices)) next[flavor.id] = defaultFor(flavor)
       if (flavor.kind !== 'flavor' || flavor.maxByOption?.[ids[0]!] === undefined) continue
       const butter = flavor.options.find(o => o.available && normalizeText(o.name).trim() === 'mantequilla')
       next[flavor.id] = butter ? [butter.id] : []
@@ -86,7 +93,8 @@ export function ruleProblem(rule: ModifierRule, picked: string[], max = rule.max
 }
 
 export function isComplete(product: Product, choices: Choices): boolean {
-  return product.available && product.rules.every(rule => !ruleProblem(rule, choices[rule.id] ?? [], maxFor(product, rule, choices)))
+  return product.available && product.rules.every(rule => !ruleApplies(rule, choices) ||
+    !ruleProblem(rule, choices[rule.id] ?? [], maxFor(product, rule, choices)))
 }
 
 /** Estimación para mostrar. Al repartir sabores no hay cargo extra, igual que en el servidor. */

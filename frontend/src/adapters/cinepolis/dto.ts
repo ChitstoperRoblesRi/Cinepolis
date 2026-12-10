@@ -164,7 +164,7 @@ export interface DetallePeliculaDto {
 }
 
 export interface Opcion { opcionId: number; nombre: string; extra: number; precioVariante: number | null; imagenUrl?: string | null; disponible?: boolean; esPredeterminada?: boolean; extrasPorOpcion?: Record<string, number> | null }
-export interface Regla { reglaId: number; titulo: string; grupoTitulo: string | null; tipoModificador: string; bloquePalomitas: number | null; saboresPalomitas?: boolean; maximosPorTamano?: Record<number, number> | null; min: number; max: number; opciones: Opcion[]; seleccionFija?: boolean }
+export interface Regla { reglaId: number; titulo: string; grupoTitulo: string | null; tipoModificador: string; bloquePalomitas: number | null; saboresPalomitas?: boolean; maximosPorTamano?: Record<number, number> | null; min: number; max: number; opciones: Opcion[]; seleccionFija?: boolean; repartirPorcion?: boolean; tamanosAplicables?: number[] }
 export interface ProductoDto {
   disponible?: boolean
   catalogoId: number | null

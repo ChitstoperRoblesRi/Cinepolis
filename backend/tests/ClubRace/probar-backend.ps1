@@ -46,6 +46,16 @@ function Run-Http([string]$suite) {
         if ($suite -eq 'club') {
             psql -X -q @pg -d $db -v ON_ERROR_STOP=1 -f "$PSScriptRoot/verificar-club.sql"
             Check 'persistencia Club'
+        } elseif ($suite -eq 'purchases') {
+            $porciones = psql -X -A -t @pg -d $db -v ON_ERROR_STOP=1 -c @'
+                SELECT string_agg(p.opcion_id::text || '=' || p.porcentaje::text, ',' ORDER BY p.opcion_id)
+                FROM public.personalizacion_venta p
+                JOIN public.detalle_venta_producto d ON d.detalle_producto_id = p.detalle_venta_producto_id
+                WHERE d.producto_id = 90;
+'@
+            Check 'porciones de ICEE'
+            if ($porciones -ne '9101=50.00,9102=50.00') { throw 'El checkout no conservó las dos mitades del ICEE.' }
+            Write-Output 'PASS persistencia ICEE Acaya: cada sabor conserva el 50%'
         }
     } catch {
         Get-Content -LiteralPath "$work/$suite.out", "$work/$suite.err" -Tail 35

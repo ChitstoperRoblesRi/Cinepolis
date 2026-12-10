@@ -17,7 +17,7 @@ create table venta(venta_id serial primary key,importe_total numeric,cargo_servi
 create table detalle_venta_promocion(venta_id int references venta,promocion_id int references promocion,cantidad int,unique(venta_id,promocion_id));
 create table detalle_venta_boleto(detalle_venta_boleto_id serial primary key,venta_id int,asiento_id int,tipo_boleto_id int,precio_unitario numeric);
 create table detalle_venta_producto(detalle_producto_id serial,producto_id int,cantidad int,precio_unitario numeric,venta_id int);
-create table personalizacion_venta(detalle_venta_producto_id int,opcion_id int,cantidad int);
+create table personalizacion_venta(detalle_venta_producto_id int,opcion_id int,cantidad int,porcentaje numeric(5,2));
 create table modificador_opcion(opcion_id int,nombre_opcion text);
 create table producto_dulceria(producto_id int,nombre_producto text);
 create table detalle_puntos(venta_id int,socio_id int,cantidad_puntos numeric,tipo_movimiento text);

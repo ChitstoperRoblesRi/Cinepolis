@@ -10,7 +10,7 @@ import BaseDialog from '@/shared/ui/BaseDialog'
 import QuantityStepper from '@/shared/ui/QuantityStepper'
 import { formatMoney } from '@/shared/lib/money'
 import type { ModifierOption, ModifierRule, Product } from '@/domain/models'
-import { changeChoices, defaultChoices, describe, estimateCents, fitChoices, inCategories, isComboProduct, isComplete, maxFor, ruleProblem, toSelection, type Choices } from './selection'
+import { changeChoices, defaultChoices, describe, estimateCents, fitChoices, inCategories, isComboProduct, isComplete, maxFor, ruleApplies, ruleProblem, toSelection, type Choices } from './selection'
 import type { CartLine } from '@/app/stores/cart'
 import { comboParts, describePart, splitRuleTitle, type ComboPart } from './comboParts'
 import { cx } from '@/shared/lib/cx'
@@ -73,7 +73,7 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
   /** Con varias opciones permitidas, al llegar al máximo las demás se bloquean. */
   const full = (rule: ModifierRule) => rule.max > 1 && picked(rule.id).length >= limit(rule)
   const blocked = (rule: ModifierRule, option: ModifierOption) => !option.available || (full(rule) && !picked(rule.id).includes(option.id))
-  const incomplete = (part: ComboPart) => part.rules.some(rule => ruleProblem(rule, picked(rule.id), limit(rule)))
+  const incomplete = (part: ComboPart) => part.rules.some(rule => ruleApplies(rule, choices) && ruleProblem(rule, picked(rule.id), limit(rule)))
 
   function toggle(rule: ModifierRule, optionId: string) {
     const current = choices[rule.id] ?? []
@@ -166,7 +166,7 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
   }
 
   function renderRule(rule: ModifierRule, legend = rule.title) {
-    if (!product) return null
+    if (!product || !ruleApplies(rule, choices)) return null
     const fixed = rule.fixedSelection ? rule.options[0] : undefined
     if (fixed) {
       return (
@@ -202,7 +202,8 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
           <small>{rule.min > 0 ? 'Obligatorio' : 'Opcional'}{rule.max > 1 ? ` · hasta ${limit(rule)}` : ''}</small>
         </legend>
         {rule.max === 1 && rule.min === 0 && <p className={styles.hint}>Puedes dejarlo sin elegir: toca otra vez la opción para quitarla.</p>}
-        {rule.allowSplit && <p className={styles.hint}>Si eliges dos, te servimos mitad y mitad.</p>}
+        {(rule.allowSplit || rule.portionSplit) && limit(rule) > 1 &&
+          <p className={styles.hint}>Si eliges dos sabores, se sirve mitad y mitad.</p>}
         {/* Con íconos, cada opción es una tarjeta vertical (ícono arriba), como las tarjetas de películas. */}
         <div className={cx(styles.options, cards && styles.cards)}>
           {options.map(option => {
@@ -341,7 +342,7 @@ export default function ProductCustomizer({ product, initial = null, onClose, on
                     {parts.map((part, index) => {
                       const missing = touched && !part.fixed && incomplete(part)
                       return (
-                        <li key={part.name} className={cx(styles.part, missing && styles.partMissing)}>
+                        <li key={part.key} className={cx(styles.part, missing && styles.partMissing)}>
                           <div className={styles.partText}>
                             <strong>{part.name}</strong>
                             <span>{describePart(part, choices) || 'Sin elegir'}</span>

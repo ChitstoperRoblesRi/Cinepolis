@@ -23,7 +23,10 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Calculadora
                 FROM public.detalle_catalogo d JOIN public.catalogo_complejo cc USING (catalogo_id)
                 WHERE cc.complejo_id = @ComplejoId
                   AND (@CatalogoId::int IS NULL OR d.catalogo_id = @CatalogoId)
-                  AND (@Ids::int[] IS NULL OR d.producto_id = ANY(@Ids))
+                  AND (@Ids::int[] IS NULL OR d.producto_id = ANY(@Ids) OR EXISTS (
+                      SELECT 1 FROM public.producto_dulceria plantilla
+                      WHERE plantilla.producto_id = d.producto_id AND plantilla.api_id = ANY(@Plantillas)
+                  ))
                 ORDER BY d.producto_id, d.disponibilidad DESC, d.catalogo_id
             )
             SELECT p.producto_id, p.categoria_id, p.nombre_producto, p.estructura, p.api_id AS codigo_producto, p.descripcion, p.imagen_url,
@@ -48,18 +51,22 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Calculadora
                   AND (o.opcion_id IS NULL OR m.opcion_id IS NOT NULL)
             ) r ON true
             WHERE (@ComplejoId::int IS NULL OR s.catalogo_id IS NOT NULL)
-              AND (@Ids::int[] IS NULL OR p.producto_id = ANY(@Ids))
+              AND (@Ids::int[] IS NULL OR p.producto_id = ANY(@Ids) OR p.api_id = ANY(@Plantillas))
             ORDER BY p.categoria_id, p.producto_id, r.grupo_orden, r.regla_id, r.precio_extra DESC, r.opcion_id
             """;
         var filas = await db.QueryAsync<Fila>(new CommandDefinition(sql,
-            new { complejoId, ids, catalogoId }, tx, cancellationToken: token));
+            new { complejoId, ids, catalogoId, Plantillas = new[] { ComposicionNachosDulceria.CodigoNachos, ComposicionNachosDulceria.CodigoMaxicomboNachos } },
+            tx, cancellationToken: token));
 
-        return filas.GroupBy(f => f.ProductoId)
-            .Where(g => complejoId is not int cine || web?.Permite(cine, g.Key) != false)
-            .Select(ConstruirProducto).ToArray();
+        var productos = filas.GroupBy(f => f.ProductoId).Select(ConstruirProducto).ToArray();
+        var nachos = new ComposicionNachosDulceria(productos.Where(p => p.CodigoCatalogo is
+            ComposicionNachosDulceria.CodigoNachos or ComposicionNachosDulceria.CodigoMaxicomboNachos));
+        return productos.Where(p => (ids is null || ids.Contains(p.ProductoId)) &&
+                (complejoId is not int cine || web?.Permite(cine, p.ProductoId) != false))
+            .Select(p => calculadora.Proyectar(p, nachos)).ToArray();
     }
 
-    private ProductoDto ConstruirProducto(IGrouping<int, Fila> filas)
+    private static ProductoDto ConstruirProducto(IGrouping<int, Fila> filas)
     {
         var primera = filas.First();
         var reglas = filas.Where(f => f.ReglaId.HasValue).GroupBy(f => f.ReglaId!.Value).Select(grupo =>
@@ -73,9 +80,9 @@ public sealed class DulceriaRepository(IDbConnectionFactory factory, Calculadora
                 opciones, regla.GrupoTitulo, regla.TipoModificador!, OrdenGrupo: regla.GrupoOrden ?? 0);
         }).ToArray();
 
-        return calculadora.Proyectar(new ProductoDto(primera.ProductoId, primera.CategoriaId, primera.NombreProducto,
+        return new ProductoDto(primera.ProductoId, primera.CategoriaId, primera.NombreProducto,
             primera.Estructura, primera.Descripcion, primera.ImagenUrl, primera.CatalogoId, primera.Precio,
-            reglas, primera.ProductoDisponible, primera.CodigoProducto));
+            reglas, primera.ProductoDisponible, primera.CodigoProducto);
     }
 
     /// <inheritdoc/>

@@ -7,6 +7,7 @@ import type { ModifierRule, Product } from '@/domain/models'
 import type { Choices } from './selection'
 
 export interface ComboPart {
+  key: string
   /** Nombre del producto dentro del combo («Palomitas 1», «Refresco 2»). */
   name: string
   rules: ModifierRule[]
@@ -21,18 +22,19 @@ export function splitRuleTitle(title: string, fallback: string): { part: string;
 }
 
 export function comboParts(product: Product): ComboPart[] {
-  const parts: ComboPart[] = []
+  const parts = new Map<string, ComboPart>()
   for (const rule of product.rules) {
     const { part } = splitRuleTitle(rule.title, product.name)
-    let entry = parts.find(item => item.name === part)
+    const key = rule.groupKey ?? part
+    let entry = parts.get(key)
     if (!entry) {
-      entry = { name: part, rules: [], fixed: true }
-      parts.push(entry)
+      entry = { key, name: part, rules: [], fixed: true }
+      parts.set(key, entry)
     }
     entry.rules.push(rule)
     if (rule.options.length > 1 || rule.options.some(option => !option.available)) entry.fixed = false
   }
-  return parts
+  return [...parts.values()]
 }
 
 /** Lo elegido en un producto del combo, para la lista («Grande · Coca-Cola · Hielo normal»). */

@@ -5,6 +5,7 @@ namespace Cinepolis.Application;
 internal static class PresentacionCatalogoDulceria
 {
     private const string PalomitasJumbo = "18446";
+    private const string PalomitasGrandes = "16512";
     private const string PalomitasParaLlevar = "16514";
     private const string RefrescoJumbo = "14089";
     private const string RefrescoComboJumbo = "21491";
@@ -18,16 +19,20 @@ internal static class PresentacionCatalogoDulceria
     {
         ("size", PalomitasJumbo or RefrescoJumbo or RefrescoComboJumbo) => "Jumbo",
         ("size", PalomitasParaLlevar) => "Para llevar",
+        ("size", "14087") when regla.SeleccionFija => "Mediano",
+        ("flavor", "14120" or "17329") => "Coca-Cola® Sin Azúcar",
+        ("flavor", "14212") when regla.GrupoTitulo?.Contains("personalizado", StringComparison.OrdinalIgnoreCase) == true => "Chico",
         ("size", NachosGrandes) => "Grandes",
         ("size", "25840" or "25851") => "Chico",
         ("size", "25841" or "25852") => "Jumbo",
         ("size" or "flavor", AguaCielUnLitro) => "Agua Ciel® 1 lt",
+        ("flavor", AguaUnLitroDos or AguaUnLitroDosVip) when ComposicionComboDulceria.EsPaquete(producto) => "Agua Ciel® 1.2 L",
         ("flavor", AguaCielUnLitroVip) when ComposicionComboDulceria.EsPaquete(producto) => "Agua Ciel® 1 lt",
         ("size" or "flavor", "1783") => "Classic",
         ("size", "15973") when producto.CodigoCatalogo == "16454" => "M&M®",
         ("size" or "flavor", "21213") => "M&M's®",
         ("size" or "flavor", "8138") => "Oreo®",
-        ("size", "18972") when producto.CodigoCatalogo == "17504" => "Grande",
+        ("size", "18972") when producto.CodigoCatalogo is "17504" or "18972" or "23284" => "Grande",
         ("size", "22262" or "26160" or "26169" or "26442") when regla.SeleccionFija => "Jumbo",
         _ => opcion.Nombre
     };
@@ -54,12 +59,12 @@ internal static class PresentacionCatalogoDulceria
 
     public static ILookup<string?, ReglaDto> TamanosPalomitas(IEnumerable<ReglaDto> reglas) =>
         reglas.Where(r => r.TipoModificador == "size" && !string.IsNullOrWhiteSpace(r.GrupoTitulo) &&
-            r.Opciones.Any(o => o.CodigoCatalogo is PalomitasJumbo or PalomitasParaLlevar))
+            r.Opciones.Any(o => o.CodigoCatalogo is PalomitasJumbo or PalomitasParaLlevar or PalomitasGrandes))
             .ToLookup(r => r.GrupoTitulo, StringComparer.OrdinalIgnoreCase);
 
     public static ReglaDto VincularSabores(ReglaDto sabor, ReglaDto tamano)
     {
-        var limites = tamano.Opciones.Where(o => o.CodigoCatalogo is PalomitasJumbo or PalomitasParaLlevar)
+        var limites = tamano.Opciones.Where(o => o.CodigoCatalogo is PalomitasJumbo or PalomitasParaLlevar or PalomitasGrandes)
             .ToDictionary(o => o.OpcionId, o => o.CodigoCatalogo == PalomitasParaLlevar ? 4 : 2);
         return sabor with
         {

@@ -284,9 +284,11 @@ internal sealed partial class TransaccionOrden(DbConnection db, DbTransaction tx
                 """, new { ventaId, p.ProductoId, p.Cantidad, p.Precio }));
             if (p.Opciones.Length > 0)
                 await db.ExecuteAsync(Cmd("""
-                    INSERT INTO public.personalizacion_venta (detalle_venta_producto_id, opcion_id, cantidad)
-                    SELECT @DetalleId, opcion, @Cantidad FROM unnest(@Opciones) AS opcion
-                    """, new { detalleId, p.Opciones, p.Cantidad }));
+                    INSERT INTO public.personalizacion_venta (detalle_venta_producto_id, opcion_id, cantidad, porcentaje)
+                    SELECT @DetalleId, opcion, @Cantidad, porcentaje
+                    FROM unnest(@Opciones, @Porcentajes) AS configuracion(opcion, porcentaje)
+                    """, new { detalleId, p.Opciones, p.Cantidad,
+                        Porcentajes = p.Opciones.Select(id => p.Porciones.TryGetValue(id, out var porcentaje) ? porcentaje : (decimal?)null).ToArray() }));
         }
         await db.ExecuteAsync(Cmd("UPDATE public.asiento SET estado = @Vendido WHERE asiento_id = ANY(@Ids)",
             new { ids, Vendido = "vendido" }));

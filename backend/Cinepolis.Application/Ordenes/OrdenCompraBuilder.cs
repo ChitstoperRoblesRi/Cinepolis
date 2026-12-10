@@ -15,6 +15,7 @@ public sealed record Tarifa(int AsientoId, int TipoBoletoId, decimal Precio, dec
 public sealed record Articulo(int ProductoId, int Cantidad, decimal Precio, int[] Opciones)
 {
     public int[] OpcionesCotizadas { get; init; } = Opciones;
+    public IReadOnlyDictionary<int, decimal> Porciones { get; init; } = new Dictionary<int, decimal>();
 }
 /// <summary>Importes confirmados y folio que se persistirán juntos.</summary>
 public sealed record OrdenCotizada(decimal Cargo, decimal Subtotal, decimal Total, string Folio,
@@ -108,7 +109,22 @@ public sealed class OrdenCompraBuilder(ICotizadorDulceria calculadora, IGenerado
         var precio = calculadora.Calcular(p, opciones);
         if (precio is < 0m or > 999999.99m) throw new ConflictoCompra("Importe de artículo fuera de rango.");
         return new Articulo(p.ProductoId, linea.Cantidad, precio, opciones.Where(o => o.OpcionId > 0).Select(o => o.OpcionId).ToArray())
-            { OpcionesCotizadas = opciones.Select(o => o.OpcionId).ToArray() };
+        {
+            OpcionesCotizadas = opciones.Select(o => o.OpcionId).ToArray(),
+            Porciones = CalcularPorciones(p.Reglas, ids)
+        };
+    }
+
+    private static Dictionary<int, decimal> CalcularPorciones(IEnumerable<ReglaDto> reglas, int[] ids)
+    {
+        var porciones = new Dictionary<int, decimal>();
+        foreach (var regla in reglas.Where(r => r.RepartirPorcion || r.PorcionFija.HasValue))
+        {
+            var seleccion = ids.Where(id => regla.Opciones.Any(o => o.OpcionId == id)).ToArray();
+            for (var i = 0; i < seleccion.Length; i++)
+                porciones.Add(seleccion[i], regla.PorcionFija ?? (seleccion.Length == 3 ? (i == 0 ? 50m : 25m) : 100m / seleccion.Length));
+        }
+        return porciones;
     }
 
     /// <summary>Contrasta el total con el autorizado antes de asignar el folio digital.</summary>

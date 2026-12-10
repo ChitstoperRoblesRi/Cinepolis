@@ -469,22 +469,26 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
     basePriceCents: base,
     imageUrl: imageUrl(dto.imagenUrl),
     available: dto.disponible !== false && dto.catalogoId != null && dto.precio != null &&
-      rules.every(rule => rule.opciones.filter(option => option.disponible !== false).length >= rule.min),
+      rules.every(rule => rule.tamanosAplicables || isIceRule(rule) || rule.opciones.filter(option => option.disponible !== false).length >= rule.min),
     requiresTicketCode: false,
     rules: rules.map(rule => ({
       id: String(rule.reglaId),
       title: modifierTitle(rule, dto.nombreProducto),
+      ...(rule.grupoTitulo ? { groupKey: rule.grupoTitulo } : {}),
+      ...(rule.tamanosAplicables ? { appliesToSizes: rule.tamanosAplicables.map(String) } : {}),
       kind: RULE_KINDS[rule.tipoModificador] ?? 'choice',
       // El hielo nunca es obligatorio, aunque el catálogo lo marque con mínimo (de feature-mejoras-back).
       min: isIceRule(rule) ? 0 : rule.min,
       max: rule.max,
       allowSplit: false,
+      ...(rule.repartirPorcion ? { portionSplit: true } : {}),
       // `NormalizadorLimitesSaboresHandler`: el máximo de sabores depende del tamaño elegido.
       ...(rule.maximosPorTamano ? { maxByOption: Object.fromEntries(Object.entries(rule.maximosPorTamano)) } : {}),
       chargeHighest: popcornFlavors(rule),
       fixedSelection: rule.seleccionFija === true,
       options: rule.opciones.map(option => {
-        const includedJumbo = rule.seleccionFija && rule.tipoModificador === 'size' && normalizeText(option.nombre.trim()) === 'jumbo'
+        const includedSize = rule.seleccionFija && rule.tipoModificador === 'size' ? normalizeText(option.nombre.trim()) : ''
+        const includedJumbo = includedSize === 'jumbo'
         const catalogImage = option.imagenUrl || null
         return {
           id: String(option.opcionId),
@@ -497,7 +501,8 @@ export function toProduct(dto: D.ProductoDto, category: D.CategoriaDulceriaDto):
           available: option.disponible !== false,
           imageUrl: includedJumbo && (!catalogImage || /\/generic\.png$/i.test(catalogImage))
             ? 'https://foods-static-content.cinepolis.com/redesign/MX/ingredients/refresco_jumbo_icon.png' : catalogImage,
-          ...(includedJumbo ? { capacityLabel: '1.2 L' } : {})
+          ...(includedJumbo ? { capacityLabel: '1.2 L' } : includedSize === 'mediano' && /591\s*ml/i.test(dto.descripcion ?? '')
+            ? { capacityLabel: '591 ml' } : {})
         }
       })
     }))

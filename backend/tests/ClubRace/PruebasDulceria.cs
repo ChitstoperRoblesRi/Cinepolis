@@ -57,6 +57,100 @@ internal static class PruebasDulceria
         Rechazar(cuates, 22, 23, 24, 25, 28);
         Rechazar(cuates, 21, 23, 30);
 
+        var catalogoClasico = new ProductoDto(6673, 4, "Combo Clásico", "combo",
+            "1 palomitas para llevar (285 gr), 1 refresco jumbo (1.2 ltr) y 1 hot dog.", null, 20, 278m,
+            [
+                new(29756, "Tamaño", 1, 1,
+                    [new(134293, "Para Llevar", 0m, null, Disponible: false, CodigoCatalogo: "16514")],
+                    "Selecciona el sabor de tus palomitas", "size", OrdenGrupo: 1),
+                new(29758, "Tamaño", 1, 1,
+                    [new(134303, "Refresco", 0m, null, Disponible: false, CodigoCatalogo: "14089")],
+                    "Selecciona el sabor de tu refresco", "size", OrdenGrupo: 1),
+                new(29761, "Selecciona la presentación", 1, 1,
+                    [new(134317, "Hot Dog", 0m, null, Disponible: false, CodigoCatalogo: "25839")],
+                    "Selecciona el tamaño de tu hot dog", "size", OrdenGrupo: 1),
+                new(29762, "Elige el tamaño", 1, 1,
+                    [new(134318, "Chico", 0m, null, Disponible: false, CodigoCatalogo: "25840")],
+                    "Selecciona el tamaño de tu hot dog", "ingredient", OrdenGrupo: 1),
+                new(52149, "Tamaño", 1, 1,
+                    [new(235516, "Para Llevar", 0m, null, EsPredeterminada: true, CodigoCatalogo: "16514")],
+                    "Selecciona tu Palomitas para llevar", "size", OrdenGrupo: 1),
+                new(52150, "Sabor", 1, 4,
+                    [new(235517, "Mantequilla", 0m, null, EsPredeterminada: true, CodigoCatalogo: "16560")],
+                    "Selecciona tu Palomitas para llevar", "flavor", OrdenGrupo: 1),
+                new(52151, "Tamaño", 1, 1,
+                    [new(235524, "Selección bebidas cb ref jumbo", 0m, null, EsPredeterminada: true, CodigoCatalogo: "21491")],
+                    "Selecciona tu Selección bebidas cb ref jumbo", "size", OrdenGrupo: 1),
+                new(52152, "Sabor", 1, 1, [new(235525, "Coca-Cola®", 0m, null, EsPredeterminada: true),
+                    new(235533, "Agua Embotellada", 40m, null, CodigoCatalogo: "275")],
+                    "Selecciona tu Selección bebidas cb ref jumbo", "flavor", OrdenGrupo: 1),
+                new(52153, "Sabor", 0, 1, [new(235540, "Hielo Regular", 0m, null)],
+                    "Selecciona tu Selección bebidas cb ref jumbo", "ingredient", OrdenGrupo: 1),
+                new(52154, "Tamaño", 1, 1,
+                    [new(235543, "Hot Dog Individual", 0m, null, EsPredeterminada: true, CodigoCatalogo: "29223")],
+                    "Selecciona tu Hot dog individual", "size", OrdenGrupo: 1),
+                new(52155, "Sabor", 1, 1,
+                    [new(235544, "Chico", 0m, null, Disponible: false, EsPredeterminada: true, CodigoCatalogo: "25840"),
+                    new(235545, "Jumbo", 12m, null, CodigoCatalogo: "25841"),
+                    new(235546, "Hot Dog Tradicional", 0m, null, "salchicha_icon.png", EsPredeterminada: true, CodigoCatalogo: "29228"),
+                    new(235548, "Hot Dog Doritos", 15m, null, Disponible: false, CodigoCatalogo: "29225")],
+                    "Selecciona tu Hot dog individual", "flavor", OrdenGrupo: 1)
+            ], CodigoCatalogo: "15746");
+        var clasico = cotizador.Proyectar(catalogoClasico);
+        var clasicoConDuplicadosActivos = cotizador.Proyectar(catalogoClasico with
+        {
+            Reglas = catalogoClasico.Reglas.Select(r => r.ReglaId < 52149
+                ? r with { Opciones = r.Opciones.Select(o => o with { Disponible = true }).ToArray() } : r).ToArray()
+        });
+        if (!clasico.Disponible || clasico.Reglas.Select(r => r.GrupoTitulo).Distinct().Count() != 3 ||
+            clasico.Reglas.Any(r => r.Opciones.Count(o => o.Disponible) < r.Min) ||
+            !clasico.Reglas.Select(r => r.ReglaId).SequenceEqual(clasicoConDuplicadosActivos.Reglas.Select(r => r.ReglaId)))
+            throw new Exception("El Combo Clásico de Acaya debe conservar tres componentes que se puedan completar.");
+        var tamanosClasico = clasico.Reglas.Single(r => r.ReglaId == -52155).Opciones;
+        var saboresClasico = clasico.Reglas.Single(r => r.ReglaId == 52155).Opciones;
+        if (tamanosClasico.Length != 2 || tamanosClasico.Single(o => o.Disponible).Nombre != "Jumbo" ||
+            saboresClasico.Single(o => o.EsPredeterminada).ImagenUrl != "salchicha_icon.png" ||
+            saboresClasico.Any(o => o.CodigoCatalogo is "25840" or "25841"))
+            throw new Exception("El hot dog del Combo Clásico debe separar tamaño y sabor y conservar la foto del tradicional.");
+        Esperar(278m, clasico.Precio!.Value);
+        Esperar(290m, Precio(clasico, 235516, 235517, 235525, 235543, 235545, 235546));
+        Esperar(290m, Precio(clasico, 235516, 235517, 235533, 235543, 235545, 235546));
+        Rechazar(clasico, 235516, 235517, 235525, 235543, 235544, 235546);
+
+        var iceeAcaya = cotizador.Proyectar(new ProductoDto(6722, 4, "ICEE®", "combo", null, null, 20, 107m,
+            [new(29986, "Tamaño", 1, 1, [new(101, "ICEE®", 0, null, EsPredeterminada: true, CodigoCatalogo: "18972")], "ICEE", "size"),
+                new(29987, "Sabor", 1, 1, [new(102, "Cereza", 0, null, EsPredeterminada: true, CodigoCatalogo: "18976"),
+                    new(103, "Frambuesa Azul", 0, null, CodigoCatalogo: "18979"),
+                    new(104, "Mango", 0, null, Disponible: false, CodigoCatalogo: "18982")], "ICEE", "flavor")],
+            CodigoCatalogo: "18972"));
+        var cotizacionIcee = new OrdenCompraBuilder(cotizador, null!, validador)
+            .CotizarLinea(new ProductoCompra(6722, 1, 20, [101, 103, 102]), iceeAcaya);
+        Esperar(107m, cotizacionIcee.Precio);
+        Esperar(50m, cotizacionIcee.Porciones[102]);
+        Esperar(50m, cotizacionIcee.Porciones[103]);
+        Rechazar(iceeAcaya, 101, 102, 104);
+
+        var chicosLocales = new ProductoDto(1, 4, "Maxicombo Nachos", "combo", null, null, 23, 502m,
+            [new(930, "Tamaño", 1, 1, [new(9301, "Chicos", 0m, null, CodigoCatalogo: "14162")], "Nachos 1", "size"),
+             new(931, "Sabor", 1, 1, [new(9311, "Clásicos", 0m, null, EsPredeterminada: true, CodigoCatalogo: "14155"),
+                 new(9312, "Doritos® Nacho", 18m, null, CodigoCatalogo: "14152")], "Nachos 1", "flavor")], CodigoCatalogo: "15766");
+        var extrasLocales = new ProductoDto(2, 4, "Nachos", "combo", null, null, 23, 99m,
+            [new(932, "Extras", 1, 1, [new(9321, "Extra queso", 29m, null, CodigoCatalogo: "14160"),
+                new(9322, "Sin extra", 0m, null, CodigoCatalogo: "20877")], "Nachos", "extra")], CodigoCatalogo: "14175");
+        var vipNachos = cotizador.Proyectar(new ProductoDto(3, 4, "Combo Nachos", "combo", null, null, 23, 327m,
+            [new(933, "Tamaño", 1, 1, [new(9331, "Grandes", 15m, null, EsPredeterminada: true, CodigoCatalogo: "14175"),
+                new(9332, "Chicos", 0m, null, CodigoCatalogo: "14162")], "Nachos", "size"),
+             new(934, "Sabor", 1, 1, [new(9341, "Clásicos", 0m, null, EsPredeterminada: true, CodigoCatalogo: "14172"),
+                new(9342, "Doritos® Nacho", 20m, null, CodigoCatalogo: "14171")], "Nachos", "flavor"),
+             new(935, "Extras", 0, 1, [new(9351, "Extra queso", 29m, null, CodigoCatalogo: "14160")], "Nachos", "extra"),
+             new(936, "Sabor", 1, 1, [new(9361, "Coca-Cola", 0m, null)], "Refresco", "flavor")], CodigoCatalogo: "14250"),
+            new ComposicionNachosDulceria([chicosLocales, extrasLocales]));
+        Esperar(376m, Precio(vipNachos, 9331, 9342, 9351, 9361));
+        Esperar(359m, Precio(vipNachos, 9332, 9312, 9351, 9361));
+        Esperar(330m, Precio(vipNachos, 9332, 9312, 9322, 9361));
+        Rechazar(vipNachos, 9332, 9342, 9351, 9361);
+        Rechazar(vipNachos, 9331, 9312, 9351, 9361);
+
         var aguaIndividual = cotizador.Proyectar(new ProductoDto(21, 4, "Agua Embotellada", "simple", null, null, 6, 40m,
             [new(23, "Tamaño", 1, 1, [new(31, "Agua Embotellada", 3m, null, EsPredeterminada: true, CodigoCatalogo: "275"),
                 new(32, "600 ml", 0m, null)], "Agua", "size")]));

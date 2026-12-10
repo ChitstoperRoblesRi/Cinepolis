@@ -6,6 +6,7 @@ namespace Cinepolis.Application;
 /// <summary>Reconstruye las unidades del combo con las reglas vigentes de su catálogo.</summary>
 internal static class ComposicionComboDulceria
 {
+    internal const string CodigoComboClasico = "15746";
     private static readonly Regex Refresco = new(@"\b(?:refrescos?|ref\s+jumbo)\b", RegexOptions.IgnoreCase);
     private static readonly Regex NumeroDeUnidad = new(@"\s+(\d+)(?:\s+\d+)*$");
     private static readonly Regex MarcaIcee = new(@"\b(?:icee|ice\s+gd)\b", RegexOptions.IgnoreCase);
@@ -13,11 +14,13 @@ internal static class ComposicionComboDulceria
     private static readonly Regex BebidaAMedida = new(@"\bbebidas?\s+a\s+elegir\b", RegexOptions.IgnoreCase);
     private static readonly StringComparer Nombres = StringComparer.OrdinalIgnoreCase;
 
-    private enum Familia { Otra, Refresco, RefrescoOCerveza, Palomitas }
+    private enum Familia { Otra, Refresco, RefrescoOCerveza, Palomitas, HotDog, Dulce, Nachos, Crepa, Churros }
 
     private sealed record Componente(string Titulo, int Orden, Familia Familia, int? Unidad, ReglaDto[] Reglas)
     {
         public bool Activo => Reglas.Any(r => r.Opciones.Any(o => o.Disponible));
+        public IEnumerable<string> Presentaciones => Reglas.Where(r => r.TipoModificador == "size")
+            .SelectMany(r => r.Opciones).Select(o => o.CodigoCatalogo).OfType<string>();
     }
 
     public static bool EsPaquete(ProductoDto producto) =>
@@ -31,6 +34,14 @@ internal static class ComposicionComboDulceria
         var grupos = producto.Reglas.GroupBy(r => (Titulo: r.GrupoTitulo?.Trim() ?? "", r.OrdenGrupo))
             .Select(g => new Componente(g.Key.Titulo, g.Key.OrdenGrupo, IdentificarFamilia(g.Key.Titulo, g, producto),
                 Unidad(g.Key.Titulo), g.ToArray())).ToArray();
+        if (producto.CodigoCatalogo == CodigoComboClasico)
+        {
+            // El Clásico trae una unidad por familia. La disponibilidad puede estar activa en ambas versiones.
+            var familiasVigentes = grupos.Where(EsGrupoVigenteDelClasico).Select(g => g.Familia).ToHashSet();
+            grupos = grupos.Where(g => !familiasVigentes.Contains(g.Familia) || EsGrupoVigenteDelClasico(g)).ToArray();
+        }
+        if (esPaquete)
+            grupos = grupos.Where(g => !grupos.Any(c => Sustituye(g, c, grupos))).ToArray();
         var activos = grupos.Where(g => g.Activo).ToArray();
         var titulosActivos = activos.Select(g => g.Titulo).ToHashSet(Nombres);
         var visibles = grupos
@@ -50,7 +61,8 @@ internal static class ComposicionComboDulceria
         {
             var bebidaIncluida = nombresBebidas.TryGetValue(grupo, out var titulo);
             titulo ??= repetidos[grupo.Titulo].Count() > 1 ? $"{grupo.Titulo} ({grupo.Orden})" : grupo.Titulo;
-            var reglas = bebidaIncluida ? RefrescosIncluidos(grupo.Reglas) : ReglasDelComponente(producto, grupo);
+            var origen = ReglasCatalogoDulceria.Consolidar(producto, grupo.Reglas);
+            var reglas = bebidaIncluida ? RefrescosIncluidos(origen) : ReglasDelComponente(producto, grupo with { Reglas = origen });
             return reglas.Select(regla => regla with
             {
                 GrupoTitulo = string.IsNullOrWhiteSpace(titulo) ? "Personaliza tu producto" : titulo,
@@ -59,13 +71,44 @@ internal static class ComposicionComboDulceria
         }).ToArray();
     }
 
+    private static bool EsGrupoVigenteDelClasico(Componente grupo) =>
+        grupo.Familia is Familia.Palomitas or Familia.Refresco or Familia.HotDog &&
+        grupo.Titulo.StartsWith("Selecciona tu ", StringComparison.OrdinalIgnoreCase);
+
+    private static bool Sustituye(Componente anterior, Componente actual, Componente[] grupos)
+    {
+        if (anterior == actual || anterior.Activo && !actual.Activo) return false;
+        if (Nombres.Equals(actual.Titulo, anterior.Titulo + " 1"))
+            return true;
+        if (anterior.Familia == Familia.Otra || anterior.Familia != actual.Familia ||
+            anterior.Titulo.StartsWith("Selecciona tu ", StringComparison.OrdinalIgnoreCase) ||
+            !actual.Titulo.StartsWith("Selecciona tu ", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (anterior.Unidad is int unidad && actual.Unidad is int actualUnidad) return unidad == actualUnidad;
+        if (anterior.Unidad is null && actual.Unidad is not null)
+            return grupos.Any(g => g.Familia == anterior.Familia && g.Titulo.StartsWith(anterior.Titulo + " ", StringComparison.OrdinalIgnoreCase)) ||
+                anterior.Orden == actual.Orden;
+        return anterior.Orden == actual.Orden;
+    }
+
     private static Familia IdentificarFamilia(string titulo, IEnumerable<ReglaDto> reglas, ProductoDto producto)
     {
+        var tamanos = reglas.Where(r => r.TipoModificador == "size").SelectMany(r => r.Opciones).ToArray();
         if (titulo.Contains("palomitas", StringComparison.OrdinalIgnoreCase))
             return Familia.Palomitas;
+        if (titulo.Contains("nachos", StringComparison.OrdinalIgnoreCase) &&
+            (!titulo.Contains("hot dog", StringComparison.OrdinalIgnoreCase) || tamanos.Any(o => o.CodigoCatalogo is "14162" or "14175")))
+            return Familia.Nachos;
+        if (titulo.Contains("hot dog", StringComparison.OrdinalIgnoreCase))
+            return Familia.HotDog;
+        if (titulo.Contains("crepa", StringComparison.OrdinalIgnoreCase))
+            return Familia.Crepa;
+        if (titulo.Contains("dulce", StringComparison.OrdinalIgnoreCase) || titulo.Contains("snickers", StringComparison.OrdinalIgnoreCase))
+            return Familia.Dulce;
+        if (tamanos.Any(o => o.CodigoCatalogo is "27838" or "29126"))
+            return Familia.Churros;
         if (MarcaIcee.IsMatch(titulo))
             return Familia.Otra;
-        var tamanos = reglas.Where(r => r.TipoModificador == "size").SelectMany(r => r.Opciones);
         if (Refresco.IsMatch(titulo) || (titulo.Contains("bebida", StringComparison.OrdinalIgnoreCase) &&
             !BebidaAMedida.IsMatch(producto.Descripcion ?? "") &&
             tamanos.Any(o => o.CodigoCatalogo is "14086" or "14087" or "14088" or "14089" or "21491" or
@@ -82,23 +125,28 @@ internal static class ComposicionComboDulceria
     {
         if (Nombres.Equals(anterior.Titulo, actual.Titulo) || Nombres.Equals(anterior.Titulo, actual.Titulo + " 1"))
             return true;
-        if (anterior.Familia == Familia.Otra || anterior.Familia != actual.Familia)
+        if (anterior.Unidad.HasValue && actual.Unidad.HasValue && anterior.Unidad != actual.Unidad)
             return false;
-        if (anterior.Unidad.HasValue && actual.Unidad.HasValue)
-            return anterior.Unidad == actual.Unidad;
-        return anterior.Orden == actual.Orden;
+        // Los catálogos reimportados pueden desplazar el orden del grupo sin cambiar la presentación.
+        if (anterior.Presentaciones.Intersect(actual.Presentaciones).Any()) return true;
+        if (anterior.Familia == Familia.Otra || anterior.Familia != actual.Familia) return false;
+        if (anterior.Unidad.HasValue && actual.Unidad.HasValue) return true;
+        return anterior.Orden == actual.Orden || (!anterior.Unidad.HasValue && !actual.Unidad.HasValue &&
+            (actual.Titulo.StartsWith("Selecciona tu ", StringComparison.OrdinalIgnoreCase) || anterior.Familia == Familia.Churros));
     }
 
     private static ReglaDto[] ReglasDelComponente(ProductoDto producto, Componente grupo)
     {
-        if (producto.CodigoCatalogo == "15746" && grupo.Familia == Familia.Palomitas &&
+        var reglas = grupo.Familia == Familia.Palomitas
+            ? ReglasCatalogoDulceria.LimitarPalomitasPorSabores(producto, grupo.Reglas) : grupo.Reglas;
+        if (producto.CodigoCatalogo == CodigoComboClasico && grupo.Familia == Familia.Palomitas &&
             producto.Descripcion?.Contains("palomitas para llevar", StringComparison.OrdinalIgnoreCase) == true)
-            return grupo.Reglas.Select(regla => regla.TipoModificador == "size" && regla.Opciones.Any(o => o.CodigoCatalogo == "16514")
+            return reglas.Select(regla => regla.TipoModificador == "size" && regla.Opciones.Any(o => o.CodigoCatalogo == "16514")
                 ? regla with { Opciones = regla.Opciones.Where(o => o.CodigoCatalogo == "16514").ToArray() } : regla).ToArray();
 
-        if (!EsPaquete(producto) || !grupo.Titulo.Contains("hot dog", StringComparison.OrdinalIgnoreCase))
-            return grupo.Reglas;
-        return grupo.Reglas.SelectMany(DistinguirTamanoDeHotDog).ToArray();
+        if (grupo.Familia != Familia.HotDog)
+            return reglas;
+        return reglas.SelectMany(DistinguirTamanoDeHotDog).ToArray();
     }
 
     private static ReglaDto[] DistinguirTamanoDeHotDog(ReglaDto regla)

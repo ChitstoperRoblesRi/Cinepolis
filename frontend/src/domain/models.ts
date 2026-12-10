@@ -202,11 +202,16 @@ export interface ModifierOption {
 export interface ModifierRule {
   id: Id
   title: string
+  groupKey?: string
+  /** La regla se ofrece cuando está elegido alguno de estos tamaños. */
+  appliesToSizes?: Id[]
   kind: 'size' | 'flavor' | 'extra' | 'choice' | (string & {})
   min: number
   max: number
   /** Permite repartir la porción entre opciones, por ejemplo dos sabores al 50 %. */
   allowSplit: boolean
+  /** Reparte la porción proporcionalmente sin cambiar la estrategia de precio. */
+  portionSplit?: boolean
   /** Máximo que depende de una opción elegida en otra regla, por ejemplo el tamaño de palomitas. */
   maxByOption?: Record<Id, number>
   /** Cobra una sola vez la opción más cara del grupo, como los sabores de palomitas. */
